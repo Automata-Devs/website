@@ -1,0 +1,39 @@
+import { AnimatedLogo } from "@/components/animated-logo";
+import { ProjectList } from "@/components/project-list";
+import { StaffWanted } from "@/components/staff-wanted";
+import { buttonVariants } from "@/components/ui/button";
+import Link from "next/link";
+
+export default function Home() {
+  return (
+    <>
+      <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[calc(100svh-6rem)] md:pt-10 md:pb-14">
+        <h1 className="relative text-hero leading-[0.86] md:text-hero-wide">
+          Bots,
+          <br />
+          plugins,
+          <br />
+          mods
+        </h1>
+        <AnimatedLogo className="w-full md:absolute md:top-1/2 md:right-[2.5%] md:w-[47%] md:-translate-y-1/2" />
+        <div className="relative flex flex-col items-start gap-7">
+          <p className="max-w-[31ch] text-lead leading-snug font-semibold">
+            We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects</Link>
+            <Link href="/join" className={buttonVariants({ size: "lg", variant: "outline" })}>Join us</Link>
+          </div>
+        </div>
+      </section>
+
+      <section id="projects" className="shell pt-12 pb-24 md:pb-36">
+        <h2 className="text-heading leading-none">Projects</h2>
+        <p className="mt-3 mb-10 max-w-[52ch] text-xl">Open one and try it. Each sample works right here on the page.</p>
+        <ProjectList />
+      </section>
+
+      <StaffWanted />
+    </>
+  );
+}
