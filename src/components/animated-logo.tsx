@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { shapes, viewBox } from "@/components/logo";
 
-/** A plain A without a crossbar, both legs complete. Its edges line up with the A in the logo, so only the parts the logo leaves out ever change. */
+/** A plain, complete A. Its edges line up with the A in the logo, so only the parts the logo leaves out ever change. */
 const fullA =
-  "M565.8 414.8L687 415C692.7 416.5 697.9 423.1 711 445.8L810.3 618.4L941 833.7L804.2 833.9C799 832 795 829 793 825.8L744 737.5L626.5 516L455 834L324 834L370 753.8L555 424.9C558.5 419.6 560.5 417.6 565.8 414.8Z";
+  "M565.8 414.8L687 415C692.7 416.5 697.9 423.1 711 445.8L810.3 618.4L941 833.7L804.2 833.9C799 832 795 829 793 825.8L738.3 728L511 728L452 834L324 834L370 753.8L555 424.9C558.5 419.6 560.5 417.6 565.8 414.8ZM626.5 516L549 658L706 658Z";
 
 /** Where the star flies: behind the A to the left, then in front of it along the middle of the orbit, then home. */
 const behind = "M905 500C860 420 480 480 352 690";
@@ -57,8 +57,6 @@ export function AnimatedLogo({ className }: { className?: string }) {
   const halo = useTransform([drawn, scale], ([d, s]: number[]) => (d > 0 ? s * 1.4 : 0));
   const orbitWidth = useTransform([drawn, form], ([d, f]: number[]) => (d > 0 ? 9 + f * 116 : 0));
   const gapWidth = useTransform([drawn, form], ([d, f]: number[]) => (d > 0 ? 27 + f * 223 : 0));
-  // By now the gap has cleared nearly all of the plain A. This removes the last hairlines.
-  const rest = useTransform(form, [0.9, 1], [1, 0]);
 
   const line = { d: orbitLine, fill: "none", strokeLinecap: "round" } as const;
   const area = { maskUnits: "userSpaceOnUse", x: 150, y: 300, width: 950, height: 650 } as const;
@@ -79,7 +77,7 @@ export function AnimatedLogo({ className }: { className?: string }) {
       </mask>
       <motion.path d={shapes.star} style={{ x, y, rotate, scale }} />
       <g mask="url(#logo-star)">
-        <motion.path d={fullA} mask="url(#logo-gap)" style={{ opacity: rest }} />
+        <path d={fullA} fillRule="evenodd" mask="url(#logo-gap)" />
         <path d={shapes.a + shapes.leg} />
       </g>
       <path d={shapes.orbit} mask="url(#logo-orbit)" />
