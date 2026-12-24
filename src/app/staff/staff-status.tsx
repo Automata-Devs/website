@@ -59,7 +59,7 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
     return (
       <StaffPage
         title={["Apply", "for staff"]}
-        figure={<ApplicationFigure className="w-full md:drift md:absolute md:top-1/2 md:right-[4%] md:w-[41%] md:-translate-y-1/2" />}
+        figure={<ApplicationFigure className="w-full md:drift md:absolute md:top-1/2 md:right-[4%] md:w-[34%] xl:w-[41%] md:-translate-y-1/2" />}
         text={<><p>Help run a game and software dev community.</p>{!name && <p>Already applied? Sign in to see your status.</p>}</>}
         actions={
           <>

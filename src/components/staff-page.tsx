@@ -16,7 +16,7 @@ export const StaffPage = ({ title, icon, figure, text, actions, children }: {
   children?: React.ReactNode;
 }) => (
   <>
-    <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[calc(100svh-6rem)] md:pt-10 md:pb-14">
+    <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[min(100svh-6rem,60vw)] md:pt-10 md:pb-14">
       <h1 className="relative text-hero leading-[0.86] md:text-hero-wide"><Lines>{title}</Lines></h1>
       {figure}
       {icon && !figure && (
@@ -26,7 +26,7 @@ export const StaffPage = ({ title, icon, figure, text, actions, children }: {
       )}
       <div className="relative flex flex-col items-start gap-7">
         <div className="fade-up flex max-w-[34ch] flex-col gap-4 md:max-lg:max-w-[44vw] text-lead leading-snug font-semibold [--i:3]">{text}</div>
-        {actions && <div className="fade-up flex flex-wrap gap-3 [--i:4]">{actions}</div>}
+        {actions && <div className="fade-up flex md:max-lg:max-w-[58vw] flex-wrap gap-3 [--i:4]">{actions}</div>}
       </div>
     </section>
     {children}
