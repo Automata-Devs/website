@@ -21,7 +21,7 @@ export default function Done() {
       }
       actions={
         <>
-          <a href={site.staffDiscord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Back to the server</a>
+          <a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Back to the server</a>
           <Link href="/staff" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="pending" />See your status</Link>
         </>
       }

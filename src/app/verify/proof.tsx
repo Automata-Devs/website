@@ -35,13 +35,15 @@ export function Proof() {
   if (!member) {
     return (
       <StaffPage title={["Not", "verified"]} icon="error" text={<p>This proof is not genuine. Treat the application as unchecked.</p>}
-        actions={<a href={site.staffDiscord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open the server</a>} />
+        actions={<a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open the server</a>} />
     );
   }
   return (
     <StaffPage title={["Verified", "member"]} icon="success" text={<p>The username and user ID must match the application.</p>}
       actions={<a href={`https://discord.com/users/${member.id}`} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open Discord profile</a>}>
-      <Facts items={[["Username", member.name], ["User ID", member.id], ["Checked", new Date(member.at).toUTCString()]]} />
+      <div className="shell pt-12 pb-24 md:pb-36">
+          <Facts items={[["Username", member.name], ["User ID", member.id], ["Checked", new Date(member.at).toUTCString()]]} />
+      </div>
     </StaffPage>
   );
 }
