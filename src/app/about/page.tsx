@@ -52,6 +52,13 @@ export default function About() {
           <a href={site.github} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="github" />Open GitHub</a>
           <a href={`mailto:${site.email}`} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="mail" />Email us</a>
         </div>
+        <ul className="fade-up mt-6 flex flex-wrap gap-x-8 gap-y-1 text-xl font-semibold [--i:2]">
+          {site.socials.map(({ icon, name, href }) => (
+            <li key={name}>
+              <a href={href} className="inline-flex min-h-11 items-center gap-2.5 decoration-2 underline-offset-6 hover:underline"><Icon name={icon} />{name}</a>
+            </li>
+          ))}
+        </ul>
         </Seen>
       </div>
       <StaffWanted />

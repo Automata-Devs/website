@@ -12,7 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
-| Icons      | Our own set of 40 plus the Discord and GitHub logos, in `src/lib/icons.ts`                           |
+| Icons      | Our own set of 40 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -42,14 +42,14 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 ## Change things
 
 - **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
-- **Projects, links, the email address and the Discord invites:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
+- **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
 - **Icons:** `src/lib/icons.ts`, see below.
 
 ## Icons
 
-Every icon except the Discord and GitHub logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
+Every icon except the platform logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
 
 ```tsx
 <Icon name="download" />                              // next to words, sized with the text
@@ -67,7 +67,7 @@ To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` typ
 - **Angles:** slanted cuts lean like the legs of the A in the logo.
 - **Balance:** centre by eye, and check at 16, 20, 24 and 52 pixels on cream and on ink.
 
-The Discord and GitHub icons are the official logos, taken unchanged from [simple-icons](https://simpleicons.org). The marks belong to those companies, so don't redraw them.
+The Discord, GitHub, Instagram, X and YouTube icons are the official logos, taken unchanged from [simple-icons](https://simpleicons.org). The marks belong to those companies, so don't redraw them.
 
 ## Credits
 

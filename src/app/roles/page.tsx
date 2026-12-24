@@ -21,10 +21,11 @@ export default function Roles() {
     <>
       <StaffPage
         title={["What each", "role does"]}
+        icon="roles"
         text={<p>Pick the role that fits you best. You can apply for one role at a time.</p>}
         actions={<Apply />}
       >
-        <div className="mt-20 md:mt-32"><RoleList /></div>
+        <section className="shell pt-12 pb-24 md:pb-36"><RoleList /></section>
       </StaffPage>
       <Band>
         <Seen className="shell py-24 md:py-36">

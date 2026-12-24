@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { FeatureList } from "@/components/feature-list";
+import { ApplicationFigure } from "@/components/application-figure";
+import { FindYourRole } from "@/components/find-your-role";
 import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { Seen } from "@/components/seen";
 import { Facts, RoleGuide, StaffPage } from "@/components/staff-page";
+import { StaffSteps } from "@/components/staff-steps";
 import { buttonVariants } from "@/components/ui/button";
 import type { IconName } from "@/lib/icons";
 import { guide } from "@/lib/roles";
@@ -28,20 +30,13 @@ const problems: Record<string, string> = {
   ours: "Something went wrong on our side. Wait a moment and try again.",
 };
 
-const steps: { icon: IconName; title: string; text: string }[] = [
-  { icon: "discord", title: "Sign in with Discord", text: "We only read your username, your user ID and your membership in our server. We can’t post or see your messages." },
-  { icon: "shield", title: "We check your membership", text: "Staff applications are open to members of our Discord server. If you’re not in it yet, you can join first." },
-  { icon: "apply", title: "Fill in the form", text: "It takes about 5 minutes." },
-  { icon: "messages", title: "Get your answer", text: "Our bot sends you a DM on Discord when there’s a decision." },
-];
-
 // The worker answers these addresses, so they are plain links that load a page.
 const Go = ({ href, icon, outline, children }: { href: string; icon: IconName; outline?: boolean; children: React.ReactNode }) => (
   <a href={href} className={buttonVariants({ size: "lg", variant: outline ? "outline" : "default" })}><Icon name={icon} />{children}</a>
 );
 
 const ApplyAgain = () => <Go href="/apply" icon="apply">Apply again</Go>;
-const OpenServer = () => <Go href={site.staffDiscord} icon="discord">Open the server</Go>;
+const OpenServer = () => <Go href={site.discord} icon="discord">Open the server</Go>;
 
 function View({ me, problem }: { me: Me; problem: string | null }) {
   const { name, application } = me;
@@ -50,8 +45,9 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
     return (
       <StaffPage
         title={["Join the", "server", "first"]}
+        icon="discord"
         text={<p>You need to be a member of the Automata Devs server to apply. Join it, then come back and check again.</p>}
-        actions={<><Go href={site.staffDiscord} icon="discord">Join the server</Go><Go href="/apply" icon="check" outline>I’ve joined, check again</Go></>}
+        actions={<><Go href={site.discord} icon="discord">Join the server</Go><Go href="/apply" icon="check" outline>I’ve joined, check again</Go></>}
       />
     );
   }
@@ -63,6 +59,7 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
     return (
       <StaffPage
         title={["Apply", "for staff"]}
+        figure={<ApplicationFigure className="w-full md:drift md:absolute md:top-1/2 md:right-[4%] md:w-[41%] md:-translate-y-1/2" />}
         text={<><p>Help run a game and software dev community.</p>{!name && <p>Already applied? Sign in to see your status.</p>}</>}
         actions={
           <>
@@ -71,8 +68,14 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
           </>
         }
       >
-        <Seen><h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["How it works"]}</Lines></h2></Seen>
-        <FeatureList items={name ? steps.slice(1) : steps} />
+        <section className="shell pt-12 pb-24 md:pb-36">
+          <Seen>
+            <h2 className="text-heading leading-none"><Lines>{["How it works"]}</Lines></h2>
+            <p className="fade-up mt-3 mb-10 max-w-[52ch] text-xl [--i:1]">Open a step and try it. The samples send nothing anywhere.</p>
+          </Seen>
+          <StaffSteps signedIn={Boolean(name)} />
+        </section>
+        <FindYourRole />
       </StaffPage>
     );
   }
@@ -113,8 +116,12 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
   return (
     <StaffPage title={["You’re in!"]} icon="success" actions={<OpenServer />}
       text={<p>Your application was approved. The team will contact you on Discord with the next steps.</p>}>
-      {role && <Facts items={[["Your role", role]]} />}
-      {about && <Seen className="mt-12 md:mt-16"><p className="fade-up mb-10 text-lead font-medium">{about.about}</p><RoleGuide guide={about} /></Seen>}
+      {role && (
+        <section className="shell pt-12 pb-24 md:pb-36">
+          <Facts items={[["Your role", role]]} />
+          {about && <Seen className="mt-12 md:mt-16"><p className="fade-up mb-10 text-lead font-medium">{about.about}</p><RoleGuide guide={about} /></Seen>}
+        </section>
+      )}
     </StaffPage>
   );
 }
@@ -139,7 +146,7 @@ export function StaffStatus() {
     <div data-wait={state ? undefined : ""} aria-busy={!state}>
       <View me={me} problem={problem} />
       {me.name && (
-        <p className="shell -mt-8 pb-16 text-muted-foreground md:-mt-16 md:pb-24">
+        <p className="shell py-6 text-muted-foreground">
           Signed in as {me.name}. <a href="/logout" className="inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4">Sign out</a>
         </p>
       )}

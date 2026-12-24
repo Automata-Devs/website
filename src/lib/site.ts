@@ -4,10 +4,13 @@ export const site = {
   name: "Automata Devs",
   description: "Automata Devs makes bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.",
   github: "https://github.com/Automata-Devs",
-  discord: "https://discord.gg/WXNXR5Ms9J",
+  discord: "https://discord.gg/P9Qb2SzSaU",
   email: "automatadevs@gmail.com",
-  /** The invite on the staff application pages. */
-  staffDiscord: "https://discord.gg/P9Qb2SzSaU",
+  socials: [
+    { icon: "instagram", name: "Instagram", href: "https://www.instagram.com/automatadevs" },
+    { icon: "x", name: "X (Twitter)", href: "https://x.com/AutomataDevs" },
+    { icon: "youtube", name: "YouTube", href: "https://youtube.com/@AutomataDevs" },
+  ] satisfies { icon: IconName; name: string; href: string }[],
   /** Change this when the site gets its own domain, and ORIGIN in wrangler.jsonc with it. */
   url: "https://automata-devs.d3v-c.workers.dev",
 };
