@@ -42,7 +42,7 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 ## Change things
 
 - **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
-- **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/components/project-icon.tsx` and its preview in `src/components/demos/`.
+- **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/lib/icons.ts` and its preview in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
 - **Icons:** `src/lib/icons.ts`, see below.
@@ -56,7 +56,7 @@ Previews show the real thing, never an invented design. The person in them is d3
 
 ## Icons
 
-Projects use their own icons, copied from their repositories to `src/assets/projects/`. Every other icon except the platform logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
+Projects use their own icons, redrawn from their repositories in one colour with the same shapes. Every other icon except the platform logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
 
 ```tsx
 <Icon name="download" />                              // next to words, sized with the text

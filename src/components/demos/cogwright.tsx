@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ProjectIcon } from "@/components/project-icon";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 
 const roles = ["Bots", "Plugins", "Mods"];
@@ -111,7 +111,7 @@ export function CogwrightDemo() {
           )}
           <div className="flex gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#c08a3e] text-white">
-              <ProjectIcon slug="cogwright" className="size-6" />
+              <Icon name="cogwright" className="size-6" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 font-medium text-white">

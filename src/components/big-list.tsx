@@ -9,7 +9,7 @@ import type { IconName } from "@/lib/icons";
 export type BigItem = {
   id: string;
   title: React.ReactNode;
-  icon: IconName | React.ReactElement;
+  icon: IconName;
   label: string;
   text: string;
   action?: React.ReactNode;
@@ -29,7 +29,7 @@ export const BigList = ({ items }: { items: BigItem[] }) => (
                 {title}
               </span>
               <span className="flex items-center gap-3 text-lg font-semibold md:text-2xl">
-                {typeof icon === "string" ? <Icon name={icon} className="size-7 md:size-9" /> : icon}
+                <Icon name={icon} className="size-7 md:size-9" />
                 {label}
               </span>
             </span>

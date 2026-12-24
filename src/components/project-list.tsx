@@ -5,7 +5,6 @@ import { ViewTransition } from "react";
 import { BigList } from "@/components/big-list";
 import { Demo } from "@/components/demos";
 import { Icon } from "@/components/icon";
-import { ProjectIcon } from "@/components/project-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { projects } from "@/lib/site";
 
@@ -18,7 +17,7 @@ export const ProjectList = () => (
           <span className="inline-block">{p.name}</span>
         </ViewTransition>
       ),
-      icon: <ProjectIcon slug={p.slug} className="size-8 md:size-11" />,
+      icon: p.slug,
       label: p.kind,
       text: p.summary,
       action: (
