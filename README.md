@@ -12,7 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
-| Icons      | Our own set of 40 plus platform logos, in `src/lib/icons.ts`                           |
+| Icons      | Our own set of 35 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -42,14 +42,21 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 ## Change things
 
 - **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
-- **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
+- **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/components/project-icon.tsx` and its preview in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
 - **Icons:** `src/lib/icons.ts`, see below.
 
+## Project previews
+
+Previews show the real thing, never an invented design. The person in them is d3v_c.
+
+- **Keykeep and Refract:** screenshots of the running app at 390 by 780 pixels, saved at double size in `src/assets/projects/`. Take new ones when the app changes.
+- **Team Chat and Cogwright:** rebuilt here, because they only run inside Roblox Studio and Discord. Colours, sizes and words come from their code, so check them when that changes.
+
 ## Icons
 
-Every icon except the platform logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
+Projects use their own icons, copied from their repositories to `src/assets/projects/`. Every other icon except the platform logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
 
 ```tsx
 <Icon name="download" />                              // next to words, sized with the text

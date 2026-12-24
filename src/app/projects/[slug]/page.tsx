@@ -8,6 +8,7 @@ import { FeatureList } from "@/components/feature-list";
 import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { Star } from "@/components/logo";
+import { ProjectIcon } from "@/components/project-icon";
 import { Seen } from "@/components/seen";
 import { buttonVariants } from "@/components/ui/button";
 import { projects } from "@/lib/site";
@@ -40,7 +41,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
         <div className="mt-10 grid grid-cols-1 gap-12 md:mt-16 lg:grid-cols-2 lg:gap-20">
           <div className="fade-up flex flex-col items-start gap-6 [--i:1]">
             <p className="flex items-center gap-4 text-xl font-semibold md:gap-5">
-              <Icon name={project.slug} className="size-14 md:size-20" />
+              <ProjectIcon slug={project.slug} className="size-14 md:size-20" />
               {project.kind}
             </p>
             <p className="max-w-[34ch] text-lead leading-snug font-medium">{project.summary}</p>
