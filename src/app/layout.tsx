@@ -5,10 +5,8 @@ import { Header } from "@/components/header";
 import { site } from "@/lib/site";
 import "./globals.css";
 
-const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL ?? (host ? `https://${host}` : "http://localhost:3000")),
+  metadataBase: new URL(site.url),
   title: { default: `${site.name}: bots, plugins, mods and apps`, template: `%s | ${site.name}` },
   description: site.description,
 };

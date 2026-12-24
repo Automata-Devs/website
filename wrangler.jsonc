@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "automata-devs",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": { "directory": "./out", "binding": "ASSETS" },
+
+  // Everything below belongs to the staff application.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "ORIGIN": "https://automata-devs.d3v-c.workers.dev",
+    "INVITE_URL": "https://discord.gg/P9Qb2SzSaU",
+    "GUILD_ID": "1564206080894967919",
+    "CHANNEL_ID": "1585620555854385313",
+    "DISCORD_CLIENT_ID": "1585610226722148415",
+    "DISCORD_PUBLIC_KEY": "5a198aa142e1f622fe7957a26ea3804484b72eab4a157980d279a65ecfc25c4f",
+    "FORM_URL": "https://form.jotform.com/263572035973059",
+    "FIELD_PASS": "discordCheck",
+    "FIELD_USER_ID": "q4_textbox2",
+    "FIELD_USERNAME": "q3_textbox1"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "automata-devs-apply", "database_id": "2783c75d-2c2d-4713-b6c4-f5b07a43d05d" }
+  ],
+  "durable_objects": { "bindings": [{ "name": "PRESENCE", "class_name": "Presence" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Presence"] }],
+  "services": [{ "binding": "RELAY", "service": "refract", "entrypoint": "GatewayRelay" }]
+}

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { AnimatedLogo } from "@/components/animated-logo";
 import { buttonVariants } from "@/components/ui/button";
-import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Join us",
@@ -25,7 +24,11 @@ export default function Join() {
             <p>Help run a game and software dev community.</p>
             <p className="font-extrabold">Volunteer role, unpaid.</p>
           </div>
-          <a href={site.discord} className={buttonVariants({ size: "lg" })}>Apply on Discord</a>
+          {/* These two pages come from worker/index.js, so they need a full page load. */}
+          <div className="flex flex-wrap gap-3">
+            <a href="/staff" className={buttonVariants({ size: "lg" })}>Apply now</a>
+            <a href="/roles" className={buttonVariants({ size: "lg", variant: "outline" })}>See the roles</a>
+          </div>
         </div>
       </section>
       <section className="ink border-b">

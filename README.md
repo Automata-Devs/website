@@ -11,6 +11,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Framework  | [Next.js 16](https://nextjs.org) with React 19 and TypeScript                                       |
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
+| Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
 ## Run it
@@ -21,10 +22,20 @@ Needs Node.js 22 or newer.
 npm install
 npm run dev     # http://localhost:3000
 npm run build   # production build, also checks the types
+npm run preview # website and staff application together, as on Cloudflare
 npm run lint
 ```
 
-Every page is static, so the site runs on any host that supports Next.js. Set `SITE_URL` to the public address (for example `https://example.com`) so link previews work. On Vercel this is filled in for you.
+## Hosting
+
+Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds two things:
+
+- **The website:** static files from `next build`, served first.
+- **The staff application:** `worker/index.js`. It runs for `/staff`, `/roles`, `/apply`, `/login`, `/callback`, `/verify`, `/done`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses.
+
+Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN`, `JOTFORM_API_KEY` and `SIGNING_SECRET` are only stored in Cloudflare.
+
+If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, the redirect and interactions addresses in the Discord Developer Portal, and the webhook and thank-you page in Jotform.
 
 ## Change things
 

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  redirects: async () => [{ source: "/projects", destination: "/#projects", permanent: false }],
+  output: "export",
   turbopack: {
     rules: {
       "*.css": {

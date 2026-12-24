@@ -2,8 +2,9 @@ export const site = {
   name: "Automata Devs",
   description: "Automata Devs makes bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.",
   github: "https://github.com/Automata-Devs",
-  // TODO: this is the invite from Refract's config. Confirm it is the right server for the whole organization.
-  discord: "https://discord.gg/WXNXR5Ms9J",
+  discord: "https://discord.gg/P9Qb2SzSaU",
+  /** Change this when the site gets its own domain, and ORIGIN in wrangler.jsonc with it. */
+  url: "https://automata-devs.d3v-c.workers.dev",
 };
 
 export type Project = {
