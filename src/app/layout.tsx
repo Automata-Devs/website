@@ -18,7 +18,8 @@ export const viewport: Viewport = { themeColor: "#fdf8ed" };
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" data-scroll-behavior="smooth" className="antialiased">
-      <body>
+      {/* On a short page the footer fills the rest of a tall screen. */}
+      <body className="flex min-h-svh flex-col">
         <noscript>
           <style>{"[data-wait] *, [data-wait]::before { animation-play-state: running !important }"}</style>
         </noscript>

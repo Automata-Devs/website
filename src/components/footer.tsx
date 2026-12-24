@@ -8,7 +8,7 @@ const link = "inline-flex min-h-11 items-center gap-2.5 decoration-2 underline-o
 
 export function Footer() {
   return (
-    <footer className="ink">
+    <footer className="ink flex grow flex-col">
       <div className="shell grid grid-cols-2 gap-10 py-16 md:grid-cols-[1fr_auto_auto_auto] md:gap-20 md:py-24">
         <div className="max-md:col-span-2">
           <Logo className="w-28" />
@@ -42,7 +42,7 @@ export function Footer() {
           </ul>
         </nav>
       </div>
-      <div className="shell flex flex-wrap justify-between gap-x-10 gap-y-1 text-sm text-muted-foreground">
+      <div className="shell mt-auto flex flex-wrap justify-between gap-x-10 gap-y-1 text-sm text-muted-foreground">
         <p>© 2026 Automata Devs</p>
         <p>Not affiliated with Roblox Corporation, Discord or Google.</p>
       </div>
