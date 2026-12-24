@@ -33,7 +33,7 @@ export default function Home() {
         <ProjectList />
       </section>
 
-      <StaffWanted />
+      <StaffWanted logo />
     </>
   );
 }

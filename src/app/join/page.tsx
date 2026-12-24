@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AnimatedLogo } from "@/components/animated-logo";
 import { Band } from "@/components/band";
 import { Lines } from "@/components/lines";
 import { Seen } from "@/components/seen";
@@ -13,11 +12,10 @@ export const metadata: Metadata = {
 export default function Join() {
   return (
     <>
-      <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[calc(100svh-6rem)] md:pt-10 md:pb-14">
+      <section className="shell flex flex-col gap-10 pt-8 pb-20 md:gap-14 md:pt-14 md:pb-32">
         <h1 className="relative text-hero leading-[0.86] md:text-hero-wide">
           <Lines>{["Discord", "staff", "wanted"]}</Lines>
         </h1>
-        <AnimatedLogo className="w-full md:drift md:absolute md:top-1/2 md:right-[2.5%] md:w-[45%] md:-translate-y-1/2" />
         <div className="relative flex flex-col items-start gap-7">
           <div className="fade-up text-lead [--i:3] leading-snug font-semibold">
             <p>Help run a game and software dev community.</p>

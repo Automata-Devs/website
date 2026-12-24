@@ -16,7 +16,7 @@ const home = { x: 852.5, y: 459.5 };
 const route = `${behind}${front}C866 512 853 490 ${home.x} ${home.y}`;
 const orbitLine = `M352 690${front}`;
 
-/** The logo starts as a full A. The star comes around it and draws the orbit, then the A opens up into the logo. */
+/** A full A fades in. The star comes around it and draws the orbit, then the A opens up into the logo. */
 export function AnimatedLogo({ className }: { className?: string }) {
   const id = useId();
   const still = useReducedMotion();
@@ -42,8 +42,8 @@ export function AnimatedLogo({ className }: { className?: string }) {
     }
     if (!seen) return;
     const runs = [
-      animate(flight, 1, { delay: 0.5, duration: 2.1, ease: [0.45, 0.05, 0.3, 1] }),
-      animate(form, 1, { delay: 1.75, duration: 1.5, ease: [0.5, 0, 0.2, 1] }),
+      animate(flight, 1, { delay: 1, duration: 2.1, ease: [0.45, 0.05, 0.3, 1] }),
+      animate(form, 1, { delay: 2.25, duration: 1.5, ease: [0.5, 0, 0.2, 1] }),
     ];
     return () => runs.forEach((run) => run.stop());
   }, [still, seen, flight, form]);
@@ -66,7 +66,7 @@ export function AnimatedLogo({ className }: { className?: string }) {
   const area = { maskUnits: "userSpaceOnUse", x: 150, y: 300, width: 950, height: 650 } as const;
 
   return (
-    <svg ref={svgRef} role="img" aria-label="Automata Devs logo" viewBox={viewBox} fill="currentColor" className={`overflow-visible ${className}`}>
+    <svg ref={svgRef} data-wait={seen ? undefined : ""} role="img" aria-label="Automata Devs logo" viewBox={viewBox} fill="currentColor" className={`overflow-visible ${className}`}>
       <path ref={routeRef} d={route} fill="none" />
       <mask id={`${id}orbit`} {...area}>
         <motion.path {...line} stroke="#fff" style={{ pathLength: drawn, strokeWidth: orbitWidth }} />
@@ -79,12 +79,14 @@ export function AnimatedLogo({ className }: { className?: string }) {
         <rect x="150" y="300" width="950" height="650" fill="#fff" />
         <motion.path d={shapes.star} fill="#000" style={{ x, y, rotate, scale: halo }} />
       </mask>
-      <motion.path d={shapes.star} style={{ x, y, rotate, scale }} />
-      <g mask={`url(#${id}star)`}>
-        <path d={fullA} fillRule="evenodd" mask={`url(#${id}gap)`} />
-        <path d={shapes.a + shapes.leg} />
+      <g className="fade-up" style={{ animationDuration: "1s", animationTimingFunction: "ease-out" }}>
+        <motion.path d={shapes.star} style={{ x, y, rotate, scale }} />
+        <g mask={`url(#${id}star)`}>
+          <path d={fullA} fillRule="evenodd" mask={`url(#${id}gap)`} />
+          <path d={shapes.a + shapes.leg} />
+        </g>
+        <path d={shapes.orbit} mask={`url(#${id}orbit)`} />
       </g>
-      <path d={shapes.orbit} mask={`url(#${id}orbit)`} />
     </svg>
   );
 }

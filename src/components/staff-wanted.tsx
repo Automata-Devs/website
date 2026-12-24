@@ -6,11 +6,11 @@ import { Seen } from "@/components/seen";
 import { buttonVariants } from "@/components/ui/button";
 
 /** The staff banner, as a page section. */
-export function StaffWanted() {
+export function StaffWanted({ logo }: { logo?: boolean }) {
   return (
     <Band>
       <Seen className="shell relative py-24 md:py-36">
-        <AnimatedLogo className="absolute right-[4%] bottom-1/2 w-[40%] translate-y-1/2 max-md:hidden" />
+        {logo && <AnimatedLogo className="absolute right-[4%] bottom-1/2 w-[40%] translate-y-1/2 max-md:hidden" />}
         <h2 className="relative text-hero leading-[0.86] md:text-hero-wide">
           <Lines>{["Discord", "staff", "wanted"]}</Lines>
         </h2>
