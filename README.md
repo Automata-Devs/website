@@ -12,7 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
-| Icons      | Our own set of 39 plus the Discord and GitHub logos, in `src/lib/icons.ts`                           |
+| Icons      | Our own set of 40 plus the Discord and GitHub logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -42,7 +42,7 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 ## Change things
 
 - **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
-- **Projects, links and the Discord invites:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
+- **Projects, links, the email address and the Discord invites:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
 - **Icons:** `src/lib/icons.ts`, see below.
