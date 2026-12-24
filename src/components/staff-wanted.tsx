@@ -11,8 +11,8 @@ export function StaffWanted({ logo }: { logo?: boolean }) {
   return (
     <Band>
       <Seen className="shell relative py-24 md:py-36">
-        {logo && <AnimatedLogo className="absolute right-[4%] bottom-1/2 w-[40%] translate-y-1/2 max-md:hidden tall:hidden" />}
-        <h2 className="relative text-hero leading-[0.86] wide:text-hero-wide">
+        {logo && <AnimatedLogo className="absolute right-[4%] bottom-1/2 w-[40%] translate-y-1/2 max-md:hidden" />}
+        <h2 className="relative text-hero leading-[0.86] md:text-hero-wide">
           <Lines>{["Discord", "staff", "wanted"]}</Lines>
         </h2>
         <p className="fade-up relative mt-8 text-lead font-semibold [--i:4]">Help run a game and software dev community.</p>

@@ -9,7 +9,7 @@ const link = "inline-flex min-h-11 items-center gap-2.5 decoration-2 underline-o
 export function Footer() {
   return (
     <footer className="ink">
-      <div className="shell grid grid-cols-2 gap-10 py-16 md:grid-cols-[1fr_auto_auto_auto] tall:gap-10 wide:gap-20 whitespace-nowrap md:py-24">
+      <div className="shell grid grid-cols-2 gap-10 py-16 md:grid-cols-[1fr_auto_auto_auto] md:gap-20 md:py-24">
         <div className="max-md:col-span-2">
           <Logo className="w-28" />
         </div>

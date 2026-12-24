@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function Join() {
   return (
     <section className="shell flex flex-col gap-10 pt-8 pb-20 md:gap-14 md:pt-14 md:pb-32">
-      <h1 className="relative text-hero leading-[0.86] wide:text-hero-wide">
+      <h1 className="relative text-hero leading-[0.86] md:text-hero-wide">
         <Lines>{["Discord", "staff", "wanted"]}</Lines>
       </h1>
       <div className="relative flex flex-col items-start gap-7">

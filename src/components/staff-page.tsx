@@ -16,17 +16,17 @@ export const StaffPage = ({ title, icon, figure, text, actions, children }: {
   children?: React.ReactNode;
 }) => (
   <>
-    <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[calc(100svh-6rem)] md:pt-10 md:pb-14">
-      <h1 className="relative text-hero leading-[0.86] wide:text-hero-wide"><Lines>{title}</Lines></h1>
+    <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[min(100svh-6rem,60vw)] md:pt-10 md:pb-14">
+      <h1 className="relative text-hero leading-[0.86] md:text-hero-wide"><Lines>{title}</Lines></h1>
       {figure}
       {icon && !figure && (
-        <div className="wide:drift wide:absolute wide:top-1/2 wide:right-[8%] wide:w-[30%] wide:-translate-y-1/2">
-          <Icon name={icon} className="fade-up block aspect-square w-1/2 -translate-x-[10%] [--i:3] tall:w-[min(85%,45svh)] wide:w-full wide:translate-x-0" />
+        <div className="md:drift md:absolute md:top-1/2 md:right-[8%] md:w-[30%] md:-translate-y-1/2">
+          <Icon name={icon} className="fade-up block aspect-square w-1/2 [--i:3] md:w-full" />
         </div>
       )}
       <div className="relative flex flex-col items-start gap-7">
-        <div className="fade-up flex max-w-[34ch] flex-col gap-4 wide:max-lg:max-w-[44vw] text-lead leading-snug font-semibold [--i:3]">{text}</div>
-        {actions && <div className="fade-up flex flex-wrap gap-3 [--i:4]">{actions}</div>}
+        <div className="fade-up flex max-w-[34ch] flex-col gap-4 md:max-lg:max-w-[44vw] text-lead leading-snug font-semibold [--i:3]">{text}</div>
+        {actions && <div className="fade-up flex md:max-lg:max-w-[58vw] flex-wrap gap-3 [--i:4]">{actions}</div>}
       </div>
     </section>
     {children}

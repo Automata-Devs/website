@@ -10,13 +10,13 @@ import Link from "next/link";
 export default function Home() {
   return (
     <>
-      <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[calc(100svh-6rem)] md:pt-10 md:pb-14">
-        <h1 className="relative text-hero leading-[0.86] wide:text-hero-wide">
+      <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[min(100svh-6rem,60vw)] md:pt-10 md:pb-14">
+        <h1 className="relative text-hero leading-[0.86] md:text-hero-wide">
           <Lines>{["Bots,", "plugins,", "mods"]}</Lines>
         </h1>
-        <AnimatedLogo className="w-full tall:w-[min(100%,62svh)] wide:drift wide:absolute wide:top-1/2 wide:right-[2.5%] wide:w-[47%] wide:-translate-y-1/2" />
+        <AnimatedLogo className="w-full md:drift md:absolute md:top-1/2 md:right-[2.5%] md:w-[47%] md:-translate-y-1/2" />
         <div className="relative flex flex-col items-start gap-7">
-          <p className="fade-up max-w-[31ch] [--i:3] text-lead leading-snug font-semibold">
+          <p className="fade-up max-w-[31ch] md:max-lg:max-w-[42vw] [--i:3] text-lead leading-snug font-semibold">
             We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.
           </p>
           <div className="fade-up flex flex-wrap gap-3 [--i:4]">
