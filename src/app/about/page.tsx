@@ -13,21 +13,22 @@ export const metadata: Metadata = {
   description: "Who Automata Devs is and how we work.",
 };
 
+// No project names here, so a new project never changes this page.
 const habits: { icon: IconName; title: string; text: string }[] = [
   {
     icon: "code",
     title: "The code is there to read",
-    text: "Team Chat, Keykeep, Cogwright and Refract all have their code on GitHub. You can check what they do before you install them.",
+    text: "Every project page links to its code on GitHub. You can check what a project does before you use it.",
   },
   {
     icon: "shield",
     title: "Your data stays yours",
-    text: "Keykeep encrypts your keys on your phone and has no ads or tracking. Team Chat keeps messages inside your own Roblox place.",
+    text: "Every project has its own privacy policy. It tells you what is stored, where, and who can see it.",
   },
   {
     icon: "language",
     title: "Made for more than English",
-    text: "Keykeep comes in twelve languages and Team Chat in six. Anyone can send us a translation for Team Chat.",
+    text: "We add more languages to our projects where we can, so more people can use them in their own.",
   },
 ];
 
