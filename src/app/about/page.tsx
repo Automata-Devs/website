@@ -35,7 +35,7 @@ export default function About() {
   return (
     <>
       <div className="shell pt-8 pb-20 md:pt-14 md:pb-32">
-        <h1 className="text-hero leading-[0.86] md:text-hero-wide"><Lines>{["We build", "the extra", "parts"]}</Lines></h1>
+        <h1 className="text-hero leading-[0.86] wide:text-hero-wide"><Lines>{["We build", "the extra", "parts"]}</Lines></h1>
         <p className="fade-up mt-10 max-w-[44ch] [--i:3] text-lead leading-snug font-medium md:mt-14">
           Automata Devs is a game and software dev community. We make bots, plugins, mods and apps
           for the places people already play, build and talk.
