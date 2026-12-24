@@ -12,6 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
+| Icons      | Our own set of 41, in `src/lib/icons.ts`                                                             |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -43,6 +44,29 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 - **Projects, links and the Discord invite:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
+- **Icons:** `src/lib/icons.ts`, see below.
+
+## Icons
+
+Every icon is ours, drawn to match the logo: solid shapes kept apart by one even gap.
+
+```tsx
+<Icon name="download" />                              // next to words, sized with the text
+<Icon name="missing" className="size-20" />           // any size
+<Icon name="github" label="Our GitHub" />             // on its own, so screen readers need a label
+```
+
+To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` type, in `/icons.svg` and available to the staff pages. Only add an icon that a page uses. The rules:
+
+- **Grid:** 24 by 24. Stay about 2 units from the edge. Round and pointed shapes may go to 1, so they look as large as square ones.
+- **Solid:** filled shapes only, no outlines. One path, one colour (`currentColor`), holes cut with the even-odd rule.
+- **Gap:** parts that meet or overlap are 1.8 apart. Holes and slots are 2.4 to 2.8 wide.
+- **Bars:** 3.2 thick with flat ends, up to 3.8 for a single bare stroke such as the check.
+- **Corners:** bodies have three soft corners (radius 4.6) and one hard corner at the bottom left (0.5), like a speech bubble. Everything else has 0.5.
+- **Angles:** slanted cuts lean like the legs of the A in the logo.
+- **Balance:** centre by eye, and check at 16, 20, 24 and 52 pixels on cream and on ink.
+
+The Discord and GitHub icons are our own drawings, but the marks belong to those companies.
 
 ## Credits
 

@@ -1,3 +1,5 @@
+import { icons } from '../src/lib/icons.ts';
+
 const API = 'https://discord.com/api/v10';
 // Where the staff application starts. The website itself is at /.
 const START = '/staff';
@@ -28,7 +30,9 @@ async function readPass(env, pass, kind = 'proof') {
 
 const LOGO = '<svg viewBox="0 0 713 454" role="img" aria-label="Automata Devs"><path fill="currentColor" d="M531 447C526 445 467 343 469 341C469 340 480 336 493 331C518 321 543 310 564 300C579 293 575 290 594 322C621 365 646 406 658 426C664 435 670 445 671 446L672 449L603 449C541 449 534 449 531 447ZM57 432C-18 426 -11 368 72 313C82 306 86 304 79 310C2 369 32 401 145 381C170 377 204 369 274 352C443 310 633 218 664 165C674 148 657 136 621 136C608 136 615 134 632 133C712 127 732 160 677 208C623 254 540 297 420 340C410 344 387 352 369 359C337 371 304 381 271 391C262 393 242 399 228 403C148 427 97 435 57 432ZM101 369C101 368 116 341 134 309C163 258 191 208 208 178C214 166 274 60 280 49C287 38 293 31 298 30C302 29 413 29 417 30C424 31 428 37 465 100C474 115 492 146 504 168C537 225 542 233 542 234C541 235 491 258 476 264C447 277 441 279 439 278C439 277 432 265 424 250C395 197 358 132 358 132C357 132 352 140 347 150C341 161 328 184 319 202C309 219 289 257 273 286C258 315 244 339 244 340C242 341 200 352 178 357C146 364 101 371 101 369ZM582 136C576 99 561 83 526 77C513 75 513 75 522 73C560 68 575 53 582 14L584 4L584 10C590 52 608 70 647 74C655 74 653 75 640 78C604 84 592 97 584 140L583 144L582 136Z"/></svg>';
 
-function page(title, text, link, label, status = 200, checkAgain = false, extra = '') {
+const svg = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[name]}"/></svg>`;
+
+function page(title, text, link, label, status = 200, checkAgain = false, extra = '', icon) {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1C1D20"><title>${title}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
 <style>*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;grid-template-rows:auto 1fr;background:#FDF8ED;color:#1C1D20;font:18px/1.5 'Bricolage Grotesque',sans-serif}
@@ -36,15 +40,16 @@ header{background:#1C1D20;color:#FDF8ED;display:grid;place-items:center;padding:
 main{width:100%;max-width:624px;margin:0 auto;padding:40px 32px 56px}
 h1{font-size:clamp(36px,9.5vw,60px);line-height:1;letter-spacing:-.025em;font-weight:800;margin:0 0 18px;text-wrap:balance}p{color:#5C5A54;margin:0 0 28px;text-wrap:pretty}
 a{color:#1C1D20;font-weight:600;text-underline-offset:3px}a:focus-visible{outline:3px solid #1C1D20;outline-offset:3px}
+.i{display:block;width:64px;height:64px;margin:0 0 20px -6px}
 .b,.s{display:block;text-align:center;text-decoration:none;padding:15px 24px;border-radius:6px;border:1.5px solid #1C1D20}.b{background:#1C1D20;color:#FDF8ED;transition:transform .12s}.b:active{transform:scale(.98)}.s{margin-top:12px}
 ol{list-style:none;counter-reset:n;margin:36px 0 0;padding:0}li{counter-increment:n;display:flex;gap:18px;padding:14px 0;border-top:1.5px solid #D9D3C4}li::before{content:counter(n);font-weight:800;min-width:1ch}
 dl{margin:0 0 28px}dl div{display:flex;flex-wrap:wrap;gap:2px 18px;justify-content:space-between;padding:14px 0;border-top:1.5px solid #D9D3C4}dt{color:#5C5A54}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-.r{margin:0 0 32px}.r details,.r h2{border-top:1.5px solid #D9D3C4;padding:16px 0}.r summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:0 16px;font-size:22px;line-height:1.25;font-weight:600}.r summary::-webkit-details-marker{display:none}.r summary::after{content:'+';grid-area:1/2/3;align-self:center;font-size:28px;font-weight:400}.r details[open] summary::after{content:'−'}.r summary span{grid-column:1;font-size:16px;line-height:1.45;font-weight:400;color:#5C5A54;margin-top:4px}.r summary:focus-visible{outline:3px solid #1C1D20;outline-offset:3px}
+.r{margin:0 0 32px}.r details,.r h2{border-top:1.5px solid #D9D3C4;padding:16px 0}.r summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:0 16px;font-size:22px;line-height:1.25;font-weight:600}.r summary::-webkit-details-marker{display:none}.r summary svg{grid-area:1/1/3;align-self:center;width:32px;height:32px}.r summary .p{grid-area:1/3/3;width:20px;height:20px}.r details[open] .p{clip-path:inset(42% 0)}.r summary span{grid-column:2;font-size:16px;line-height:1.45;font-weight:400;color:#5C5A54;margin-top:4px}.r summary:focus-visible{outline:3px solid #1C1D20;outline-offset:3px}
 .r h2{font-size:22px;line-height:1.25;margin:0;padding-bottom:0}.r h3{font-size:16px;margin:18px 0 4px}.r ul{margin:0;padding:0 0 0 20px;color:#5C5A54}.r li{display:list-item;padding:3px 0;border:0}.r li::before{content:none}
 small{display:block;font-size:15px;line-height:1.45;color:#5C5A54;padding-top:16px;border-top:1.5px solid #D9D3C4}
 @media(min-width:860px){body{grid-template:1fr/1fr 1fr}header{position:sticky;top:0;height:100svh}header svg{width:min(34vw,440px)}main{align-self:center;padding:56px}}
 @media(prefers-reduced-motion:reduce){.b{transition:none}}</style></head>
-<body><header>${LOGO}</header><main><h1>${title}</h1>${text}<a class="b" href="${link}">${label}</a>${checkAgain ? '<a class="s" href="/apply">I’ve joined, check again</a>' : ''}${extra}</main></body></html>`, {
+<body><header>${LOGO}</header><main>${icon ? svg(icon, 'i') : ''}<h1>${title}</h1>${text}<a class="b" href="${link}">${label}</a>${checkAgain ? '<a class="s" href="/apply">I’ve joined, check again</a>' : ''}${extra}</main></body></html>`, {
     status,
     headers: {
       'content-type': 'text/html;charset=utf-8',
@@ -57,23 +62,23 @@ small{display:block;font-size:15px;line-height:1.45;color:#5C5A54;padding-top:16
 
 // What each role in the form does. Shown on /roles, on the status page and in the bot's DMs.
 const ROLES = [
-  { name: 'Moderator', about: 'Keeps the chats safe and friendly.',
+  { name: 'Moderator', icon: 'gavel', about: 'Keeps the chats safe and friendly.',
     job: ['Watch the chats and handle reports', 'Apply the server rules, with a warning, timeout or ban when needed', 'Calm arguments down before they get worse'],
     need: ['You know the server rules well', 'You stay calm and fair, also with friends'],
     expect: ['Write down why you took action, so the team can follow it', 'Ask the team when you’re not sure'] },
-  { name: 'Community Manager', about: 'Makes the server a good place to join and stay.',
+  { name: 'Community Manager', icon: 'welcome', about: 'Makes the server a good place to join and stay.',
     job: ['Welcome new members and help them find their way', 'Start conversations and collect feedback', 'Tell the team what members need'],
     need: ['You like talking with people and you’re patient', 'You can write clear, friendly messages'],
     expect: ['Be active in the chats, not only in staff channels', 'Bring feedback and ideas to the team'] },
-  { name: 'Event Host', about: 'Plans and runs events for members.',
+  { name: 'Event Host', icon: 'event', about: 'Plans and runs events for members.',
     job: ['Come up with events, such as game nights and dev challenges', 'Announce them on time and explain how to join', 'Host the event and keep it fun and fair'],
     need: ['You can plan ahead and keep to a schedule', 'You’re comfortable leading a group'],
     expect: ['Agree on each event with the team first', 'Be there for the events you host, or find a replacement'] },
-  { name: 'Content and Social Media', about: 'Shows the community to the outside world.',
+  { name: 'Content and Social Media', icon: 'promote', about: 'Shows the community to the outside world.',
     job: ['Write posts and make images or short videos', 'Share member projects, with their permission', 'Keep our social accounts active'],
     need: ['You can write or design, and you can show an example', 'You know how at least one social platform works'],
     expect: ['Have the team check posts before they go out', 'Only use material that we’re allowed to use'] },
-  { name: 'Partnership Manager', about: 'Finds communities and projects to work with.',
+  { name: 'Partnership Manager', icon: 'partner', about: 'Finds communities and projects to work with.',
     job: ['Look for servers and projects that fit ours', 'Contact them and discuss what a partnership looks like', 'Keep in touch with current partners'],
     need: ['You write politely and professionally', 'You can judge whether a partner is trustworthy'],
     expect: ['Get the team’s approval before you promise anything', 'Never send spam or mass messages'] },
@@ -87,13 +92,13 @@ const guide = (role) => ROLES.find((r) => String(role ?? '').toLowerCase().inclu
 const PARTS = [['job', 'Your job'], ['need', 'What you need'], ['expect', 'What we expect']];
 const guideHtml = (r) => PARTS.filter(([key]) => r[key]).map(([key, title]) => `<h3>${title}</h3><ul>${r[key].map((line) => `<li>${line}</li>`).join('')}</ul>`).join('');
 const guideText = (r) => `**${r.name}:** ${r.about}\n${PARTS.map(([key, title]) => `\n**${title}**\n${r[key].map((line) => `- ${line}`).join('\n')}`).join('\n')}`;
-const rolesPage = () => page('What each role does', `<p>Pick the role that fits you best. You can apply for one role at a time.</p><div class="r">${ROLES.map((r) => `<details><summary>${r.name}<span>${r.about}</span></summary>${guideHtml(r)}</details>`).join('')}<h2>For every role</h2>${guideHtml(EVERYONE)}</div>`, '/apply', 'Start application');
+const rolesPage = () => page('What each role does', `<p>Pick the role that fits you best. You can apply for one role at a time.</p><div class="r">${ROLES.map((r) => `<details><summary>${svg(r.icon)}${r.name}<span>${r.about}</span>${svg('plus', 'p')}</summary>${guideHtml(r)}</details>`).join('')}<h2>For every role</h2>${guideHtml(EVERYONE)}</div>`, '/apply', 'Start application', 200, false, '', 'roles');
 
 const esc = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const who = (me) => `<small>Signed in as ${esc(me.name)}. <a href="/logout">Sign out</a></small>`;
 const home = (me) => page('Apply to the Automata Devs staff team', `<p>Staff applications are open to members of our Discord server.${me ? '' : ' Already applied? Sign in to see your status.'}</p>`, me ? '/apply' : '/login', me ? 'Start application' : 'Continue with Discord', 200, false,
-  `<a class="s" href="/roles">See what each role does</a><ol>${me ? '' : '<li>Sign in with Discord</li>'}<li>We check that you’re in the server</li><li>Fill in the form, about 5 minutes</li></ol>${me ? who(me) : '<small>We only read your username, your user ID and your membership in our server. We can’t post or see your messages. Our bot sends you a DM about your application.</small>'}`);
-const retry = (text) => page('That didn’t work', `<p>${text}</p>`, '/login', 'Try again', 502);
+  `<a class="s" href="/roles">See what each role does</a><ol>${me ? '' : '<li>Sign in with Discord</li>'}<li>We check that you’re in the server</li><li>Fill in the form, about 5 minutes</li></ol>${me ? who(me) : '<small>We only read your username, your user ID and your membership in our server. We can’t post or see your messages. Our bot sends you a DM about your application.</small>'}`, 'apply');
+const retry = (text) => page('That didn’t work', `<p>${text}</p>`, '/login', 'Try again', 502, false, '', 'error');
 
 const ME = '__Host-me';
 const cookie = (request, name) => (request.headers.get('cookie') ?? '').split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
@@ -109,13 +114,13 @@ async function status(request, env) {
   if (!row) return home(me);
   const foot = `<div style="margin-top:28px">${who(me)}</div>`;
   const server = [env.INVITE_URL, 'Open the server', 200, false, foot];
-  if (row.decision === 'denied') return page('Not this time', '<p>Your last application wasn’t accepted, but it’s not the end of the world. If we gave a reason, it’s in your DM from our bot.</p><p>Improve your answers and apply again whenever you’re ready.</p>', '/apply', 'Apply again', 200, false, foot);
-  if (row.decision === 'blacklisted') return page('You can’t apply', '<p>Your application was denied, and the team decided that you can’t apply again. If you think this is a mistake, contact a moderator in the server.</p>', ...server);
-  if (row.decision === 'fired') return page('You’re not on the team anymore', '<p>The team removed you from the staff team. If we gave a reason, it’s in your DM from our bot.</p><p>You’re welcome to apply again whenever you’re ready.</p>', '/apply', 'Apply again', 200, false, foot);
-  if (row.decision === 'fired_blocked') return page('You’re not on the team anymore', '<p>The team removed you from the staff team, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.</p>', ...server);
+  if (row.decision === 'denied') return page('Not this time', '<p>Your last application wasn’t accepted, but it’s not the end of the world. If we gave a reason, it’s in your DM from our bot.</p><p>Improve your answers and apply again whenever you’re ready.</p>', '/apply', 'Apply again', 200, false, foot, 'apply');
+  if (row.decision === 'blacklisted') return page('You can’t apply', '<p>Your application was denied, and the team decided that you can’t apply again. If you think this is a mistake, contact a moderator in the server.</p>', ...server, 'blocked');
+  if (row.decision === 'fired') return page('You’re not on the team anymore', '<p>The team removed you from the staff team. If we gave a reason, it’s in your DM from our bot.</p><p>You’re welcome to apply again whenever you’re ready.</p>', '/apply', 'Apply again', 200, false, foot, 'roles');
+  if (row.decision === 'fired_blocked') return page('You’re not on the team anymore', '<p>The team removed you from the staff team, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.</p>', ...server, 'blocked');
   const r = guide(row.role);
-  if (row.decision) return page('You’re in!', `<p>Your application was approved. The team will contact you on Discord with the next steps.</p>${row.role ? `<dl><div><dt>Your role</dt><dd>${esc(row.role)}</dd></div></dl>` : ''}${r ? `<div class="r"><p>${r.about}</p>${guideHtml(r)}</div>` : ''}`, ...server);
-  return page('You’ve applied', '<p>We have your application and we’re reviewing it. Our bot will send you a Discord DM when there’s a decision.</p>', ...server);
+  if (row.decision) return page('You’re in!', `<p>Your application was approved. The team will contact you on Discord with the next steps.</p>${row.role ? `<dl><div><dt>Your role</dt><dd>${esc(row.role)}</dd></div></dl>` : ''}${r ? `<div class="r"><p>${r.about}</p>${guideHtml(r)}</div>` : ''}`, ...server, 'success');
+  return page('You’ve applied', '<p>We have your application and we’re reviewing it. Our bot will send you a Discord DM when there’s a decision.</p>', ...server, 'pending');
 }
 
 async function login(url, env) {
@@ -161,7 +166,7 @@ async function apply(url, request, env) {
 // Opens the form for a member, or the start page when they have an open application or a decision.
 async function enter(url, request, env, member) {
   if (member.status === 404) {
-    return page('Join the server first', '<p>You need to be a member of the Automata Devs server to apply. Join it, then come back and check again.</p>', env.INVITE_URL, 'Join the server', 200, true);
+    return page('Join the server first', '<p>You need to be a member of the Automata Devs server to apply. Join it, then come back and check again.</p>', env.INVITE_URL, 'Join the server', 200, true, '', 'discord');
   }
   if (!member.ok) {
     console.error('member lookup', member.status);
@@ -185,8 +190,8 @@ async function enter(url, request, env, member) {
 // Opened by staff from an application, to compare with the username and ID in it.
 async function verify(url, env) {
   const pass = await readPass(env, url.searchParams.get('pass'));
-  if (!pass) return page('Not verified', '<p>This proof is not genuine. Treat the application as unchecked.</p>', env.INVITE_URL, 'Open the server', 400);
-  return page('Verified member', `<p>The username and user ID must match the application.</p><dl><div><dt>Username</dt><dd>${pass.name}</dd></div><div><dt>User ID</dt><dd>${pass.id}</dd></div><div><dt>Checked</dt><dd>${new Date(pass.at).toUTCString()}</dd></div></dl>`, `https://discord.com/users/${pass.id}`, 'Open Discord profile');
+  if (!pass) return page('Not verified', '<p>This proof is not genuine. Treat the application as unchecked.</p>', env.INVITE_URL, 'Open the server', 400, false, '', 'error');
+  return page('Verified member', `<p>The username and user ID must match the application.</p><dl><div><dt>Username</dt><dd>${pass.name}</dd></div><div><dt>User ID</dt><dd>${pass.id}</dd></div><div><dt>Checked</dt><dd>${new Date(pass.at).toUTCString()}</dd></div></dl>`, `https://discord.com/users/${pass.id}`, 'Open Discord profile', 200, false, '', 'success');
 }
 
 // Form answers shown to reviewers, by Jotform field name.
@@ -546,12 +551,12 @@ const handler = {
     if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env);
     if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
-    if (!env.DISCORD_CLIENT_ID) return page('Applications open soon', '<p>The Discord check is still being set up.</p>', env.INVITE_URL, 'Join the server', 503);
+    if (!env.DISCORD_CLIENT_ID) return page('Applications open soon', '<p>The Discord check is still being set up.</p>', env.INVITE_URL, 'Join the server', 503, false, '', 'pending');
     try {
       if (url.pathname === START) return await status(request, env);
       if (url.pathname === '/roles') return rolesPage();
       if (url.pathname === '/logout') return toHome(meCookie('', 0));
-      if (url.pathname === '/done') return page('Application sent', '<p>Thanks for applying! Our bot will send you a Discord DM when there’s a decision. Keep direct messages from server members turned on so it can reach you.</p>', env.INVITE_URL, 'Back to the server');
+      if (url.pathname === '/done') return page('Application sent', '<p>Thanks for applying! Our bot will send you a Discord DM when there’s a decision. Keep direct messages from server members turned on so it can reach you.</p>', env.INVITE_URL, 'Back to the server', 200, false, '', 'success');
       if (url.pathname === '/apply') return await apply(url, request, env);
       if (url.pathname === '/gateway') return await presence(env).fetch(request);
       if (url.pathname === '/login') return await login(url, env);

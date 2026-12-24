@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { Star } from "@/components/logo";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 
 const commands = [
@@ -41,7 +41,7 @@ export function CogwrightDemo() {
       </div>
       <div className="flex gap-3" aria-live="polite">
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-foreground text-background">
-          <Star className="size-5" />
+          <Icon name="cogwright" className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-bold">Cogwright</p>

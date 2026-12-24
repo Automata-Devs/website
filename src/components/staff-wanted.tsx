@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AnimatedLogo } from "@/components/animated-logo";
 import { Band } from "@/components/band";
+import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { Seen } from "@/components/seen";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export function StaffWanted({ logo }: { logo?: boolean }) {
         </h2>
         <p className="fade-up relative mt-8 text-lead font-semibold [--i:4]">Help run a game and software dev community.</p>
         <div className="fade-up relative mt-8 [--i:5]">
-          <Link href="/join" className={buttonVariants({ size: "lg" })}>Join the team</Link>
+          <Link href="/join" className={buttonVariants({ size: "lg" })}>Join the team<Icon name="arrow" /></Link>
         </div>
       </Seen>
     </Band>

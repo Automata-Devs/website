@@ -1,4 +1,5 @@
 import { AnimatedLogo } from "@/components/animated-logo";
+import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { ProjectList } from "@/components/project-list";
 import { Seen } from "@/components/seen";
@@ -19,7 +20,7 @@ export default function Home() {
             We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.
           </p>
           <div className="fade-up flex flex-wrap gap-3 [--i:4]">
-            <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects</Link>
+            <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects<Icon name="arrow" className="size-[1.25em] rotate-90" /></Link>
             <Link href="/join" className={buttonVariants({ size: "lg", variant: "outline" })}>Join us</Link>
           </div>
         </div>
