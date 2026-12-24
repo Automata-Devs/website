@@ -1,7 +1,8 @@
 import type { IconName } from "./icons";
 
 export type Guide = { job?: string[]; need: string[]; expect: string[] };
-export type Role = Guide & { name: string; icon: IconName; about: string };
+/** `was` is an earlier name. The form, Discord and older applications can still use it. */
+export type Role = Guide & { name: string; was?: string; icon: IconName; about: string };
 
 /** What each role in the form does. Shown on /roles, on the status page and in the bot's DMs (worker/index.js). */
 export const roles: Role[] = [
@@ -17,7 +18,7 @@ export const roles: Role[] = [
     job: ["Come up with events, such as game nights and dev challenges", "Announce them on time and explain how to join", "Host the event and keep it fun and fair"],
     need: ["You can plan ahead and keep to a schedule", "You’re comfortable leading a group"],
     expect: ["Agree on each event with the team first", "Be there for the events you host, or find a replacement"] },
-  { name: "Content and Social Media", icon: "promote", about: "Shows the community to the outside world.",
+  { name: "Content Manager", was: "Content and Social Media", icon: "promote", about: "Shows the community to the outside world.",
     job: ["Write posts and make images or short videos", "Share member projects, with their permission", "Keep our social accounts active"],
     need: ["You can write or design, and you can show an example", "You know how at least one social platform works"],
     expect: ["Have the team check posts before they go out", "Only use material that we’re allowed to use"] },
@@ -33,6 +34,6 @@ export const everyone: Guide = {
 };
 
 /** Also matches server roles with extra text, such as "Trial Moderator". */
-export const guide = (role?: string | null) => roles.find((r) => String(role ?? "").toLowerCase().includes(r.name.toLowerCase()));
+export const guide = (role?: string | null) => roles.find((r) => [r.name, r.was].some((name) => name && String(role ?? "").toLowerCase().includes(name.toLowerCase())));
 
 export const parts: [keyof Guide, string][] = [["job", "Your job"], ["need", "What you need"], ["expect", "What we expect"]];
