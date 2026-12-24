@@ -16,7 +16,7 @@ export function StaffWanted({ logo }: { logo?: boolean }) {
         </h2>
         <p className="fade-up relative mt-8 text-lead font-semibold [--i:4]">Help run a game and software dev community.</p>
         <div className="fade-up relative mt-8 [--i:5]">
-          <Link href="/join" className={buttonVariants({ size: "lg" })}>Join the staff</Link>
+          <Link href="/join" className={buttonVariants({ size: "lg" })}>Join the team</Link>
         </div>
       </Seen>
     </Band>
