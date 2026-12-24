@@ -12,7 +12,6 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
     "ORIGIN": "https://automata-devs.d3v-c.workers.dev",
-    "INVITE_URL": "https://discord.gg/P9Qb2SzSaU",
     "GUILD_ID": "1564206080894967919",
     "CHANNEL_ID": "1585620555854385313",
     "DISCORD_CLIENT_ID": "1585610226722148415",

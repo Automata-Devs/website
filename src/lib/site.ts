@@ -5,6 +5,8 @@ export const site = {
   description: "Automata Devs makes bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.",
   github: "https://github.com/Automata-Devs",
   discord: "https://discord.gg/WXNXR5Ms9J",
+  /** The invite on the staff application pages. */
+  staffDiscord: "https://discord.gg/P9Qb2SzSaU",
   /** Change this when the site gets its own domain, and ORIGIN in wrangler.jsonc with it. */
   url: "https://automata-devs.d3v-c.workers.dev",
 };

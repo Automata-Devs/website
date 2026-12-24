@@ -1,6 +1,6 @@
 /**
  * The Automata Devs icons, one path each on a 24 by 24 grid. The rules for drawing one are in the README.
- * The website gets them from /icons.svg (src/app/icons.svg/route.ts), the staff pages from worker/index.js.
+ * Pages get them from /icons.svg (src/app/icons.svg/route.ts).
  */
 export const icons = {
   // Projects
