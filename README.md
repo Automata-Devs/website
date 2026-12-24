@@ -35,5 +35,3 @@ Every page is static, so the site runs on any host that supports Next.js. Set `S
 ## Credits
 
 Made by the [Automata Devs](https://github.com/Automata-Devs) organization.
-
-Contributors: [D3veloperHac](https://github.com/D3veloperHac)
