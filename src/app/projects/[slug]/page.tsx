@@ -5,6 +5,7 @@ import { ViewTransition } from "react";
 import { Band } from "@/components/band";
 import { Demo } from "@/components/demos";
 import { FeatureList } from "@/components/feature-list";
+import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { Star } from "@/components/logo";
 import { Seen } from "@/components/seen";
@@ -38,17 +39,24 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
         </h1>
         <div className="mt-10 grid grid-cols-1 gap-12 md:mt-16 lg:grid-cols-2 lg:gap-20">
           <div className="fade-up flex flex-col items-start gap-6 [--i:1]">
-            <p className="text-xl font-semibold">{project.kind}</p>
+            <p className="flex items-center gap-4 text-xl font-semibold md:gap-5">
+              <Icon name={project.slug} className="size-14 md:size-20" />
+              {project.kind}
+            </p>
             <p className="max-w-[34ch] text-lead leading-snug font-medium">{project.summary}</p>
             {project.status && <p className="text-xl font-semibold">{project.status}</p>}
             <div className="flex flex-wrap gap-3">
               {project.get && (
-                <a href={project.get.href} className={buttonVariants({ size: "lg" })}>{project.get.label}</a>
+                <a href={project.get.href} className={buttonVariants({ size: "lg" })}>
+                  <Icon name={project.get.icon} />
+                  {project.get.label}
+                </a>
               )}
               <a
                 href={project.source}
                 className={buttonVariants({ size: "lg", variant: project.get ? "outline" : "default" })}
               >
+                <Icon name="code" />
                 View the code
               </a>
             </div>

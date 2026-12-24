@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { FeatureList } from "@/components/feature-list";
+import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { Seen } from "@/components/seen";
 import { StaffWanted } from "@/components/staff-wanted";
 import { buttonVariants } from "@/components/ui/button";
+import type { IconName } from "@/lib/icons";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -11,16 +13,19 @@ export const metadata: Metadata = {
   description: "Who Automata Devs is and how we work.",
 };
 
-const habits = [
+const habits: { icon: IconName; title: string; text: string }[] = [
   {
+    icon: "code",
     title: "The code is there to read",
     text: "Team Chat, Keykeep, Cogwright and Refract all have their code on GitHub. You can check what they do before you install them.",
   },
   {
+    icon: "shield",
     title: "Your data stays yours",
     text: "Keykeep encrypts your keys on your phone and has no ads or tracking. Team Chat keeps messages inside your own Roblox place.",
   },
   {
+    icon: "language",
     title: "Made for more than English",
     text: "Keykeep comes in twelve languages and Team Chat in six. Anyone can send us a translation for Team Chat.",
   },
@@ -43,8 +48,8 @@ export default function About() {
         <h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["Talk to us"]}</Lines></h2>
         <p className="fade-up mt-4 max-w-[52ch] text-xl">Ask questions on Discord. Report bugs on the project&apos;s GitHub page.</p>
         <div className="fade-up mt-8 flex flex-wrap gap-3 [--i:1]">
-          <a href={site.discord} className={buttonVariants({ size: "lg" })}>Open Discord</a>
-          <a href={site.github} className={buttonVariants({ size: "lg", variant: "outline" })}>Open GitHub</a>
+          <a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open Discord</a>
+          <a href={site.github} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="github" />Open GitHub</a>
         </div>
         </Seen>
       </div>

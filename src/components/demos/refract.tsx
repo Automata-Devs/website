@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useId, useState } from "react";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 
 export function RefractDemo() {
@@ -37,6 +38,7 @@ export function RefractDemo() {
           />
         </div>
         <Button variant="outline" onClick={() => setDark(!dark)}>
+          <Icon name={dark ? "sun" : "moon"} />
           {dark ? "Make it light" : "Make it dark"}
         </Button>
       </div>

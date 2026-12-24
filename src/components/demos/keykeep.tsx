@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 
 const accounts = ["GitHub", "Google", "Discord"];
@@ -49,6 +50,7 @@ export function KeykeepDemo() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="tabular-nums">Sample codes, new ones in {left}s</p>
         <Button variant="outline" onClick={() => setHidden(!hidden)}>
+          <Icon name={hidden ? "eye" : "hidden"} />
           {hidden ? "Show codes" : "Hide codes"}
         </Button>
       </div>

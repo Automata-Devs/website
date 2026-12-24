@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 
 const start = [
   { label: "Night", votes: 3 },
@@ -50,7 +51,10 @@ export function TeamChatDemo() {
                   animate={{ scaleX: count / total }}
                   transition={{ type: "spring", stiffness: 180, damping: 24 }}
                 />
-                <span className="relative">{label}{vote === i && ", your vote"}</span>
+                <span className="relative flex items-center gap-2">
+                  {vote === i && <Icon name="check" />}
+                  {label}{vote === i && ", your vote"}
+                </span>
                 <span className="relative tabular-nums">{count}</span>
               </button>
             );
