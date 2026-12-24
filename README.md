@@ -12,6 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
+| Icons      | Our own set in `public/icons.svg`, drawn in one style and used through `src/components/icon.tsx`     |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 

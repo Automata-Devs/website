@@ -1,3 +1,5 @@
+import type { IconName } from "@/components/icon";
+
 export const site = {
   name: "Automata Devs",
   description: "Automata Devs makes bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.",
@@ -12,9 +14,9 @@ export type Project = {
   name: string;
   kind: string;
   summary: string;
-  features: { title: string; text: string }[];
+  features: { icon: IconName; title: string; text: string }[];
   /** The main button. Left out while there is nothing to get yet. */
-  get?: { label: string; href: string };
+  get?: { icon: IconName; label: string; href: string };
   status?: string;
   source: string;
 };
@@ -27,12 +29,12 @@ export const projects: Project[] = [
     kind: "Roblox Studio plugin",
     summary: "Talk to the people building with you without leaving Roblox Studio. The chat is pinned to the game and saved with it.",
     features: [
-      { title: "A real chat", text: "Direct messages, replies, mentions, polls, images, GIFs, audio and link previews." },
-      { title: "Point at anything", text: "Tag an object in the place with # and your team knows which one you mean." },
-      { title: "Bots you can make", text: "Build your own chat bots in Studio, or run them on your own server." },
-      { title: "Six languages", text: "English, Dutch, German, Spanish, French and Portuguese." },
+      { icon: "chat", title: "A real chat", text: "Direct messages, replies, mentions, polls, images, GIFs, audio and link previews." },
+      { icon: "tag", title: "Point at anything", text: "Tag an object in the place with # and your team knows which one you mean." },
+      { icon: "bot", title: "Bots you can make", text: "Build your own chat bots in Studio, or run them on your own server." },
+      { icon: "globe", title: "Six languages", text: "English, Dutch, German, Spanish, French and Portuguese." },
     ],
-    get: { label: "Get it on the Creator Store", href: "https://create.roblox.com/store/asset/78044069343761" },
+    get: { icon: "bag", label: "Get it on the Creator Store", href: "https://create.roblox.com/store/asset/78044069343761" },
     source: "https://github.com/Automata-Devs/team-chat-plugin",
   },
   {
@@ -41,12 +43,12 @@ export const projects: Project[] = [
     kind: "Android app",
     summary: "All your two-factor codes in one private app that works offline. No ads, no tracking and no account needed.",
     features: [
-      { title: "Locked on your phone", text: "Keys are encrypted on the device. Add fingerprint, face or screen lock on top." },
-      { title: "Bring your codes along", text: "Import from Google Authenticator, Aegis, 2FAS, Bitwarden Authenticator, Ente Auth and andOTP." },
-      { title: "Sync if you want it", text: "An optional account syncs your devices. It is end-to-end encrypted, so only you can read your codes." },
-      { title: "Twelve languages", text: "Keykeep follows your phone's language, or you pick one in Settings." },
+      { icon: "lock", title: "Locked on your phone", text: "Keys are encrypted on the device. Add fingerprint, face or screen lock on top." },
+      { icon: "import", title: "Bring your codes along", text: "Import from Google Authenticator, Aegis, 2FAS, Bitwarden Authenticator, Ente Auth and andOTP." },
+      { icon: "sync", title: "Sync if you want it", text: "An optional account syncs your devices. It is end-to-end encrypted, so only you can read your codes." },
+      { icon: "globe", title: "Twelve languages", text: "Keykeep follows your phone's language, or you pick one in Settings." },
     ],
-    get: { label: "Download the Android app", href: "https://github.com/Automata-Devs/keykeep-authenticator/releases/latest" },
+    get: { icon: "download", label: "Download the Android app", href: "https://github.com/Automata-Devs/keykeep-authenticator/releases/latest" },
     source: "https://github.com/Automata-Devs/keykeep-authenticator",
   },
   {
@@ -55,10 +57,10 @@ export const projects: Project[] = [
     kind: "Discord bot",
     summary: "Moderation, everyday tools and levels for your Discord server, in one bot.",
     features: [
-      { title: "Moderation with a paper trail", text: "Ban, kick, timeout and warn. Every action gets a numbered case and a line in your mod log." },
-      { title: "Levels and rewards", text: "Members earn XP, climb the leaderboard and unlock roles as they level up." },
-      { title: "A warm welcome", text: "Welcome messages, an automatic role and panels where members pick their own roles." },
-      { title: "Only what you can use", text: "Moderation and setup commands stay hidden from members without permission." },
+      { icon: "shield", title: "Moderation with a paper trail", text: "Ban, kick, timeout and warn. Every action gets a numbered case and a line in your mod log." },
+      { icon: "trophy", title: "Levels and rewards", text: "Members earn XP, climb the leaderboard and unlock roles as they level up." },
+      { icon: "wave", title: "A warm welcome", text: "Welcome messages, an automatic role and panels where members pick their own roles." },
+      { icon: "hidden", title: "Only what you can use", text: "Moderation and setup commands stay hidden from members without permission." },
     ],
     source: "https://github.com/Automata-Devs/cogwright",
   },
@@ -68,9 +70,9 @@ export const projects: Project[] = [
     kind: "Website",
     summary: "One page for everything you make. A link in bio for developers, artists, creators and gamers.",
     features: [
-      { title: "One link", text: "Put your projects, socials and work on a single page and share that." },
-      { title: "Yours to style", text: "An expressive page that looks like you, with a glass design system underneath." },
-      { title: "Fast and private", text: "Built to load quickly and to respect the people who visit." },
+      { icon: "link", title: "One link", text: "Put your projects, socials and work on a single page and share that." },
+      { icon: "palette", title: "Yours to style", text: "An expressive page that looks like you, with a glass design system underneath." },
+      { icon: "bolt", title: "Fast and private", text: "Built to load quickly and to respect the people who visit." },
     ],
     status: "Refract is still in development.",
     source: "https://github.com/Automata-Devs/refract",

@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Seen } from "@/components/seen";
 import { projects, site } from "@/lib/site";
 
-const link = "inline-flex min-h-11 items-center decoration-2 underline-offset-6 hover:underline";
+const link = "inline-flex min-h-11 items-center gap-2.5 decoration-2 underline-offset-6 hover:underline";
 
 export function Footer() {
   return (
@@ -32,8 +33,8 @@ export function Footer() {
         <nav aria-label="Elsewhere">
           <h2 className="text-lg">Find us</h2>
           <ul className="mt-2">
-            <li><a className={link} href={site.discord}>Discord</a></li>
-            <li><a className={link} href={site.github}>GitHub</a></li>
+            <li><a className={link} href={site.discord}><Icon name="discord" />Discord</a></li>
+            <li><a className={link} href={site.github}><Icon name="github" />GitHub</a></li>
           </ul>
         </nav>
       </div>
