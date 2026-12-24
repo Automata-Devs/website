@@ -79,7 +79,7 @@ const steps: BigItem[] = [
     text: "Staff applications are open to members of our Discord server. If you’re not in it yet, you can join first.",
     action: <a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Join the server</a>,
     sample: <PickSample label="Are you in the server?" options={[
-      { pick: "I’m in the server", title: "You’re good to go", text: "The form opens right away, with your username filled in." },
+      { pick: "I’m in the server", title: "You’re good to go", text: "The form opens right away, and we already know your username." },
       { pick: "I’m not in it yet", title: "Join the server first", text: "Then come back and check again." },
     ]} />,
   },

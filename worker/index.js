@@ -1,8 +1,10 @@
+import { canApply, readAnswers } from '../src/lib/application.ts';
 import { guide, parts } from '../src/lib/roles.ts';
 
 const API = 'https://discord.com/api/v10';
 // Where the staff application starts. The website itself is at /.
 const START = '/staff';
+const FORM = '/staff/form';
 const COOKIE = '__Host-apply';
 const enc = new TextEncoder();
 
@@ -11,18 +13,18 @@ const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/'
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 const hmacKey = (env) => crypto.subtle.importKey('raw', enc.encode(env.SIGNING_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 
-// kind 'proof' goes to staff with an application, 'session' stays in the applicant's browser.
-async function signPass(env, user, kind = 'proof') {
-  const body = b64(enc.encode(JSON.stringify({ id: user.id, name: user.username, at: Date.now(), kind })));
+// Remembers who signed in. Older passes with another kind went to staff inside applications, so those must not sign anyone in.
+async function signSession(env, user) {
+  const body = b64(enc.encode(JSON.stringify({ id: user.id, name: user.username, at: Date.now(), kind: 'session' })));
   return `${body}.${b64(await crypto.subtle.sign('HMAC', await hmacKey(env), enc.encode(body)))}`;
 }
 
-async function readPass(env, pass, kind = 'proof') {
+async function readSession(env, pass) {
   try {
-    const [body, sig] = String(pass).split('.');
+    const [body, sig] = pass.split('.');
     if (!(await crypto.subtle.verify('HMAC', await hmacKey(env), unb64(sig), enc.encode(body)))) return null;
     const data = JSON.parse(new TextDecoder().decode(unb64(body)));
-    return (data.kind ?? 'proof') === kind ? data : null;
+    return data.kind === 'session' ? data : null;
   } catch {
     return null;
   }
@@ -32,7 +34,7 @@ const guideText = (r) => `**${r.name}:** ${r.about}\n${parts.map(([key, title]) 
 const ME = '__Host-me';
 const cookie = (request, name) => (request.headers.get('cookie') ?? '').split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
 const meCookie = (value, age = 180 * 86400) => `${ME}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
-const session = (request, env) => readPass(env, cookie(request, ME), 'session');
+const session = (request, env) => readSession(env, cookie(request, ME));
 const redirect = (location, setCookie) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(setCookie && { 'set-cookie': setCookie }) } });
 const toHome = (setCookie) => redirect(START, setCookie);
 // The start page explains these. The words are in src/app/staff/staff-status.tsx.
@@ -76,18 +78,21 @@ async function callback(url, request, env) {
     return problem('signin');
   }
   const headers = { authorization: `Bearer ${(await tokenResponse.json()).access_token}` };
-  return enter(url, request, env, await fetch(`${API}/users/@me/guilds/${env.GUILD_ID}/member`, { headers }));
+  return enter(request, env, await fetch(`${API}/users/@me/guilds/${env.GUILD_ID}/member`, { headers }));
 }
 
+// Whether someone is in the server, asked by the bot.
+const lookup = (env, userId) => fetch(`${API}/guilds/${env.GUILD_ID}/members/${userId}`, { headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
+
 // Remembered applicants skip the Discord sign-in: the bot checks that they're still in the server.
-async function apply(url, request, env) {
+async function apply(request, env) {
   const me = await session(request, env);
   if (!me) return new Response(null, { status: 302, headers: { location: '/login' } });
-  return enter(url, request, env, await fetch(`${API}/guilds/${env.GUILD_ID}/members/${me.id}`, { headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } }));
+  return enter(request, env, await lookup(env, me.id));
 }
 
 // Opens the form for a member, or the start page when they have an open application or a decision.
-async function enter(url, request, env, member) {
+async function enter(request, env, member) {
   if (member.status === 404) return problem('join');
   if (!member.ok) {
     console.error('member lookup', member.status);
@@ -95,32 +100,14 @@ async function enter(url, request, env, member) {
   }
   const { user } = await member.json();
   const row = await latest(env, user.id);
-  const remember = meCookie(await signPass(env, user, 'session'));
+  const remember = meCookie(await signSession(env, user));
   // Someone who was denied or removed sees that page once per device before they can apply again.
-  if (row && (!['denied', 'fired'].includes(row.decision) || (await session(request, env))?.id !== user.id)) return toHome(remember);
-  const form = new URL(env.FORM_URL);
-  form.search = new URLSearchParams({ [env.FIELD_USERNAME]: user.username, [env.FIELD_USER_ID]: user.id, [env.FIELD_PASS]: `${url.origin}/verify?pass=${await signPass(env, user)}` });
-  const response = new Response(null, {
-    status: 302,
-    headers: { location: form.href, 'set-cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
-  });
+  if (row && (!canApply(row) || (await session(request, env))?.id !== user.id)) return toHome(remember);
+  const response = redirect(FORM, `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
   response.headers.append('set-cookie', remember);
   return response;
 }
 
-// Checks the proof in an application. Staff open /verify from it, and that page asks this.
-async function verify(url, env) {
-  const pass = await readPass(env, url.searchParams.get('pass'));
-  return json({ member: pass && { id: pass.id, name: pass.name, at: pass.at } });
-}
-
-// Form answers shown to reviewers, by Jotform field name.
-const ANSWERS = [
-  ['q27_whichRole', 'Role'], ['q26_timeZone', 'Time zone'], ['q11_q11_radio9', 'Hours per week'],
-  ['q13_q13_textarea11', 'Staff experience'], ['q14_q14_textarea12', 'Why they want to join'], ['q15_q15_textarea13', 'Two members are arguing. What do they do?'],
-  ['q16_q16_textarea14', 'Dev experience'], ['q17_q17_textarea15', 'Anything else'],
-];
-const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const whisper = (content) => json({ type: 4, data: { content, flags: 64 } });
 
@@ -136,51 +123,42 @@ async function dm(env, userId, content) {
   return (await bot(env, `/channels/${(await channel.json()).id}/messages`, { content, allowed_mentions: { parse: [] } })).ok;
 }
 
-async function removeSubmission(env, submissionId, proofId) {
-  if (!env.JOTFORM_API_KEY || !submissionId) return false;
-  const url = `https://eu-api.jotform.com/submission/${submissionId}`;
-  const headers = { APIKEY: env.JOTFORM_API_KEY };
-  const found = await fetch(url, { headers });
-  // Anyone can call /submit with any submission ID, so only delete the one that holds this proof.
-  if (!found.ok || !(await found.text()).includes(proofId)) return false;
-  return (await fetch(url, { method: 'DELETE', headers })).ok;
-}
+// Takes an application from the form page. Who sends it comes from the session and Discord, never from the form.
+async function submit(request, env, ctx) {
+  const { origin } = new URL(request.url);
+  if (request.headers.get('origin') !== origin) return json({ error: 'failed' }, 403);
+  const me = await session(request, env);
+  if (!me) return json({ error: 'signin' }, 401);
+  const answers = readAnswers(await request.json().catch(() => null));
+  if (!answers) return json({ error: 'answers' }, 400);
+  const member = await lookup(env, me.id);
+  if (member.status === 404) return json({ error: 'join' }, 403);
+  if (!member.ok) throw new Error(`member lookup ${member.status}`);
+  const { user } = await member.json();
 
-// Jotform calls this for each submission. Only the signed proof is trusted: it names the applicant and works once.
-async function submit(request, env) {
-  if (!env.DISCORD_BOT_TOKEN || !env.CHANNEL_ID) return new Response('Bot is not set up', { status: 503 });
-  let form, answers;
+  // One statement, so sending twice at once can't add two applications.
+  const id = crypto.randomUUID();
+  const added = await env.DB.prepare("INSERT INTO applications (id, user_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM applications WHERE user_id = ?2 AND (decision IS NULL OR decision NOT IN ('denied', 'fired')))").bind(id, user.id).run();
+  if (!added.meta.changes) return json({ error: 'applied' }, 409);
+
   try {
-    form = await request.formData();
-    answers = JSON.parse(form.get('rawRequest'));
-  } catch {
-    return new Response('Bad request', { status: 400 });
-  }
-  const proof = String(answers?.[`q37_${env.FIELD_PASS}`] ?? '').split('pass=')[1];
-  const pass = await readPass(env, proof);
-  if (!pass) return new Response('No valid proof', { status: 403 });
-  const id = proof.split('.')[1];
-  const added = await env.DB.prepare('INSERT OR IGNORE INTO applications (id, user_id, submission_id) VALUES (?, ?, ?)').bind(id, pass.id, String(form.get('submissionID') ?? '').match(/^\d+$/)?.[0] ?? null).run();
-  if (!added.meta.changes) return new Response('Already applied');
-
-  const fields = ANSWERS.map(([key, name]) => ({ name, value: cut(String(answers[key] ?? '').trim(), 900) })).filter((f) => f.value);
-  const posted = await bot(env, `/channels/${env.CHANNEL_ID}/messages`, {
-    content: `New staff application from <@${pass.id}>`,
-    embeds: [{ title: cut(pass.name, 200), description: `User ID: ${pass.id}`, color: 0xfdf8ed, fields }],
-    components: [{ type: 1, components: [
-      { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}` },
-      { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}` },
-    ] }],
-    allowed_mentions: { parse: [] },
-  });
-  if (!posted.ok) {
-    console.error('channel message', posted.status, await posted.text());
+    const posted = await bot(env, `/channels/${env.CHANNEL_ID}/messages`, {
+      content: `New staff application from <@${user.id}>`,
+      embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields: answers.fields }],
+      components: [{ type: 1, components: [
+        { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}` },
+        { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}` },
+      ] }],
+      allowed_mentions: { parse: [] },
+    });
+    if (!posted.ok) throw new Error(`channel message ${posted.status} ${await posted.text()}`);
+  } catch (error) {
+    // The team never saw it, so they must be able to send it again
     await env.DB.prepare('DELETE FROM applications WHERE id = ?').bind(id).run();
-    return new Response('Discord refused the message', { status: 502 });
+    throw error;
   }
-  const r = guide(answers.q27_whichRole);
-  await dm(env, pass.id, `Thanks for applying to the **Automata Devs** staff team! We’ve received your application. I’ll message you here when there’s a decision.${r ? `\n\nThis is the role you applied for.\n\n${guideText(r)}` : ''}\n\nAll roles: <${new URL(request.url).origin}/roles>`);
-  return new Response('OK');
+  ctx.waitUntil(dm(env, user.id, `Thanks for applying to the **Automata Devs** staff team! We’ve received your application. I’ll message you here when there’s a decision.\n\nThis is the role you applied for.\n\n${guideText(guide(answers.role))}\n\nAll roles: <${origin}/roles>`));
+  return json({ ok: true });
 }
 
 const COMMANDS = [{
@@ -312,7 +290,7 @@ async function interactions(request, env, ctx) {
     if (why) return whisper(`I can’t give **${role.name}**, because ${why}.`);
   }
   const status = action === 'approve' ? 'approved' : inputs.again?.values?.[0] === 'no' ? 'blacklisted' : 'denied';
-  const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id, submission_id').bind(status, event.member.user.id, role?.name ?? null, role ? roleId : null, id).first();
+  const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id').bind(status, event.member.user.id, role?.name ?? null, role ? roleId : null, id).first();
   if (!row) return whisper('Someone already decided on this application.');
 
   const text = {
@@ -330,7 +308,6 @@ async function interactions(request, env, ctx) {
       if (!given.ok) await note(`I couldn’t give <@${row.user_id}> the role <@&${roleId}>. Please give it by hand. I need the Manage Roles permission, and my own role must be above that role in the server settings.`);
     }
     if (!(await dm(env, row.user_id, text))) await note(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
-    if (!role && !(await removeSubmission(env, row.submission_id, id))) await note('I couldn’t delete this application in Jotform. Please delete it there yourself.');
   })());
   const outcome = { approved: `**approved** as <@&${roleId}>`, denied: '**denied**', blacklisted: '**denied and blacklisted**' }[status];
   return update(`Application from <@${row.user_id}> ${outcome} by ${by}${reason ? `\n**Reason:** ${reason}` : ''}`,
@@ -468,20 +445,19 @@ const handler = {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env);
+    if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
     if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
     try {
       if (url.pathname === '/staff/me') return await status(request, env);
       if (url.pathname === '/logout') return toHome(meCookie('', 0));
-      if (url.pathname === '/apply') return await apply(url, request, env);
+      if (url.pathname === '/apply') return await apply(request, env);
       if (url.pathname === '/gateway') return await presence(env).fetch(request);
       if (url.pathname === '/login') return await login(url, env);
-      if (url.pathname === '/verify/check') return await verify(url, env);
       if (url.pathname === '/callback') return await callback(url, request, env);
     } catch (error) {
       console.error(error);
-      return ['/staff/me', '/verify/check'].includes(url.pathname) ? json({ error: 'Something went wrong' }, 500) : problem('ours');
+      return url.pathname === '/staff/me' ? json({ error: 'Something went wrong' }, 500) : problem('ours');
     }
     // Files of the website are served before this code runs, so this address is on neither side.
     const notFound = await env.ASSETS.fetch(new URL('/404', url));

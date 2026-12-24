@@ -6,6 +6,5 @@
   X-Frame-Options: DENY
 /done
   X-Frame-Options: DENY
-/verify
+/staff/form
   X-Frame-Options: DENY
-  Referrer-Policy: no-referrer
