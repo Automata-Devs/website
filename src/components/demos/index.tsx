@@ -14,7 +14,7 @@ const demos = {
   refract: RefractDemo,
 };
 
-/** Small working samples of each project. They run in the page and send nothing anywhere. */
+/** What each project really looks like. Runs in the page and sends nothing anywhere. */
 export function Demo({ slug }: { slug: Project["slug"] }) {
   const Current = demos[slug];
   return <SampleCard><Current /></SampleCard>;

@@ -29,7 +29,7 @@ export default function Home() {
       <section id="projects" className="shell pt-12 pb-24 md:pb-36">
         <Seen>
           <h2 className="text-heading leading-none"><Lines>{["Projects"]}</Lines></h2>
-          <p className="fade-up mt-3 mb-10 max-w-[52ch] text-xl [--i:1]">Open one and try it. Each sample works right here on the page.</p>
+          <p className="fade-up mt-3 mb-10 max-w-[52ch] text-xl [--i:1]">Open one to see what it looks like.</p>
         </Seen>
         <ProjectList />
       </section>
