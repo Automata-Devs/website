@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { Demo } from "@/components/demos";
+import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Seen } from "@/components/seen";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -23,7 +24,10 @@ export function ProjectList() {
                   <span className="inline-block">{p.name}</span>
                 </ViewTransition>
               </span>
-              <span className="text-lg font-semibold md:text-2xl">{p.kind}</span>
+              <span className="flex items-center gap-3 text-lg font-semibold md:gap-4 md:text-2xl">
+                <Icon name={p.slug} className="size-8 md:size-12" />
+                {p.kind}
+              </span>
             </span>
             <Star className="size-9 shrink-0 transition-transform duration-700 ease-glide group-aria-expanded/accordion-trigger:scale-140 group-aria-expanded/accordion-trigger:rotate-180 md:size-14" />
           </AccordionTrigger>
