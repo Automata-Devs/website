@@ -7,9 +7,9 @@ import { useState } from "react";
 import { Logo, Star } from "@/components/logo";
 
 const links = [
-  { href: "/#projects", label: "Projects", section: "/projects" },
-  { href: "/about", label: "About", section: "/about" },
-  { href: "/join", label: "Join us", section: "/join" },
+  { href: "/#projects", label: "Projects", sections: ["/projects"] },
+  { href: "/about", label: "About", sections: ["/about"] },
+  { href: "/join", label: "Join us", sections: ["/join", "/staff", "/roles", "/done"] },
 ];
 
 /** The star from the logo marks the page you are on. It flies there from wherever it was. */
@@ -46,8 +46,8 @@ export function Header() {
           <span className="hidden text-2xl font-extrabold tracking-tight sm:block">Automata Devs</span>
         </Link>
         <ul className="flex gap-4 font-semibold whitespace-nowrap sm:gap-5 md:gap-10 md:text-xl">
-          {links.map(({ href, label, section }) => {
-            const here = path.startsWith(section);
+          {links.map(({ href, label, sections }) => {
+            const here = sections.some((s) => path.startsWith(s));
             return (
               <li key={href}>
                 <Link

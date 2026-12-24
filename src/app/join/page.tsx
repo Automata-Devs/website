@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,10 +20,9 @@ export default function Join() {
           <p>Help run a game and software dev community.</p>
           <p className="font-extrabold">Volunteer role, unpaid.</p>
         </div>
-        {/* These two pages come from worker/index.js, so they need a full page load. */}
         <div className="fade-up flex flex-wrap gap-3 [--i:4]">
-          <a href="/staff" className={buttonVariants({ size: "lg" })}><Icon name="apply" />Apply now</a>
-          <a href="/roles" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="roles" />See the roles</a>
+          <Link href="/staff" className={buttonVariants({ size: "lg" })}><Icon name="apply" />Apply now</Link>
+          <Link href="/roles" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="roles" />See the roles</Link>
         </div>
       </div>
     </section>

@@ -35,6 +35,7 @@ export function Footer() {
           <ul className="mt-2">
             <li><a className={link} href={site.discord}><Icon name="discord" />Discord</a></li>
             <li><a className={link} href={site.github}><Icon name="github" />GitHub</a></li>
+            <li><a className={link} href={`mailto:${site.email}`}><Icon name="mail" />Email</a></li>
           </ul>
         </nav>
       </div>

@@ -46,10 +46,11 @@ export default function About() {
         <FeatureList items={habits} />
         <Seen>
         <h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["Talk to us"]}</Lines></h2>
-        <p className="fade-up mt-4 max-w-[52ch] text-xl">Ask questions on Discord. Report bugs on the project&apos;s GitHub page.</p>
+        <p className="fade-up mt-4 max-w-[52ch] text-xl">Ask questions on Discord. Report bugs on the project&apos;s GitHub page. For anything else, email us at <strong className="wrap-anywhere">{site.email}</strong>.</p>
         <div className="fade-up mt-8 flex flex-wrap gap-3 [--i:1]">
           <a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open Discord</a>
           <a href={site.github} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="github" />Open GitHub</a>
+          <a href={`mailto:${site.email}`} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="mail" />Email us</a>
         </div>
         </Seen>
       </div>

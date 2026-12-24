@@ -12,7 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
-| Icons      | Our own set of 41, in `src/lib/icons.ts`                                                             |
+| Icons      | Our own set of 40 plus the Discord and GitHub logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -33,7 +33,7 @@ npm run lint
 Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds two things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application:** `worker/index.js`. It runs for `/staff`, `/roles`, `/apply`, `/login`, `/callback`, `/verify`, `/done`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses.
+- **The staff application:** `worker/index.js`. It runs for `/staff/me`, `/verify/check`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/roles`, `/done` and `/verify`, are normal website pages that ask the Worker who is signed in.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN`, `JOTFORM_API_KEY` and `SIGNING_SECRET` are only stored in Cloudflare.
 
@@ -41,14 +41,15 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 
 ## Change things
 
-- **Projects, links and the Discord invite:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
+- **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
+- **Projects, links, the email address and the Discord invites:** `src/lib/site.ts`. Add a project there, then add its sample in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
 - **Icons:** `src/lib/icons.ts`, see below.
 
 ## Icons
 
-Every icon is ours, drawn to match the logo: solid shapes kept apart by one even gap.
+Every icon except the Discord and GitHub logos is ours, drawn to match the logo: solid shapes kept apart by one even gap.
 
 ```tsx
 <Icon name="download" />                              // next to words, sized with the text
@@ -56,7 +57,7 @@ Every icon is ours, drawn to match the logo: solid shapes kept apart by one even
 <Icon name="github" label="Our GitHub" />             // on its own, so screen readers need a label
 ```
 
-To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` type, in `/icons.svg` and available to the staff pages. Only add an icon that a page uses. The rules:
+To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` type, in `/icons.svg` and ready to use. Only add an icon that a page uses. The rules:
 
 - **Grid:** 24 by 24. Stay about 2 units from the edge. Round and pointed shapes may go to 1, so they look as large as square ones.
 - **Solid:** filled shapes only, no outlines. One path, one colour (`currentColor`), holes cut with the even-odd rule.
@@ -66,7 +67,7 @@ To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` typ
 - **Angles:** slanted cuts lean like the legs of the A in the logo.
 - **Balance:** centre by eye, and check at 16, 20, 24 and 52 pixels on cream and on ink.
 
-The Discord and GitHub icons are our own drawings, but the marks belong to those companies.
+The Discord and GitHub icons are the official logos, taken unchanged from [simple-icons](https://simpleicons.org). The marks belong to those companies, so don't redraw them.
 
 ## Credits
 
