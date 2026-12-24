@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { useEffect, useId, useRef } from "react";
+import { animate, motion, useInView, useMotionValue, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { shapes, viewBox } from "@/components/logo";
 
 /** A plain, complete A. Its edges line up with the A in the logo, so only the parts the logo leaves out ever change. */
@@ -18,7 +18,10 @@ const orbitLine = `M352 690${front}`;
 
 /** The logo starts as a full A. The star comes around it and draws the orbit, then the A opens up into the logo. */
 export function AnimatedLogo({ className }: { className?: string }) {
+  const id = useId();
   const still = useReducedMotion();
+  const svgRef = useRef<SVGSVGElement>(null);
+  const seen = useInView(svgRef, { once: true, amount: 0.4 });
   const routeRef = useRef<SVGPathElement>(null);
   const lengths = useRef({ behind: 0, front: 1, all: 1 });
   const flight = useMotionValue(0);
@@ -37,12 +40,13 @@ export function AnimatedLogo({ className }: { className?: string }) {
       form.jump(1);
       return;
     }
+    if (!seen) return;
     const runs = [
       animate(flight, 1, { delay: 0.5, duration: 2.1, ease: [0.45, 0.05, 0.3, 1] }),
       animate(form, 1, { delay: 1.75, duration: 1.5, ease: [0.5, 0, 0.2, 1] }),
     ];
     return () => runs.forEach((run) => run.stop());
-  }, [still, flight, form]);
+  }, [still, seen, flight, form]);
 
   const point = (t: number) => routeRef.current?.getPointAtLength(t * lengths.current.all) ?? home;
   const x = useTransform(flight, (t) => point(t).x - home.x);
@@ -62,25 +66,25 @@ export function AnimatedLogo({ className }: { className?: string }) {
   const area = { maskUnits: "userSpaceOnUse", x: 150, y: 300, width: 950, height: 650 } as const;
 
   return (
-    <svg role="img" aria-label="Automata Devs logo" viewBox={viewBox} fill="currentColor" className={`overflow-visible ${className}`}>
+    <svg ref={svgRef} role="img" aria-label="Automata Devs logo" viewBox={viewBox} fill="currentColor" className={`overflow-visible ${className}`}>
       <path ref={routeRef} d={route} fill="none" />
-      <mask id="logo-orbit" {...area}>
+      <mask id={`${id}orbit`} {...area}>
         <motion.path {...line} stroke="#fff" style={{ pathLength: drawn, strokeWidth: orbitWidth }} />
       </mask>
-      <mask id="logo-gap" {...area}>
+      <mask id={`${id}gap`} {...area}>
         <rect x="150" y="300" width="950" height="650" fill="#fff" />
         <motion.path {...line} stroke="#000" style={{ pathLength: drawn, strokeWidth: gapWidth }} />
       </mask>
-      <mask id="logo-star" {...area}>
+      <mask id={`${id}star`} {...area}>
         <rect x="150" y="300" width="950" height="650" fill="#fff" />
         <motion.path d={shapes.star} fill="#000" style={{ x, y, rotate, scale: halo }} />
       </mask>
       <motion.path d={shapes.star} style={{ x, y, rotate, scale }} />
-      <g mask="url(#logo-star)">
-        <path d={fullA} fillRule="evenodd" mask="url(#logo-gap)" />
+      <g mask={`url(#${id}star)`}>
+        <path d={fullA} fillRule="evenodd" mask={`url(#${id}gap)`} />
         <path d={shapes.a + shapes.leg} />
       </g>
-      <path d={shapes.orbit} mask="url(#logo-orbit)" />
+      <path d={shapes.orbit} mask={`url(#${id}orbit)`} />
     </svg>
   );
 }

@@ -27,7 +27,16 @@ export function KeykeepDemo() {
         <div key={name} className="flex flex-wrap items-center justify-between gap-x-4 rounded-2xl bg-background px-5 py-3">
           <span className="font-semibold">{name}</span>
           <span className="text-3xl font-extrabold tracking-wide tabular-nums sm:text-4xl">
-            {hidden || seconds === undefined ? "••• •••" : sampleCode(Math.floor(seconds / PERIOD), i)}
+            {[...(hidden || seconds === undefined ? "••• •••" : sampleCode(Math.floor(seconds / PERIOD), i))].map((digit, at) => (
+              // A new key replays the animation, so only digits that change roll in.
+              <span
+                key={at + digit}
+                className="inline-block animate-[roll_0.6s_var(--ease-glide)_both] whitespace-pre"
+                style={{ animationDelay: `${at * 40}ms` }}
+              >
+                {digit}
+              </span>
+            ))}
           </span>
         </div>
       ))}

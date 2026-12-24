@@ -1,8 +1,9 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { Logo, Star } from "@/components/logo";
 
 const links = [
@@ -16,7 +17,7 @@ const Here = ({ className }: { className: string }) => (
   <motion.span
     layoutId="here"
     className={`pointer-events-none absolute ${className}`}
-    transition={{ type: "spring", stiffness: 260, damping: 26 }}
+    transition={{ type: "spring", stiffness: 170, damping: 24 }}
   >
     <Star className="size-full" />
   </motion.span>
@@ -24,8 +25,17 @@ const Here = ({ className }: { className: string }) => (
 
 export function Header() {
   const path = usePathname();
+  const { scrollY } = useScroll();
+  const [scrolled, setScrolled] = useState(false);
+  useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 8));
   return (
-    <motion.header layoutRoot className="sticky top-0 z-40 bg-background">
+    <motion.header
+      layoutRoot
+      style={{ viewTransitionName: "site-header" }}
+      className={`sticky top-0 z-40 border-b transition-[background-color,border-color] duration-500 ${
+        scrolled ? "bg-background/95 backdrop-blur-xl" : "border-transparent bg-background"
+      }`}
+    >
       <nav aria-label="Main" className="shell flex h-18 items-center justify-between gap-4 md:h-24">
         <Link href="/" aria-label="Automata Devs, home" className="flex min-h-11 items-center gap-3">
           <span className="relative block w-14 md:w-16">

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { Seen } from "@/components/seen";
 import { projects, site } from "@/lib/site";
 
 const link = "inline-flex min-h-11 items-center decoration-2 underline-offset-6 hover:underline";
@@ -10,8 +11,6 @@ export function Footer() {
       <div className="shell grid grid-cols-2 gap-10 py-16 md:grid-cols-[1fr_auto_auto_auto] md:gap-20 md:py-24">
         <div className="max-md:col-span-2">
           <Logo className="w-28" />
-          <p className="mt-6 text-2xl font-extrabold tracking-tight">Automata Devs</p>
-          <p className="mt-1 text-muted-foreground">© 2026 Automata Devs</p>
         </div>
         <nav aria-label="Projects">
           <h2 className="text-lg">Projects</h2>
@@ -38,9 +37,19 @@ export function Footer() {
           </ul>
         </nav>
       </div>
-      <p className="shell pb-10 text-sm text-muted-foreground">
-        Not affiliated with Roblox Corporation, Discord or Google.
-      </p>
+      <div className="shell flex flex-wrap justify-between gap-x-10 gap-y-1 text-sm text-muted-foreground">
+        <p>© 2026 Automata Devs</p>
+        <p>Not affiliated with Roblox Corporation, Discord or Google.</p>
+      </div>
+      <Seen aria-hidden className="shell pt-10 pb-8 select-none">
+        <div className="@container">
+          <p className="line flex text-[14.9cqw] [font-variation-settings:'opsz'_96] leading-none font-extrabold tracking-[-0.02em] whitespace-pre">
+            {[..."Automata Devs"].map((letter, i) => (
+              <span key={i} style={{ "--i": i * 0.5 } as React.CSSProperties}>{letter}</span>
+            ))}
+          </p>
+        </div>
+      </Seen>
     </footer>
   );
 }

@@ -7,8 +7,8 @@ const start = [
   { label: "Storm", votes: 1 },
 ];
 
-const Message = ({ from, children }: { from: string; children: React.ReactNode }) => (
-  <div className="flex gap-3">
+const Message = ({ from, className, children }: { from: string; className: string; children: React.ReactNode }) => (
+  <div className={`fade-up flex gap-3 ${className}`}>
     <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-foreground font-bold text-background">
       {from[0]}
     </span>
@@ -25,12 +25,12 @@ export function TeamChatDemo() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Message from="Mika">
+      <Message from="Mika" className="[--i:4]">
         <p>
           I moved the bridge. Look at <span className="rounded bg-foreground px-1.5 text-background">#OldBridge</span>
         </p>
       </Message>
-      <Message from="Sam">
+      <Message from="Sam" className="[--i:11]">
         <p>Which sky do we ship?</p>
         <div className="mt-3 flex flex-col gap-2">
           {start.map(({ label, votes }, i) => {

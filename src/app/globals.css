@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "lenis/dist/lenis.css";
 
 /* Colours and type come from the Automata Devs staff banner. */
 :root {
@@ -28,6 +29,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --font-sans: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --ease-glide: cubic-bezier(0.19, 1, 0.22, 1);
+  --shadow-lift: 0 2.5rem 4rem -2.5rem rgb(74 56 18 / 0.45);
   --text-hero: clamp(4.25rem, 20.5vw, 7rem);
   --text-hero-wide: clamp(7rem, 12.3vw, 15rem);
   --text-title: clamp(2.5rem, 1.3rem + 7.5vw, 8.5rem);
@@ -73,12 +76,105 @@
   padding-inline: clamp(1.25rem, 4.6vw, 5.5rem);
 }
 
+/*
+ * Entrances. They run in CSS so they stay smooth on phones. --i is the place in the order.
+ * Inside <Seen> they wait until that part of the page is on screen.
+ */
+@utility line {
+  display: block;
+  /* Hides the text below the line, with room for letters such as g and p. */
+  clip-path: inset(-0.1em -1em -0.24em -0.1em);
+  & > span {
+    display: block;
+    animation: rise 1.2s var(--ease-glide) calc(var(--i, 0) * 0.09s + 0.05s) both;
+  }
+}
+@utility fade-up {
+  animation: fade-up 1.1s var(--ease-glide) calc(var(--i, 0) * 0.09s + 0.05s) both;
+}
+@utility rule {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--foreground);
+    transform-origin: left;
+    animation: draw 1.4s var(--ease-glide) both;
+  }
+}
+/* Large things that sit a little deeper than the page and scroll slower. */
+@utility drift {
+  @supports (animation-timeline: scroll()) {
+    animation: drift linear both;
+    animation-timeline: scroll();
+    animation-range: 0 100vh;
+  }
+}
+[data-wait] :is(.line > span, .fade-up),
+[data-wait]:is(.fade-up),
+[data-wait].rule::before {
+  animation-play-state: paused;
+}
+
+@keyframes rise {
+  from { transform: translateY(135%) rotate(3deg); }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(1.75rem); }
+}
+@keyframes draw {
+  from { transform: scaleX(0); }
+}
+@keyframes drift {
+  to { transform: translateY(9vh) scale(0.96); }
+}
+@keyframes roll {
+  from { opacity: 0; transform: translateY(60%); }
+}
+
+/* Moving between pages. */
+::view-transition-group(site-header) {
+  z-index: 10;
+  animation: none;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: page-out 0.28s ease-in both;
+}
+::view-transition-new(.page) {
+  animation: page-in 0.6s var(--ease-glide) 0.12s both;
+}
+::view-transition-group(.name) {
+  animation-duration: 0.7s;
+  animation-timing-function: var(--ease-glide);
+}
+@keyframes page-out {
+  to { opacity: 0; transform: translateY(-1rem); }
+}
+@keyframes page-in {
+  from { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .drift {
+    animation: none;
+  }
   html {
     scroll-behavior: auto;
   }
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
 }

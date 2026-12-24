@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { ReactLenis } from "lenis/react";
 import { MotionConfig } from "motion/react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { PageTransition } from "@/components/page-transition";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -17,6 +19,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" data-scroll-behavior="smooth" className="antialiased">
       <body>
+        <noscript>
+          <style>{"[data-wait] *, [data-wait]::before { animation-play-state: running !important }"}</style>
+        </noscript>
+        <ReactLenis root options={{ lerp: 0.12 }} />
         <MotionConfig reducedMotion="user">
           <a
             href="#main"
@@ -25,7 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             Skip to content
           </a>
           <Header />
-          <main id="main">{children}</main>
+          <main id="main">
+            <PageTransition>{children}</PageTransition>
+          </main>
           <Footer />
         </MotionConfig>
       </body>

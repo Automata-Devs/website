@@ -1,5 +1,6 @@
 "use client";
 
+import { Seen } from "@/components/seen";
 import type { Project } from "@/lib/site";
 import { CogwrightDemo } from "./cogwright";
 import { KeykeepDemo } from "./keykeep";
@@ -17,8 +18,8 @@ const demos = {
 export function Demo({ slug }: { slug: Project["slug"] }) {
   const Current = demos[slug];
   return (
-    <div className="flex min-h-88 w-full flex-col justify-center rounded-[2rem] bg-card p-5 sm:p-8">
+    <Seen className="flex min-h-88 w-full flex-col justify-center rounded-[2rem] bg-card p-5 shadow-lift ring-1 ring-border/70 sm:p-8">
       <Current />
-    </div>
+    </Seen>
   );
 }
