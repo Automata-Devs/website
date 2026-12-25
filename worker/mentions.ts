@@ -9,7 +9,7 @@ type Known = Mention & { id: string };
 const kinds: Record<number, ChannelKind> = { 2: 'voice', 5: 'news', 13: 'stage', 15: 'forum', 16: 'forum' };
 
 /** Whether this member sees the channel in Discord. */
-export function sees(guild: Guild, { user, roles }: Member, { permission_overwrites: rules = [] }: Channel) {
+export function sees(guild: Guild, { user, roles }: { user: { id: string }; roles: string[] }, { permission_overwrites: rules = [] }: Channel) {
   let mine = powers(guild, user.id, roles);
   if (mine & permission.admin) return true;
   // Discord's order: everyone, then all roles together, then the member

@@ -42,7 +42,6 @@ const clauses: Clause[] = [
     <li>Levels: your XP and when you last earned some. The bot sees that you sent a message and where, and doesn’t store or use its text.</li>
     <li>Tickets: the topic, the times and who helps you. The conversation itself is only in Discord.</li>
     <li>Suggestions, votes, giveaways you joined and your reminders, with the text you wrote.</li>
-    <li>New members: that you still have to accept the server rules, until you do.</li>
   </ul><p>When you report a message, the bot posts the message, your username and your reason in a staff channel. Until you send the report, it keeps the message for up to an hour. Staff can also get a message when someone joins, leaves or changes something in the server. To put changes that are close together in one message, the bot remembers them, with the user IDs, for about 5 minutes after the last one. Several warnings within 30 days can lead to a timeout by itself. If you think that’s wrong, <a href="/appeals" className={text}>appeal it</a> and a person looks at it.</p></> },
   { title: "How long we keep it", body: <><ul>
     <li>Your answers and files, the decision and your status: 3 months after a denial. If you join the staff team, 3 months after you leave it.</li>

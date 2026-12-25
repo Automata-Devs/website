@@ -7,7 +7,7 @@ import { faq, info } from './info.ts';
 import type { Command, Part } from './kit.ts';
 import { levels } from './levels.ts';
 import { log } from './log.ts';
-import { welcome } from './members.ts';
+import { agreement, welcome } from './members.ts';
 import { moderation } from './moderation.ts';
 import { releases } from './releases.ts';
 import { reports } from './reports.ts';
@@ -19,7 +19,7 @@ import { tickets } from './tickets.ts';
 import { polls, reminders } from './tools.ts';
 
 /** Every feature of the bot. To add one, make a file with a Part and put it here. */
-export const parts = (): Part[] => [info, faq, applications, moderation, appeals, reports, tickets, suggestions, levels, rolemenu, giveaways, announcements, releases, starboard, welcome, log, reminders, polls, setup];
+export const parts = (): Part[] => [info, faq, applications, moderation, appeals, reports, tickets, suggestions, levels, rolemenu, giveaways, announcements, releases, starboard, welcome, agreement, log, reminders, polls, setup];
 
 export function isOn(part: Part, s: Settings) {
   if (part.on) return part.on(s);
