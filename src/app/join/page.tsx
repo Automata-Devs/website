@@ -2,30 +2,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { StaffPage } from "@/components/staff-page";
+import { StaffWanted } from "@/components/staff-wanted";
 import { buttonVariants } from "@/components/ui/button";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Join us",
-  description: "Discord staff wanted. Help run a game and software dev community. Volunteer role, unpaid.",
+  description: "Join the Automata Devs Discord server, or apply for a volunteer place on the staff team.",
 };
 
 export default function Join() {
   return (
     <StaffPage
-      title={["Discord", "staff", "wanted"]}
+      title={["Join", "us"]}
       icon="welcome"
-      text={
-        <div>
-          <p>Help run a game and software dev community.</p>
-          <p className="font-extrabold">Volunteer role, unpaid.</p>
-        </div>
-      }
+      text={<p>On our Discord server you can ask for help with our projects and talk to the people who make them.</p>}
       actions={
         <>
-          <Link href="/staff" className={buttonVariants({ size: "lg" })}><Icon name="apply" />Apply now</Link>
-          <Link href="/roles" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="roles" />See the roles</Link>
+          <a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Join our Discord</a>
+          <Link href="/staff" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="apply" />Apply for staff</Link>
         </>
       }
-    />
+    >
+      <StaffWanted />
+    </StaffPage>
   );
 }

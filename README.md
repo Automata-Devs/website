@@ -12,7 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com) |
 | Animation  | [Motion](https://motion.dev)                                                                        |
 | Scrolling  | [Lenis](https://lenis.dev)                                                                          |
-| Icons      | Our own set of 35 plus platform logos, in `src/lib/icons.ts`                           |
+| Icons      | Our own set of 34 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -26,6 +26,7 @@ npm run dev     # http://localhost:3000
 npm run build   # production build, also checks the types
 npm run preview # website and staff application together, as on Cloudflare
 npm run lint
+npm test        # the staff application
 ```
 
 ## Hosting
@@ -38,6 +39,18 @@ Every push to `main` is built and deployed to the `automata-devs` Worker by Clou
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.
 
 If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, and the redirect and interactions addresses in the Discord Developer Portal.
+
+## Security headers
+
+`npm run build` ends with `scripts/headers.mjs`, which adds the security headers to `out/_headers`. Every page gets its own content policy that lists its inline scripts by hash, so a script from another website can't run until you allow it there. The Worker adds the same headers to its own answers, from `worker/headers.js`.
+
+`public/.well-known/security.txt` expires on 1 December 2027. Change the date before then.
+
+## Legal pages
+
+- **Before the site goes live:** fill in `legal` in `src/lib/site.ts`, and every `[TO FILL IN]` in `src/app/impressum/page.tsx` and `src/app/privacy/page.tsx`, in English and in German.
+- **When the staff application stores or sends something new:** update the privacy policy, in both languages, and its date.
+- **Licences of others:** [LICENCES.md](LICENCES.md).
 
 ## Change things
 

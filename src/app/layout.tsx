@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { ReactLenis } from "lenis/react";
 import { MotionConfig } from "motion/react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { PageTransition } from "@/components/page-transition";
+import { SmoothScroll } from "@/components/smooth-scroll";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: { default: `${site.name}: bots, plugins, mods and apps`, template: `%s | ${site.name}` },
   description: site.description,
+  // "./" is the address of each page itself.
+  alternates: { canonical: "./" },
 };
 
 export const viewport: Viewport = { themeColor: "#fdf8ed" };
@@ -23,7 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <noscript>
           <style>{"[data-wait] *, [data-wait]::before { animation-play-state: running !important }"}</style>
         </noscript>
-        <ReactLenis root options={{ lerp: 0.12 }} />
+        <SmoothScroll />
         <MotionConfig reducedMotion="user">
           <a
             href="#main"

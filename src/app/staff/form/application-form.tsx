@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
+import { SubmitNote } from "@/components/privacy-note";
 import { Seen } from "@/components/seen";
 import { StaffPage } from "@/components/staff-page";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -154,6 +155,7 @@ function Form({ name }: { name: string }) {
                 {id === "rules" && <a href={site.rules} target="_blank" rel="noreferrer" className="ml-12 inline-flex min-h-11 items-center gap-2 underline underline-offset-4"><Icon name="discord" />Read the server rules</a>}
               </div>
             ))}
+            <SubmitNote />
             <Button type="submit" size="lg" disabled={sending || tooYoung} className="mt-4"><Icon name="apply" />{sending ? "Sending…" : "Send application"}</Button>
             <p role="alert" className="max-w-[44ch] text-lg font-semibold empty:hidden">{problem && problems[problem]}</p>
           </div>
@@ -181,7 +183,7 @@ export function ApplicationForm() {
       <StaffPage
         title={["Your", "turn"]}
         icon="apply"
-        text={<><p>{name ? `You’re applying as ${name}.` : "One moment."} It takes about 5 minutes.</p><p>Never share passwords or login codes here.</p></>}
+        text={<><p>{name ? `You’re applying as ${name}.` : "One moment."} It takes about 5 minutes.</p><p>Never share passwords, login codes or your home address here.</p></>}
         actions={<a href="#questions" className={buttonVariants({ size: "lg" })}>Start<Icon name="arrow" className="size-[1.1em] rotate-90" /></a>}
       >
         {name && <Form name={name} />}

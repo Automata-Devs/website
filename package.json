@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/headers.mjs",
+    "build": "next build && node scripts/headers.mjs && node scripts/licences.mjs",
     "preview": "npm run build && wrangler dev",
     "test": "node --test worker/*.test.js",
     "lint": "eslint"

@@ -44,7 +44,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
               {project.kind}
             </p>
             <p className="max-w-[34ch] text-lead leading-snug font-medium">{project.summary}</p>
-            {project.status && <p className="text-xl font-semibold">{project.status}</p>}
+            <p className="max-w-[46ch] text-xl font-semibold">{project.status}</p>
             <div className="flex flex-wrap gap-3">
               {project.get && (
                 <a href={project.get.href} className={buttonVariants({ size: "lg" })}>
@@ -60,6 +60,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
                 View the code
               </a>
             </div>
+            <a href={project.privacy} className="inline-flex min-h-11 items-center font-semibold underline decoration-2 underline-offset-4">{project.name} privacy policy</a>
           </div>
           <div className="fade-up [--i:3]">
             <Demo slug={project.slug} />
@@ -70,6 +71,24 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
           <h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["What it does"]}</Lines></h2>
         </Seen>
         <FeatureList items={project.features} />
+
+        <Seen>
+          <h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["How to start"]}</Lines></h2>
+        </Seen>
+        <Seen className="rule mt-8 grid gap-10 pt-6 md:mt-12 lg:grid-cols-2 lg:gap-20 lg:pt-9">
+          <div className="fade-up">
+            <h3 className="text-2xl leading-tight">What you need</h3>
+            <ul className="mt-4 flex max-w-[52ch] flex-col gap-3 text-xl leading-snug">
+              {project.needs.map((line) => <li key={line} className="flex gap-3"><Icon name="check" className="mt-[0.15em] size-[1.1em]" />{line}</li>)}
+            </ul>
+          </div>
+          <div className="fade-up [--i:1]">
+            <h3 className="text-2xl leading-tight">Steps</h3>
+            <ol className="mt-4 flex max-w-[52ch] list-decimal flex-col gap-3 pl-6 text-xl leading-snug">
+              {project.steps.map((line) => <li key={line} className="pl-1">{line}</li>)}
+            </ol>
+          </div>
+        </Seen>
       </div>
 
       <Band>

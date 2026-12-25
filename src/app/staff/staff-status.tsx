@@ -8,6 +8,7 @@ import { Icon } from "@/components/icon";
 import { Lines } from "@/components/lines";
 import { Seen } from "@/components/seen";
 import { Facts, RoleGuide, StaffPage } from "@/components/staff-page";
+import { SignInNote } from "@/components/privacy-note";
 import { StaffSteps } from "@/components/staff-steps";
 import { buttonVariants } from "@/components/ui/button";
 import type { IconName } from "@/lib/icons";
@@ -53,19 +54,20 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
     );
   }
   if (problem && Object.hasOwn(problems, problem)) {
-    return <StaffPage title={["That", "didn’t", "work"]} icon="error" text={<p>{problems[problem]}</p>} actions={<Go href="/login" icon="sync">Try again</Go>} />;
+    return <StaffPage title={["That", "didn’t", "work"]} icon="error" text={<p>{problems[problem]}</p>} actions={<><Go href="/login" icon="sync">Try again</Go><SignInNote /></>} />;
   }
 
   if (!application) {
     return (
       <StaffPage
         title={["Apply", "for staff"]}
-        figure={<ApplicationFigure className="w-full md:drift md:absolute md:top-1/2 md:right-[4%] md:w-[34%] xl:w-[41%] md:-translate-y-1/2" />}
+        figure={<ApplicationFigure className="w-1/2 md:drift md:absolute md:top-1/2 md:right-[4%] md:w-[34%] xl:w-[41%] md:-translate-y-1/2" />}
         text={<><p>Help run a game and software dev community.</p>{!name && <p>Already applied? Sign in to see your status.</p>}</>}
         actions={
           <>
             {name ? <Go href="/apply" icon="apply">Start application</Go> : <Go href="/login" icon="discord">Continue with Discord</Go>}
             <Link href="/roles" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="roles" />See the roles</Link>
+            {!name && <SignInNote />}
           </>
         }
       >
@@ -148,7 +150,8 @@ export function StaffStatus() {
       <View me={me} problem={problem} />
       {me.name && (
         <p className="shell py-6 text-muted-foreground">
-          Signed in as {me.name}. <a href="/logout" className="inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4">Sign out</a>
+          Signed in as {me.name}. <a href="/logout" className="inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4">Sign out</a>{" "}
+          <Link href="/privacy#your-data" className="ml-4 inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4">Get or delete your data</Link>
         </p>
       )}
     </div>

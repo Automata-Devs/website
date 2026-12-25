@@ -13,17 +13,12 @@ const policy = (html) => [
   // The hash of nothing: Motion adds an empty style tag and fills it from a script, which is allowed.
   `style-src 'self' ${hash("")} ${inline(html, "style").join(" ")}`,
   "style-src-attr 'unsafe-inline'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
 ].join("; ");
 
 const rules = [["/*", ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`)]];
 for (const file of globSync("**/*.html", { cwd: "out" })) {
   const path = `/${file.replace(/(^index)?\.html$/, "")}`;
-  // "!" takes away the policy from /*, because two policies would both apply.
-  rules.push([path, "! Content-Security-Policy", `Content-Security-Policy: ${policy(readFileSync(`out/${file}`, "utf8"))}`]);
+  rules.push([path, `Content-Security-Policy: ${policy(readFileSync(`out/${file}`, "utf8"))}`]);
 }
 
 // Cloudflare ignores what goes over its limits, and then a page would lose its policy.
