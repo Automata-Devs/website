@@ -4,16 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
-import { useMe, useSite } from "@/lib/live";
-import { projects } from "@/lib/site";
+import { useMe } from "@/lib/live";
 
 export function Header() {
   const { name, open } = useMe();
   const path = usePathname();
   // The form needs a signed-in person, so signing out there goes to the page before it.
   const back = path === "/staff/form" ? "/staff" : path;
-  const { shown } = useSite().projects;
-  const listed = projects.filter((p) => shown.includes(p.slug));
   return (
     <header className="sticky top-0 z-40 bg-background">
       <div className="page flex h-18 items-center justify-between gap-4 md:h-20">
@@ -24,15 +21,11 @@ export function Header() {
         <Menu>
           <MenuGroup>
             <MenuLink href="/" icon="home">Home</MenuLink>
-            <MenuLink href="/about" icon="code">About</MenuLink>
+            <MenuLink href="/#projects" icon="code" here={path.startsWith("/projects/")}>Projects</MenuLink>
+            <MenuLink href="/about" icon="people">About</MenuLink>
             <MenuLink href="/join" icon="welcome">Join us</MenuLink>
             <MenuLink href="/appeals" icon="gavel">Appeals</MenuLink>
           </MenuGroup>
-          {listed.length > 0 && (
-            <MenuGroup title="Projects">
-              {listed.map((p) => <MenuLink key={p.slug} href={`/projects/${p.slug}`} icon={p.slug}>{p.name}</MenuLink>)}
-            </MenuGroup>
-          )}
           <MenuGroup title="Staff">
             <MenuLink href="/roles" icon="roles">Staff roles</MenuLink>
             <MenuLink href="/staff" icon="apply">Staff application</MenuLink>
