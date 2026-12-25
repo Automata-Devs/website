@@ -77,7 +77,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 ## Legal pages
 
 - **Every month:** delete applications that are more than 3 months past a denial, in the staff channel, the D1 database and Jotform. The privacy policy promises this, and nothing does it automatically.
-- **When the staff application stores or sends something new:** update the privacy policy, in both languages, and its date.
+- **When the staff application stores or sends something new:** update the privacy policy and its date.
 - **Licences of others:** [LICENCES.md](LICENCES.md).
 
 ## Change things
