@@ -2,7 +2,7 @@
 
 The website of Automata Devs: bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.
 
-The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`, bold Bricolage Grotesque, pills, stars and the logo. Each page says one thing at a time.
+The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`, bold headlines, pills, stars and the logo. Each page says one thing at a time.
 
 ## Built with
 
@@ -13,7 +13,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Animation  | Plain CSS, in `src/app/globals.css`                                                                  |
 | Icons      | Our own set of 49 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
-| Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
+| Fonts      | [Mona Sans](https://fontsource.org/fonts/mona-sans) for everything, [Source Serif 4](https://fontsource.org/fonts/source-serif-4) for the sentence under a title, both served from the site itself |
 
 ## Run it
 

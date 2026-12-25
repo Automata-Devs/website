@@ -34,7 +34,7 @@ export function Chart({ title, hint, days, of, total }: { title: string; hint: s
             <span key={days[i].day} className={`min-w-0 flex-1 rounded-t-sm bg-foreground transition-[height] duration-700 ease-glide ${at !== undefined && at !== i ? "opacity-35" : ""}`} style={{ height: v ? `max(3px, ${(v / top) * 100}%)` : 0 }} />
           ))}
         </div>
-        <div aria-hidden className="flex w-8 flex-col justify-between text-sm leading-none text-muted-foreground tabular-nums"><span>{top.toLocaleString("en")}</span><span>0</span></div>
+        <div aria-hidden className="flex w-8 flex-col justify-between text-sm leading-none text-muted-foreground"><span>{top.toLocaleString("en")}</span><span>0</span></div>
       </div>
       <p aria-hidden className="mt-1 mr-11 flex justify-between text-sm text-muted-foreground"><span>{date(days[0].day)}</span><span>Today</span></p>
       <details className="mt-1">
@@ -56,7 +56,7 @@ const List = ({ title, hint, names, of }: { title: string; hint: string; names: 
     <p className="text-base text-muted-foreground">{hint}</p>
     <dl className="mt-3">
       {Object.entries(names).map(([id, name]) => (
-        <div key={id} className="flex justify-between gap-4 border-t py-2"><dt>{name}</dt><dd className="font-bold tabular-nums"><Rolling value={of[id] ?? 0} /></dd></div>
+        <div key={id} className="flex justify-between gap-4 border-t py-2"><dt>{name}</dt><dd className="font-bold"><Rolling value={of[id] ?? 0} /></dd></div>
       ))}
     </dl>
   </section>

@@ -21,7 +21,7 @@ export const Opening = ({ title, icon, figure, text, actions }: {
     </h1>
     {figure ?? (icon && <Icon name={icon} className="open-icon aspect-square w-28 md:row-span-2 md:w-3/5 md:justify-self-center" />)}
     <div className="md:self-start">
-      <div className="rise flex max-w-[34ch] flex-col gap-4 text-item text-pretty [--i:3]">{text}</div>
+      <div className="rise flex max-w-[42ch] flex-col gap-4 font-serif text-item text-pretty [--i:3]">{text}</div>
       {actions && <div className="rise mt-8 flex flex-wrap gap-3 [--i:4]">{actions}</div>}
     </div>
   </section>

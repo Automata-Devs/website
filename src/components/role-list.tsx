@@ -16,7 +16,7 @@ export const RoleList = () => (
             <Icon name={r.icon} className="size-8 md:size-12" />
             <span className="flex-1">
               <span className="block text-section">{r.name}</span>
-              <span className="mt-1 block text-body font-normal tracking-normal">{r.about}</span>
+              <span className="mt-1 block text-body font-stretch-normal font-normal tracking-normal">{r.about}</span>
             </span>
             <Star className="size-8 shrink-0 transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90 md:size-10" />
           </Accordion.Trigger>

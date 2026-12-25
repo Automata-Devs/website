@@ -41,7 +41,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
                 <Icon name={project.slug} className="size-12" />
                 {project.kind}
               </p>
-              <p className="prose mt-6 text-item">{project.summary}</p>
+              <p className="prose mt-6 font-serif text-item">{project.summary}</p>
               <p className="prose mt-4"><ProjectStatus slug={project.slug} /></p>
               <div className="mt-8 flex flex-wrap gap-3">
                 {project.get && <a href={project.get.href} className={buttonVariants({ size: "lg" })}><Icon name={project.get.icon} />{project.get.label}</a>}

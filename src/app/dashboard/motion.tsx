@@ -7,12 +7,12 @@ export function Rolling({ value }: { value: number }) {
   const text = value.toLocaleString("en");
   const [first] = useState(text.length);
   return (
-    <span className="relative inline-flex tabular-nums">
+    <span className="relative inline-flex">
       <span className="sr-only">{text}</span>
       {/* Counted from the right, so 9 becomes 10 by adding a digit in front. */}
       {[...text].map((c, i) => [text.length - i, c] as const).map(([place, c]) => (
         <span key={place} aria-hidden className={place > first ? "swap" : undefined}>
-          {digits.includes(c) ? <span className="digit" style={{ "--digit": c } as React.CSSProperties}><span>{digits.map((d) => <span key={d} className="block">{d}</span>)}</span></span> : c}
+          {digits.includes(c) ? <span className="digit" style={{ "--digit": c } as React.CSSProperties}><span>{digits.map((d) => <span key={d} className="block text-center">{d}</span>)}</span></span> : c}
         </span>
       ))}
     </span>

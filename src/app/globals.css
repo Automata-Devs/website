@@ -1,5 +1,6 @@
 @import "tailwindcss";
-@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource-variable/mona-sans/wdth.css";
+@import "@fontsource-variable/source-serif-4/wght.css";
 
 /* The whole look is set here: colours, type, spacing and corners. Spacing goes in steps of 8px (Tailwind's even numbers). */
 :root {
@@ -56,7 +57,10 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-required: var(--required);
-  --font-sans: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  /* The main typeface, for everything except the sentence under a title. */
+  --font-sans: "Mona Sans Variable", system-ui, sans-serif;
+  /* Only for the sentence under a title. */
+  --font-serif: "Source Serif 4 Variable", Georgia, serif;
   --ease-glide: cubic-bezier(0.19, 1, 0.22, 1);
 }
 
@@ -89,6 +93,11 @@
     font-weight: var(--font-weight-bold);
     letter-spacing: -0.012em;
     text-wrap: balance;
+  }
+  /* Large type is a little wider, like the logo. */
+  .text-page, .text-name, .text-section {
+    font-stretch: 112%;
+    letter-spacing: -0.03em;
   }
   :focus-visible {
     outline: 3px solid var(--foreground);

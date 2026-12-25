@@ -12,7 +12,7 @@ export const StaffWanted = () => {
     <Ending>
       <div>
         <h2 className="text-name">{words.staffTitle}</h2>
-        <p className="mt-4 text-item">{words.staffText}</p>
+        <p className="mt-4 font-serif text-item">{words.staffText}</p>
       </div>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
         <Link href="/staff" className={buttonVariants({ size: "lg" })}>Apply for staff</Link>

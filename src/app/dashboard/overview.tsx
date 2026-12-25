@@ -17,7 +17,7 @@ export const Now = ({ server }: { server: Dashboard["server"] }) => (
     {([["Members", server.members], ["Online now", server.online]] as const).map(([label, number]) => (
       <div key={label} className="flex flex-col-reverse justify-end">
         <dt>{label}</dt>
-        <dd className="text-name font-bold tabular-nums"><Rolling value={number} /></dd>
+        <dd className="text-name font-bold"><Rolling value={number} /></dd>
       </div>
     ))}
   </dl>
@@ -37,7 +37,7 @@ const Todo = ({ waiting, views }: { waiting: Dashboard["waiting"]; views: Views 
             <a href={`#${area}`} className={`group grid h-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-4 rounded-panel px-5 py-3 transition-[scale,background-color,color] duration-300 ease-glide hover:scale-102 active:scale-98 active:duration-100 sm:grid-cols-[1fr_auto] sm:p-6 ${n ? "ink" : "bg-card"}`}>
               <Icon name={views[area].icon} className="size-8" />
               <span className="font-bold sm:col-span-2 sm:row-start-3">{views[area].label}</span>
-              <span className="text-name font-bold tabular-nums sm:col-span-2 sm:row-start-2 sm:mt-6"><Rolling value={n} /></span>
+              <span className="text-name font-bold sm:col-span-2 sm:row-start-2 sm:mt-6"><Rolling value={n} /></span>
               <Icon name="arrow" className="size-5 transition-[translate] duration-300 ease-glide group-hover:translate-x-1 sm:col-start-2 sm:row-start-1" />
             </a>
           </li>

@@ -4,7 +4,7 @@ What the website uses that we did not make, checked on 25 December 2026. The ful
 
 | What | Where | Licence | Notes |
 | --- | --- | --- | --- |
-| Bricolage Grotesque | the typeface, served from our own site | OFL-1.1 | Free to use and host. Don't sell the font file on its own. |
+| Mona Sans, Source Serif 4 | the typefaces, served from our own site | OFL-1.1 | Free to use and host. Don't sell the font files on their own. |
 | Next.js, React, Motion, Lenis, Base UI, Floating UI, clsx, tailwind-merge and their helpers | the pages | MIT | Keep the notices, which `/licences.txt` does. |
 | class-variance-authority, @swc/helpers | the pages | Apache-2.0 | Same. |
 | shadcn/ui | the button and accordion in `src/components/ui/` started from its code | MIT | Copyright (c) 2023 shadcn. |
