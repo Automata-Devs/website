@@ -11,7 +11,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Framework  | [Next.js 16](https://nextjs.org) with React 19 and TypeScript                                       |
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [Base UI](https://base-ui.com)                                            |
 | Animation  | Plain CSS, in `src/app/globals.css`                                                                  |
-| Icons      | Our own set of 32 plus platform logos, in `src/lib/icons.ts`                           |
+| Icons      | Our own set of 34 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -87,8 +87,8 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 - **Questions and terms of the staff application:** `src/lib/application.ts`, used by the form and by the Worker that checks the answers.
 - **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/lib/icons.ts` and its preview in `src/components/demos/`.
 - **Colours, type, spacing and corners:** the top of `src/app/globals.css`. Two weights only, regular and `font-bold`.
-- **Motion:** also in `src/app/globals.css`. Only the home page opens with an animation, a project name travels to its page, and things answer to hover and press. Text never waits for an animation or for JavaScript.
-- **Pages:** `src/app/`.
+- **Motion:** also in `src/app/globals.css`. Only the home page opens with an animation, a project name travels to its page, the menu slides in, and things answer to hover and press. Text never waits for an animation or for JavaScript.
+- **Pages:** `src/app/`. Add a new one to the menu in `src/components/header.tsx` too.
 - **Icons:** `src/lib/icons.ts`, see below.
 
 ## Project previews
