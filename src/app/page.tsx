@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { ViewTransition } from "react";
 import { Icon } from "@/components/icon";
-import { Star } from "@/components/logo";
-import { Opening } from "@/components/opening";
-import { OpeningLogo } from "@/components/opening-logo";
+import { Machine } from "@/components/machine";
+import { ProjectShots } from "@/components/project-shots";
 import { StaffWanted } from "@/components/staff-wanted";
 import { buttonVariants } from "@/components/ui/button";
 import { projects, site } from "@/lib/site";
@@ -24,47 +22,33 @@ export default function Home() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organization) }} />
       <div className="page sections">
-        <Opening
-          animate
-          title={["Bots,", "plugins,", "mods"]}
-          figure={<OpeningLogo className="w-1/2 md:row-span-2 md:w-full" />}
-          text={<p>We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.</p>}
-          actions={
-            <>
-              <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects</Link>
-              <a href={site.discord} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="discord" />Join our Discord</a>
-            </>
-          }
-        />
+        <section>
+          <div className="grid items-end gap-x-16 gap-y-5 md:grid-cols-2">
+            <h1 className="max-w-[15ch] text-page">We build bots, plugins, mods and apps.</h1>
+            <div>
+              <p className="prose">Automata Devs is a game and software dev community. We make things for Discord, Roblox Studio, Android and the web.</p>
+              <a href={site.discord} className={`${buttonVariants({ variant: "main" })} mt-5`}><Icon name="discord" />Join our Discord</a>
+            </div>
+          </div>
+          <div className="mt-8 md:mt-10"><Machine /></div>
+        </section>
 
         <section id="projects">
-          <h2 className="text-section">Projects</h2>
-          <ul className="mt-6 border-b-2 border-foreground md:mt-8">
+          <h2 className="text-section">Projects up close</h2>
+          <ul className="mt-8 grid gap-14 md:mt-10 md:gap-20">
             {projects.map((p) => (
-              // The link covers its whole row.
-              <li
-                key={p.slug}
-                className="group relative grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-2 border-t-2 border-foreground py-6 has-focus-visible:outline-3 has-focus-visible:outline-offset-4 md:grid-cols-[1fr_1fr_auto] md:py-8"
-              >
-                <h3 className="text-name">
-                  <Link href={`/projects/${p.slug}`} className="outline-none after:absolute after:inset-0">
-                    <ViewTransition name={`project-${p.slug}`} share="name" default="none">
-                      <span className="inline-block">{p.name}</span>
-                    </ViewTransition>
-                  </Link>
-                </h3>
-                <div className="max-md:col-span-2">
-                  <p className="flex items-center gap-2 font-bold"><Icon name={p.slug} className="size-6" />{p.kind}</p>
-                  {/* The first sentence. The rest is on the page of the project. */}
-                  <p className="prose mt-1">{p.summary.split(/(?<=\.) /)[0]}</p>
+              <li key={p.slug} className="grid gap-x-16 gap-y-5 md:grid-cols-[2fr_3fr]">
+                <div>
+                  <h3 className="text-item">{p.name}</h3>
+                  <p className="prose mt-1">{p.summary}</p>
+                  <Link href={`/projects/${p.slug}`} className="text-link mt-2">Open {p.name}</Link>
                 </div>
-                <Star className="star-turn size-8 max-md:col-start-2 max-md:row-start-1 md:size-10" />
+                <ProjectShots slug={p.slug} />
               </li>
             ))}
           </ul>
         </section>
       </div>
-
       <StaffWanted />
     </>
   );

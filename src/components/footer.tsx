@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { Icon } from "@/components/icon";
-import { Logo } from "@/components/logo";
-import type { IconName } from "@/lib/icons";
-import { projects, site } from "@/lib/site";
+import { buttonVariants } from "@/components/ui/button";
+import { site } from "@/lib/site";
 
-const groups: { title: string; links: { name: string; href: string; icon?: IconName }[] }[] = [
-  { title: "Projects", links: projects.map((p) => ({ name: p.name, href: `/projects/${p.slug}` })) },
+const groups = [
   {
-    title: "Organization",
+    title: "Find us",
+    links: [
+      { name: "GitHub", href: site.github },
+      ...site.socials,
+      { name: "Email", href: `mailto:${site.email}` },
+    ],
+  },
+  {
+    title: "Automata Devs",
     links: [
       { name: "About", href: "/about" },
       { name: "Join us", href: "/join" },
@@ -15,42 +21,24 @@ const groups: { title: string; links: { name: string; href: string; icon?: IconN
       { name: "Privacy", href: "/privacy" },
     ],
   },
-  {
-    title: "Find us",
-    links: [
-      { icon: "discord", name: "Discord", href: site.discord },
-      { icon: "github", name: "GitHub", href: site.github },
-      ...site.socials,
-      { icon: "mail", name: "Email", href: `mailto:${site.email}` },
-    ],
-  },
 ];
 
-export function Footer() {
-  return (
-    // On a short page it fills the rest of a tall screen.
-    <footer className="ink grow">
-      <div className="page py-16">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
-          <Logo className="w-16 max-md:col-span-2" />
-          {groups.map(({ title, links }) => (
-            <nav key={title} aria-label={title}>
-              <h2 className="text-body">{title}</h2>
-              <ul className="mt-2">
-                {links.map(({ name, href, icon }) => (
-                  <li key={name}>
-                    <Link href={href} className="inline-flex min-h-11 items-center gap-2.5 underline-offset-4 hover:underline">{icon && <Icon name={icon} />}{name}</Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ))}
-        </div>
-        <div className="mt-16 flex flex-wrap justify-between gap-x-10 gap-y-2 border-t pt-6 text-base text-muted-foreground">
-          <p>© 2026 Automata Devs</p>
-          <p>Not affiliated with Roblox Corporation, Discord or Google.</p>
-        </div>
-      </div>
-    </footer>
-  );
-}
+export const Footer = () => (
+  <footer className="page mt-auto pb-10">
+    <div className="border-t-8 pt-8">
+      <a href={site.discord} className={`${buttonVariants()} mb-5`}><Icon name="discord" />Join our Discord</a>
+      {groups.map(({ title, links }) => (
+        <nav key={title} aria-label={title}>
+          <ul className="flex flex-wrap gap-x-7">
+            {links.map(({ name, href }) => (
+              <li key={name}>
+                <Link href={href} className="flex min-h-11 items-center underline-offset-4 hover:underline">{name}</Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+      <p className="mt-5 text-base text-ink-soft">© 2026 Automata Devs. Not affiliated with Roblox Corporation, Discord or Google.</p>
+    </div>
+  </footer>
+);

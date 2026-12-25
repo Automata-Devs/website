@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef, useState } from "react";
 
 // Colours, sizes and words come from the plugin: src/Config/Theme.luau (Dark), src/UI and src/Config/Languages/en.luau.
@@ -103,7 +105,7 @@ export function TeamChatDemo() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl flex h-[33rem] flex-col overflow-hidden rounded-panel bg-[#191a1f] font-[Builder_Sans,Helvetica_Neue,Helvetica,Arial,sans-serif] text-sm leading-snug text-[#f7f7f8]">
+    <div className="w-full max-w-3xl flex h-[33rem] flex-col overflow-hidden rounded-panel bg-[#191a1f] font-[Builder_Sans,Helvetica_Neue,Helvetica,Arial,sans-serif] text-sm leading-snug text-[#f7f7f8]">
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[#282931] bg-[#121215] px-3 text-[#bcbec8]">
         <Glyph d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />
         <span className="flex-1 text-base font-bold text-[#f7f7f8]">Team Chat</span>

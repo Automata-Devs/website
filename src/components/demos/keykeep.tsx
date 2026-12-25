@@ -5,10 +5,9 @@ import { Screens } from "./screens";
 
 export const KeykeepDemo = () => (
   <Screens
-    label="Choose a screen"
     screens={[
       { label: "Codes", src: codes, alt: "Keykeep with two-factor codes for GitHub, Roblox, Cloudflare and Discord, sorted into Work and Personal." },
-      { label: "Dark", src: dark, alt: "The same list of codes in Keykeep's dark theme." },
+      { label: "Dark theme", src: dark, alt: "The same list of codes in Keykeep's dark theme." },
       { label: "Menu", src: menu, alt: "Keykeep's menu with categories, importing, exporting, the quick guide and settings." },
     ]}
   />

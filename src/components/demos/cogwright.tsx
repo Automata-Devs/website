@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
@@ -89,10 +91,10 @@ export function CogwrightDemo() {
   const { name, Reply } = commands[picked];
 
   return (
-    <div className="mx-auto w-full max-w-2xl flex flex-col gap-6">
-      <div role="group" aria-label="Try a command" className="flex flex-wrap gap-2">
+    <div className="w-full max-w-3xl flex flex-col gap-6">
+      <div role="group" aria-label="Try a command" className="flex flex-wrap gap-3">
         {commands.map((c, i) => (
-          <Button key={c.name} variant={i === picked ? "default" : "outline"} aria-pressed={i === picked} onClick={() => setPicked(i)}>
+          <Button key={c.name} variant="outline" className="aria-pressed:[--key-text:var(--paper)] aria-pressed:[--key:var(--ink)]" aria-pressed={i === picked} onClick={() => setPicked(i)}>
             /{c.name}
           </Button>
         ))}

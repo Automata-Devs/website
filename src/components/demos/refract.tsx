@@ -8,7 +8,6 @@ const alt = (look: string) => `The Refract page of d3v_c in the ${look} look, wi
 
 export const RefractDemo = () => (
   <Screens
-    label="Choose a look"
     screens={[
       { label: "Graphite", src: graphite, alt: alt("Graphite") },
       { label: "Riso print", src: riso, alt: alt("Riso print") },
