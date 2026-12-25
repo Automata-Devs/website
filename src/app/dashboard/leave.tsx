@@ -17,7 +17,7 @@ function Decide({ leave: { id, status, can }, done }: { leave: StaffLeave; done:
   if (!can) return <p className="text-muted-foreground">This is your own request, so someone else has to decide.</p>;
   return (
     <div className="grid gap-5 border-t pt-6">
-      <Reason title="Your answer" value={reason} max={1000} hint="Optional. They read it on the website and in a message from the bot." onChange={setReason} />
+      <Reason title="Your answer" value={reason} max={1000} hint="Optional. They read it on the dashboard and in a message from the bot." onChange={setReason} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" disabled={busy} onClick={() => act({ do: "leave", leave: id, approve: true, reason })}>Approve</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => act({ do: "leave", leave: id, approve: false, reason })}>Deny</Button>
@@ -31,7 +31,7 @@ export function LeavePage() {
   const { data, error, reload } = useAnswer<LeaveList>(`/dashboard/leave?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { leave, more } = data;
-  if (!leave.length && !page) return <p>Nobody has asked for leave. Staff do that with /loa request in Discord, or under Staff leave in the menu of the website.</p>;
+  if (!leave.length && !page) return <p>Nobody has asked for leave. Staff do that with /loa request in Discord, or here under Your leave.</p>;
   return (
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}

@@ -7,7 +7,7 @@ import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { useMe } from "@/lib/live";
 
 export function Header() {
-  const { name, open, staff } = useMe();
+  const { name, open } = useMe();
   const path = usePathname();
   // The form needs a signed-in person, so signing out there goes to the page before it.
   const back = path === "/staff/form" ? "/staff" : path;
@@ -29,7 +29,6 @@ export function Header() {
           <MenuGroup title="Staff">
             <MenuLink href="/roles" icon="roles">Staff roles</MenuLink>
             <MenuLink href="/staff" icon="apply">Staff application</MenuLink>
-            {staff && <MenuLink href="/leave" icon="event">Staff leave</MenuLink>}
             {open && <MenuLink href="/dashboard" icon="lock">Staff dashboard</MenuLink>}
           </MenuGroup>
           <MenuGroup title={name ? `Logged in as ${name}` : "Account"}>

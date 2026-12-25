@@ -63,11 +63,18 @@ test('signing in for the dashboard goes back to the dashboard', async () => {
 
 test('only the owner and administrators get in until they let other roles in', async () => {
   assert.equal((await open('')).status, 401);
-  for (const name of ['helper', 'bot', 'member']) {
+  for (const name of ['bot', 'member']) {
     const response = await open(await pass(name));
     assert.equal(response.status, 403, name);
     assert.deepEqual(await response.json(), { error: 'access', name });
   }
+  // Staff only get in for their own leave, and learn nothing about the roles and channels of the server
+  const helper = await pass('helper');
+  const { user, server, ...rest } = await (await open(helper)).json();
+  assert.deepEqual(rest, { areas: [], staff: true, values: {}, waiting: {}, log: [] });
+  assert.deepEqual([user.name, user.admin, server.roles, server.channels], ['helper', false, [], []]);
+  for (const place of ['applications', 'leave', 'appeals', 'members', 'messages', 'analytics', 'audit']) assert.equal((await call(`/dashboard/${place}`, { cookie: helper })).status, 403, place);
+  assert.equal((await save(helper, 'words', { intro: 'Hi' })).status, 403);
   for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'leave', 'appeals', 'members', 'messages', 'analytics', 'audit', 'website', 'bot', 'server', 'access'], name);
 });
 
@@ -109,8 +116,10 @@ test('only people who can open the dashboard are shown the way to it', async () 
   const shown = async (cookie) => (await (await call('/dashboard/access', { cookie })).json()).open;
   const [admin, helper] = [await pass('admin'), await pass('helper')];
   assert.equal(await shown(''), false);
-  assert.deepEqual(await (await call('/dashboard/access', { cookie: helper })).json(), { name: 'helper', open: false, staff: true });
+  assert.equal(await shown(await pass('member')), false);
   assert.equal(await shown(admin), true);
+  assert.equal(await shown(helper), true); // Staff, for their own leave
+  await save(admin, 'access', { staff: [BOT_TEAM] });
   assert.equal(await shown(helper), false);
   await save(admin, 'access', { website: [HELPERS] });
   assert.equal(await shown(helper), true);
