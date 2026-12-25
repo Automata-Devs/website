@@ -1,9 +1,10 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
 import { type Action, type Analytics, type Answers, type Application, type Applications, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { cannotGive, fire, settle } from './bot/applications.ts';
-import { edit, Problem, sentence, type Use } from './bot/kit.ts';
+import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { act } from './bot/moderation.ts';
 import { loadEmojis, membersIntent } from './bot/sync.ts';
+import { born, card, message } from './bot/ui.ts';
 import { discord, DiscordError, giveRole, guildOf, memberOf, membersOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
 import { ready } from './schema.ts';
@@ -72,13 +73,14 @@ async function postOf(env: Env, id: string) {
   if (!row) throw new Problem('This application no longer exists.');
   const { applications: { channel } } = await readSettings(env);
   // An id in Discord holds its time, so this finds the messages from when the application came in
-  const near = (BigInt(Date.parse(`${row.created_at.replace(' ', 'T')}Z`) - 1420070400000) << 22n);
+  const at = Date.parse(`${row.created_at.replace(' ', 'T')}Z`);
+  const near = (BigInt(at - 1420070400000) << 22n);
   const found = await discord<Posted[]>(env, 'GET', `/channels/${channel}/messages?after=${near - (5000n << 22n)}&limit=25`).catch((error) => {
     if (error instanceof DiscordError && error.status < 500) return [];
     throw error;
   });
-  // After several tries of one person, the oldest message after that time belongs to this one
-  const post = found.reverse().find((m) => m.author.id === env.DISCORD_CLIENT_ID && m.embeds?.some((e) => e.description === `User ID: ${row.user_id}`));
+  // It is posted right away. A later message of the same person belongs to another try
+  const post = found.reverse().find((m) => born(m.id) < at + 60e3 && m.author.id === env.DISCORD_CLIENT_ID && m.embeds?.some((e) => e.description === `User ID: ${row.user_id}`));
   return post && { channel, id: post.id, embeds: post.embeds! };
 }
 
@@ -98,15 +100,46 @@ function read(answer: unknown, names: Map<string, string>) {
     .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
-const needs = { approve: permission.server | permission.roles, deny: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles };
+const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
+
+/** Deletes an application with its answers, so the person can apply again from the start. Someone who was accepted loses the role they got with it. */
+async function remove(env: Env, who: Asker, id: string, names: Map<string, string>) {
+  const row = await env.DB.prepare('SELECT user_id, decision, role_id FROM applications WHERE id = ?').bind(id).first<{ user_id: string; decision: string | null; role_id: string | null }>();
+  const post = await postOf(env, id);
+  const { user_id: user, decision, role_id } = row!;
+  const { username } = await discord<User>(env, 'GET', `/users/${user}`).catch(() => ({ username: `User ${user}` }));
+  names.set(user, username);
+  const problems: string[] = [];
+  // A role that was deleted in Discord is gone from everyone already
+  const role = decision === 'approved' && who.guild.roles.find((r) => r.id === role_id);
+  if (role) {
+    if (!givable(who).includes(role.id)) throw new Problem(`They have ${role.name} from this application, and you can’t take that role. You need Manage Roles in Discord, and your own highest role has to be above it.`);
+    await takeRole(env, user, role.id, `Application removed by ${who.member.user.username}`).catch((error) => {
+      // 404: they already left the server
+      if (error instanceof DiscordError && error.status === 404) return;
+      console.error(error);
+      throw new Problem(`I couldn’t take ${role.name} from ${username}, so I changed nothing. I need the Manage Roles permission, and my own role must be above that role.`);
+    });
+  } else if (decision === 'approved' && !role_id) problems.push('I don’t know which role they got, so take it away under Members.');
+  await env.DB.prepare('DELETE FROM applications WHERE id = ?').bind(id).run();
+
+  if (post) await discord(env, 'DELETE', `/channels/${post.channel}/messages/${post.id}`).catch((error) => { console.error('removed application', error); problems.push('I couldn’t delete the message with the answers in the staff channel.'); });
+  else problems.push('I didn’t find the answers in the staff channel, so delete them there if they still exist.');
+  // Whoever heard no already knows where they stand
+  if (!decision || decision === 'approved') {
+    const told = await dm(env, user, message(card('apply', 'Your staff application was removed', `${role ? `You no longer have the role **${role.name}**. ` : ''}If you want to be on the **Automata Devs** staff team, please apply again: ${env.ORIGIN}/staff`))).catch(() => null);
+    if (!told) problems.push(`I couldn’t DM ${username}, so please tell them yourself.`);
+  }
+  return { text: [`Removed the application of ${username}.${role ? ` They no longer have ${role.name}.` : ''} They can apply again.`, ...problems].join(' '), log: { area: 'applications', feature: 'Applications', field: `Removed the one of ${username}` } };
+}
 
 /** Checks and does one thing. The answer is a sentence, and what to write in the log. */
 export async function perform(env: Env, who: Asker, sent: Record<string, unknown>, areas: string[]): Promise<{ text: string; log: { area: string; feature: string; field: string } } | { error: string; status?: number }> {
   const { guild, member: me } = who;
   const what = sent.do as Action['do'];
   if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
-  const area = what === 'approve' || what === 'deny' ? 'applications' : 'members';
+  const area = what === 'approve' || what === 'deny' || what === 'remove' ? 'applications' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
   const reason = typeof sent.reason === 'string' ? sent.reason.trim().slice(0, area === 'applications' || what === 'fire' ? 1000 : 400) || undefined : undefined;
@@ -118,6 +151,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
     await loadEmojis(env);
     if (sent.role !== undefined && !(role && givable(who).includes(role.id))) throw new Problem('You can’t give or take that role. It has to be below your own highest role.');
 
+    if (what === 'remove') return await remove(env, who, String(sent.application), names);
     if (what === 'approve' || what === 'deny') {
       const id = String(sent.application);
       if (what === 'approve') {
