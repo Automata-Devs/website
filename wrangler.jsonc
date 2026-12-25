@@ -24,7 +24,7 @@
   ],
   // Answers tickets. Costs money above 10,000 neurons a day, so worker/bot/tickets.ts has a limit.
   "ai": { "binding": "AI" },
-  // Per minute and per Cloudflare location. Signing in counts per IP address, sending an application or appeal and saving on the dashboard per person.
+  // Per minute and per Cloudflare location. Signing in counts per IP address, sending an application, appeal or leave request and saving on the dashboard per person.
   "ratelimits": [
     { "name": "SIGNIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
     { "name": "SUBMIT_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },

@@ -1,14 +1,17 @@
 import { canApply, readAnswers, uploads } from '../src/lib/application.ts';
 import { maxAppeal } from '../src/lib/appeals.ts';
 import { places } from '../src/lib/dashboard.ts';
+import { maxLeave, readLeave } from '../src/lib/leave.ts';
 import { mine, send } from './bot/appeals.ts';
 import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
+import { mayAsk, myLeave, request as askLeave, whoIs, withdraw } from './bot/leave.ts';
 import { admit, LINK_MINUTES } from './bot/members.ts';
 import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
 import { linker, mentions, named, picture } from './mentions.ts';
 import { b64, readPass, signPass } from './pass.ts';
+import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit } from './team.ts';
 import { readFiles } from './uploads.ts';
@@ -21,6 +24,7 @@ const START = '/staff';
 const FORM = '/staff/form';
 const DASHBOARD = '/dashboard';
 const APPEALS = '/appeals';
+const LEAVE = '/leave';
 const COOKIE = '__Host-apply';
 // How long someone stays signed in, in seconds. The privacy policy names it too.
 const STAY = 30 * 86400;
@@ -69,7 +73,7 @@ async function login(url, env) {
 }
 
 // Only these pages can show what went wrong.
-const pageOf = (to) => ([DASHBOARD, APPEALS].includes(to) ? to : START);
+const pageOf = (to) => ([DASHBOARD, APPEALS, LEAVE].includes(to) ? to : START);
 
 async function callback(url, request, env) {
   const [state, verifier, to] = cookie(request, COOKIE).split('.');
@@ -139,7 +143,7 @@ async function human(env, token) {
 }
 
 // What every form has in common: who sends it, that it is a person, how often and how much. Who it is comes from the session, never from the form.
-async function read(request, env, withFiles = false) {
+async function read(request, env, { withFiles = false, check = true } = {}) {
   const { origin } = new URL(request.url);
   if (request.headers.get('origin') !== origin) return json({ error: 'failed' }, 403);
   const me = await session(request, env);
@@ -150,7 +154,7 @@ async function read(request, env, withFiles = false) {
   const form = withFiles && request.headers.get('content-type')?.startsWith('multipart/form-data');
   if (!(Number(request.headers.get('content-length') ?? NaN) <= 32768 + (form ? uploads.bytes : 0))) return json({ error: form ? 'files' : 'answers' }, 413);
   const sent = await (form ? request.formData().then((f) => ({ ...JSON.parse(f.get('answers')), files: f.getAll('files') })) : request.json()).catch(() => null);
-  if (!(await human(env, Object(sent).check))) return json({ error: 'check' }, 403);
+  if (check && !(await human(env, Object(sent).check))) return json({ error: 'check' }, 403);
   return { me, sent };
 }
 
@@ -167,6 +171,31 @@ async function appeal(request, env) {
   }
   const error = await send(env, got.me.id, sent);
   return error ? json({ error }, error === 'answers' ? 400 : 409) : json({ ok: true });
+}
+
+// Takes a leave request from /leave.
+async function leave(request, env) {
+  const got = await read(request, env);
+  if (got instanceof Response) return got;
+  const found = await lookup(env, got.me.id);
+  if (!found.ok && found.status !== 404) throw new Error(`member lookup ${found.status}`);
+  const member = found.ok && await found.json();
+  if (!member || !mayAsk(await whoIs(env, member))) return json({ error: 'staff' }, 403);
+  const settings = await readSettings(env);
+  if (!settings.leave.on) return json({ error: 'closed' }, 403);
+  const wanted = readLeave(got.sent);
+  if (!wanted) return json({ error: 'answers' }, 400);
+  const link = await linker(env, member, wanted.text).catch((error) => { console.error('mentions', error); return (text) => text; });
+  return (await askLeave(env, settings, got.me.id, { ...wanted, text: link(wanted.text, maxLeave) })) ? json({ ok: true }) : json({ error: 'open' }, 409);
+}
+
+// Takes back an open leave request. Only their own, so it needs no check against bots.
+async function takeBack(request, env) {
+  const got = await read(request, env, { check: false });
+  if (got instanceof Response) return got;
+  await ready(env);
+  const { id } = Object(got.sent);
+  return Number.isSafeInteger(id) && (await withdraw(env, got.me.id, id)) ? json({ ok: true }) : json({ error: 'decided' }, 409);
 }
 
 // The last step for new members, from /verify: the bot check, and then the roles that open the server.
@@ -189,7 +218,7 @@ async function verify(request, env) {
 
 // Takes an application from the form page.
 async function submit(request, env, ctx) {
-  const got = await read(request, env, true);
+  const got = await read(request, env, { withFiles: true });
   if (got instanceof Response) return got;
   const { me, sent } = got;
   const answers = readAnswers(sent);
@@ -238,7 +267,7 @@ const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
-  const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal, '/verify/check': verify }[url.pathname];
+  const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal, '/leave/send': leave, '/leave/withdraw': takeBack, '/verify/check': verify }[url.pathname];
   if (take) return take(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
@@ -260,6 +289,12 @@ async function respond(request, env, ctx) {
       // Someone outside the server sees the names that everyone in it sees
       return json(await named(env, member.ok ? await member.json() : { user: { id: me.id }, roles: [] }, found).catch((error) => { console.error('mentions', error); return found; }));
     }
+    if (url.pathname === '/leave/me') {
+      const me = await session(request, env);
+      if (!me) return json({ name: null, staff: false, on: false, leave: [] });
+      const [found, member] = await Promise.all([myLeave(env, me), lookup(env, me.id)]);
+      return json(member.ok ? await named(env, await member.json(), found).catch((error) => { console.error('mentions', error); return found; }) : found);
+    }
     // Another website can't sign anyone out.
     if (url.pathname === '/logout') return redirect(goBack(url) ?? START, request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
     if (url.pathname === '/apply') return await apply(request, env);
@@ -273,7 +308,7 @@ async function respond(request, env, ctx) {
     }
   } catch (error) {
     console.error(error);
-    return ['/staff/me', '/appeals/me'].includes(url.pathname) ? json({ error: 'Something went wrong' }, 500) : problem('ours');
+    return ['/staff/me', '/appeals/me', '/leave/me'].includes(url.pathname) ? json({ error: 'Something went wrong' }, 500) : problem('ours');
   }
   // Files of the website are served before this code runs, so this address is on neither side.
   const notFound = await env.ASSETS.fetch(new URL('/404', url));

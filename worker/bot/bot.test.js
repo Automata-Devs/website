@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { beforeEach, mock, test } from 'node:test';
+import { addDays, dayName, daysProblem, kinds, lasts, reach, today } from '../../src/lib/leave.ts';
 import { roles } from '../../src/lib/roles.ts';
 import { defaults, features } from '../../src/lib/settings.ts';
 import worker from '../index.js';
@@ -15,6 +16,7 @@ import { ask } from './assistant.ts';
 import { levelOf, needed } from './levels.ts';
 import { send as sendAppeal } from './appeals.ts';
 import { postApplication } from './applications.ts';
+import { daysLike } from './leave.ts';
 import { commandsFor, parts } from './parts.ts';
 import { postPanel } from './panels.ts';
 import { Presence } from './presence.ts';
@@ -447,6 +449,72 @@ test('the bot only reads messages while the AI answers tickets', async () => {
   assert.match((await saveSettings(env, 'tickets', { ...(await readSettings(env)).tickets, ai: true }, { id: OWNER })).error, /Message Content Intent/);
 });
 
+test('leave: only staff ask, once at a time, and only the right people decide', async () => {
+  const from = addDays(today(), 3), until = addDays(today(), 9);
+  const ask = (values, who = BOB) => command('loa', values, { who, sub: 'request' });
+  const fill = (id, who = BOB) => submit(id, { kind: [kinds[0]], reach: reach[0], text: '*'.repeat(1000) }, { who });
+  assert.match(result(await ask({ from, until }, ANN)), /Only staff/);
+  assert.match(result(await fill(`loa-send:${from}:${until}`, ANN)), /Only staff/);
+  assert.match(result(await ask({ from: until, until: from })), /before the first day/);
+  assert.match(result(await ask({ from: 'whenever', until })), /which day/);
+  assert.match(result(await fill('loa-send:2020-01-01:2020-01-02')), /isn’t right/);
+  const opened = await ask({ from: dayName(from), until: '1 week' });
+  assert.equal(opened.type, 9);
+  assert.equal(opened.data.custom_id, `loa-send:${from}:${until}`);
+  valid(opened.data);
+  const sentOne = result(await fill(opened.data.custom_id));
+  assert.match(sentOne, /Request sent/);
+  valid(JSON.parse(sentOne));
+  const card = sent(`/channels/${STAFF}/messages`).at(-1).body;
+  valid(card);
+  assert.deepEqual(card.allowed_mentions, { parse: [] });
+  assert.match(result(await fill(opened.data.custom_id)), /already have an open request/);
+  assert.equal(rows('leaves').length, 1);
+
+  // Manage Server isn't enough, and neither is being staff
+  assert.match(result(await click('loa:yes:1', { who: MOD, permissions: String(1 << 5) })), /Only administrators/);
+  assert.match(result(await submit('loa:yes:1', { answer: '' }, { who: BOB })), /your own request/);
+  await writeStored(env, 'access', { leave: [ROLE.staff] }, { id: OWNER });
+  assert.match(result(await click('loa:yes:1', { who: BOB })), /your own request/);
+  valid((await click('loa:yes:1', { who: MOD })).data);
+  // Two people at once
+  await Promise.all([submit('loa:yes:1', { answer: 'Enjoy' }, { who: MOD }), submit('loa:no:1', { answer: '' }, { who: OWNER })]);
+  const [l] = rows('leaves');
+  assert.notEqual(l.status, 'open');
+  assert.equal(calls.filter((c) => c.path === '/users/@me/channels').length, 1);
+  valid(calls.findLast((c) => c.method === 'PATCH' && c.path.includes('/messages/') && !c.path.startsWith('/webhooks')).body);
+  assert.equal(rows('dashboard_log').filter((r) => r.area === 'leave').length, 1);
+  assert.match(result(await click('loa:yes:1', { who: OWNER })), /already decided/);
+
+  // A withdrawn request is gone, also in the channel, and only its owner can do that
+  await fill(opened.data.custom_id);
+  assert.match(result(await click(`loa-withdraw:${rows('leaves').at(-1).id}`, { who: MOD })), /already an answer/);
+  assert.match(result(await click(`loa-withdraw:${rows('leaves').at(-1).id}`, { who: BOB })), /withdrawn/);
+  assert.equal(rows('leaves').length, 1);
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path.includes('/messages/')));
+  // The owner decides on everything
+  await fill(opened.data.custom_id, OWNER);
+  assert.equal((await click(`loa:no:${rows('leaves').at(-1).id}`, { who: OWNER })).type, 9);
+  assert.match(result(await command('help', {}, { who: BOB })), /loa/);
+  assert.doesNotMatch(result(await command('help')), /loa/);
+});
+
+test('leave: the days people type', async () => {
+  const pick = (options) => send({ ...base(BOB, '0'), type: 4, data: { name: 'loa', type: 1, options: [{ type: 1, name: 'request', options }] } }).then((a) => a.data.choices);
+  assert.equal((await pick([{ name: 'from', type: 3, value: '', focused: true }]))[0].value, today());
+  const from = addDays(today(), 5);
+  const week = (await pick([{ name: 'from', type: 3, value: from }, { name: 'until', type: 3, value: '1 week', focused: true }]))[0];
+  assert.deepEqual([week.value, week.name.startsWith('1 week, until ')], [addDays(from, 6), true]);
+  for (const list of [daysLike(''), daysLike('', from), daysLike('2')]) assert.ok(list.every((c) => c.name.length <= 100 && c.value));
+  assert.deepEqual(daysLike('28 dec').map((d) => d.value.slice(5)), ['12-28']);
+  for (const typed of ['0 days', '53 weeks']) assert.deepEqual(daysLike(typed, from), []);
+  assert.ok(daysLike('2 jan').every((d) => d.value.endsWith('01-02')));
+  assert.equal(daysLike('tomorrow')[0].value, addDays(today(), 1));
+  assert.deepEqual([lasts({ starts: from, ends: from }), lasts({ starts: from, ends: addDays(from, 13) })], ['1 day', '2 weeks']);
+  for (const [starts, ends] of [['2026-02-30', from], [addDays(today(), -2), from], [addDays(today(), 366), addDays(today(), 367)], [from, addDays(from, 365)], [undefined, null]]) assert.ok(daysProblem({ starts, ends }));
+  assert.equal(daysProblem({ starts: from, ends: addDays(from, 364) }), undefined);
+});
+
 test('a suggestion: one vote each, and only staff decide', async () => {
   await settings('suggestions', { channel: CHANNEL });
   valid((await command('suggest')).data);
@@ -732,8 +800,9 @@ test('old data goes away, as the privacy policy says', async () => {
   }
   env.db.exec(`INSERT INTO giveaways (id, prize, winners, ends_at, host_id, channel_id, status) VALUES (1, 'x', 1, ${now - 31 * day}, 'h', 'c', 'ended'), (2, 'x', 1, ${now - 29 * day}, 'h', 'c', 'ended')`);
   env.db.exec(`INSERT INTO giveaway_entries VALUES (1, '${ANN}'), (2, '${ANN}')`);
+  for (const [who, days] of [[ANN, -92], [BOB, -88]]) env.db.prepare("INSERT INTO leaves (user_id, starts, ends, kind, reach, text, at) VALUES (?, ?, ?, 'k', 'r', '', 0)").run(who, addDays(today(), days), addDays(today(), days));
   await tick(env);
-  for (const table of ['cases', 'levels', 'tickets']) assert.deepEqual(rows(table).map((r) => r.user_id), [BOB], table);
+  for (const table of ['cases', 'levels', 'tickets', 'leaves']) assert.deepEqual(rows(table).map((r) => r.user_id), [BOB], table);
   assert.deepEqual(rows('giveaway_entries').map((r) => r.giveaway_id), [2]);
 });
 

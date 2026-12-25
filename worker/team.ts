@@ -3,17 +3,18 @@ import { type Action, type Analytics, type Answers, type Application, type Appli
 import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
+import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
 import { everyone, loadEmojis } from './bot/sync.ts';
 import { born, card, message } from './bot/ui.ts';
-import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
+import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, onTeam, permission, powers, rank, takeRole, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
 import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
 
 /** Who is asking, as worker/dashboard.js found them in Discord just now. */
-export type Asker = { guild: Guild; member: Member; staffRoles: string[] };
+export type Asker = Who;
 type Embed = { title?: string; description?: string; fields?: { name: string; value: string }[] };
 type Posted = { id: string; author: User; embeds?: Embed[]; attachments?: { filename: string; size: number; url: string }[] };
 
@@ -31,7 +32,7 @@ const canAll = (who: Asker): Can => {
 const below = ({ guild, member }: Asker, position: number) => guild.owner_id === member.user.id || position < rank(guild, member.roles);
 const givable = (who: Asker) => (can(who)(permission.roles) ? who.guild.roles.filter((r) => r.id !== who.guild.id && !r.managed && !(BigInt(r.permissions) & permission.admin) && below(who, r.position)).map((r) => r.id) : []);
 
-const isStaff = ({ guild, staffRoles }: Asker, { user, roles }: Member) => !user.bot && (staffRoles.length ? roles.some((r) => staffRoles.includes(r)) : !!(powers(guild, user.id, roles) & staff));
+const isStaff = ({ guild, access }: Asker, member: Member) => onTeam(guild, access.staff, member);
 
 export async function members(env: Env, who: Asker): Promise<Members> {
   const people = (await everyone(env)).map((m): Person => ({
@@ -71,6 +72,8 @@ export async function applications(env: Env, who: Asker, page: number): Promise<
 
 export const appeals = async (env: Env, who: Asker, page: number) => named(env, who.member, await appealsFor(env, who.member.user.id, can(who), page, PAGE));
 
+export const leave = async (env: Env, who: Asker, page: number) => named(env, who.member, await leaveFor(env, who, page, PAGE));
+
 /** The message in the staff channel with the answers. They are only there, never in the database. */
 async function postOf(env: Env, id: string) {
   const row = await env.DB.prepare('SELECT user_id, created_at FROM applications WHERE id = ?').bind(id).first<{ user_id: string; created_at: string }>();
@@ -109,8 +112,8 @@ function read(answer: unknown, names: Map<string, string>) {
 }
 
 const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
-  // Depends on the case, so decide() checks it
-  appeal: 0n };
+  // Depends on the case or the settings, so decide() and decideLeave() check it
+  appeal: 0n, leave: 0n };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
 
 /** Deletes an application with its answers, so the person can apply again from the start. Someone who was accepted loses the role they got with it. */
@@ -149,7 +152,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
   const { guild, member: me } = who;
   const what = sent.do as Action['do'];
   if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
-  const area = what === 'approve' || what === 'deny' || what === 'remove' ? 'applications' : what === 'appeal' ? 'appeals' : 'members';
+  const area = what === 'approve' || what === 'deny' || what === 'remove' ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
   const longest = area !== 'members' || what === 'fire' ? 1000 : 400;
@@ -187,6 +190,12 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
       const done = await decide(env, await readSettings(env), me.user, can(who), Number(sent.appeal), sent.accept === true, reason);
       const name = (await namesOf(env, [done.user])).get(done.user)!;
       return { text: read({ content: done.text }, names.set(done.user, name)), log: { area, feature: 'Appeals', field: `${sent.accept === true ? 'Accepted' : 'Denied'} the one of ${name}` } };
+    }
+
+    if (what === 'leave') {
+      const done = await decideLeave(env, who, Number(sent.leave), sent.approve === true, reason);
+      const name = (await namesOf(env, [done.user])).get(done.user)!;
+      return { text: read({ content: done.text }, names.set(done.user, name)), log: { area, feature: 'Leave', field: `${sent.approve === true ? 'Approved' : 'Denied'} the request of ${name}` } };
     }
 
     if (!isId(sent.user)) throw new Problem('Choose a member first, or check the user ID.');

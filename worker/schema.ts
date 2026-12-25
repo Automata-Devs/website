@@ -16,6 +16,9 @@ const tables = [
   'CREATE INDEX IF NOT EXISTS cases_user ON cases (user_id, at)',
   // One per case, with the words of the person. channel_id and message_id: where staff got it in Discord.
   "CREATE TABLE IF NOT EXISTS appeals (id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL UNIQUE, user_id TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', answer TEXT, decided_by TEXT, at INTEGER NOT NULL, channel_id TEXT, message_id TEXT)",
+  // Leave of staff. starts and ends are days such as 2026-12-28, and each person has at most one open request.
+  "CREATE TABLE IF NOT EXISTS leaves (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, starts TEXT NOT NULL, ends TEXT NOT NULL, kind TEXT NOT NULL, reach TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', answer TEXT, decided_by TEXT, at INTEGER NOT NULL, channel_id TEXT, message_id TEXT)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS leaves_open ON leaves (user_id) WHERE status = 'open'",
   'CREATE TABLE IF NOT EXISTS levels (user_id TEXT PRIMARY KEY, xp INTEGER NOT NULL, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS levels_xp ON levels (xp)',
   "CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, thread_id TEXT, claimed_by TEXT, status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL)",
