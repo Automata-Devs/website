@@ -139,7 +139,7 @@ export const features = [
     id: "levels", area: "bot", name: "Levels", about: "Members earn XP by chatting and unlock roles.", icon: "levels",
     fields: [
       on(false),
-      { id: "xp", type: "number", label: "XP per message", hint: "Counts at most once a minute.", default: 20, min: 1, max: 100 },
+      { id: "xp", type: "number", label: "XP per message", hint: "On average: each message gives a quarter more or less. Counts at most once a minute, and every level needs more than the one before.", default: 20, min: 1, max: 100 },
       { id: "say", type: "choice", label: "When someone levels up", default: "here", options: [{ value: "here", label: "Say it in the same channel" }, { value: "channel", label: "Say it in the level channel" }, { value: "nowhere", label: "Say nothing" }] },
       { id: "channel", type: "channel", label: "Level channel", default: "" },
       { id: "ignored", type: "channels", label: "Channels without XP", default: [], max: 25 },

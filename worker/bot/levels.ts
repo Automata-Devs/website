@@ -3,20 +3,26 @@ import { post, update, say, whisper, type Dispatch, type Part, type Use } from '
 import { button, card, icon, line, message, row, text, type Component } from './ui.ts';
 
 const MINUTE = 60e3;
-/** XP needed in total for a level: 100, 300, 600, 1,000 and so on. */
-export const needed = (level: number) => 50 * level * (level + 1);
-export const levelOf = (xp: number) => Math.floor((Math.sqrt(1 + (4 * xp) / 50) - 1) / 2);
+/** XP needed in total for a level. Each level takes 5l² + 50l + 100 more, as in most level bots: 100, 255, 475, 770 and so on. */
+export const needed = (level: number) => (5 * (level - 1) * level * (2 * level - 1)) / 6 + 25 * (level - 1) * level + 100 * level;
+export function levelOf(xp: number) {
+  let level = 0;
+  while (needed(level + 1) <= xp) level++;
+  return level;
+}
+/** About a quarter more or less than the setting, so 20 gives 15 to 25. */
+export const gain = (xp: number) => xp - Math.round(xp / 4) + Math.floor(Math.random() * (2 * Math.round(xp / 4) + 1));
 
 type Message = { author: User; webhook_id?: string; type: number; channel_id: string; member?: Omit<Member, 'user'> };
 
 async function earn({ env, settings: { levels: s } }: Dispatch, m: Message) {
   // 0 is a normal message and 19 a reply
   if (m.author.bot || m.webhook_id || ![0, 19].includes(m.type) || s.ignored.includes(m.channel_id)) return;
-  const now = Date.now();
-  const row = await env.DB.prepare('INSERT INTO levels (user_id, xp, at) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET xp = xp + ?2, at = ?3 WHERE at <= ?4 RETURNING xp').bind(m.author.id, s.xp, now, now - MINUTE).first<{ xp: number }>();
+  const now = Date.now(), got = gain(s.xp);
+  const row = await env.DB.prepare('INSERT INTO levels (user_id, xp, at) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET xp = xp + ?2, at = ?3 WHERE at <= ?4 RETURNING xp').bind(m.author.id, got, now, now - MINUTE).first<{ xp: number }>();
   if (!row) return;
   const level = levelOf(row.xp);
-  if (level === levelOf(row.xp - s.xp)) return;
+  if (level === levelOf(row.xp - got)) return;
 
   // Every reward up to this level, so one that failed or was added later is made up for
   const due = s.rewards.filter((r) => r.level <= level && !m.member?.roles.includes(r.role)).map((r) => r.role);
