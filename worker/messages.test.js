@@ -95,12 +95,14 @@ test('an announcement is a card, and notifies its role only when asked', async (
   assert.deepEqual(posts[1].body.allowed_mentions, { parse: [], roles: [NEWS] });
   assert.match(JSON.stringify(posts[1].body), /attachment:\/\/picture\.png/);
   assert.equal(posts[1].file.size, 4);
+  await send(WRITER, { ...news, title: ' ' });
+  assert.deepEqual(posts[2].body.components[0].components, [{ type: 10, content: 'It is here' }]);
 });
 
 test('what can’t be posted is refused with a reason', async () => {
   const why = async (fields) => (await send(WRITER, fields)).error;
   assert.match(await why({ ...hello, text: ' ' }), /Write a text/);
-  assert.match(await why({ ...news, title: '' }), /Write a title/);
+  assert.match(await why({ ...news, text: '' }), /Write a text/);
   assert.match(await why({ ...hello, kind: 'other' }), /what to post/);
   assert.match(await why({ ...hello, text: 'x'.repeat(2001) }), /too much/);
   assert.match(await why({ ...news, link: 'javascript:alert(1)' }), /https/);

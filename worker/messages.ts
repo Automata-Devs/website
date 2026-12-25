@@ -29,7 +29,6 @@ export async function postMessage(env: Env, who: Asker, sent: FormData): Promise
   try {
     if (kind !== 'announcement' && kind !== 'message') throw new Problem('Choose what to post first.');
     const announcement = kind === 'announcement';
-    if (announcement && !title) throw new Problem('Write a title first.');
     if (!text && (announcement || !picture)) throw new Problem('Write a text first.');
     if (title.length > limits.title || text.length > limits[kind] || link.length > limits.link) throw new Problem('That is too much text.');
     checkExtras(announcement ? link : '', picture);
