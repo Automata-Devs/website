@@ -4,9 +4,11 @@ import { places } from '../src/lib/dashboard.ts';
 import { mine, send } from './bot/appeals.ts';
 import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
+import { admit, LINK_MINUTES } from './bot/members.ts';
 import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
 import { linker, mentions, named, picture } from './mentions.ts';
+import { b64, readPass, signPass } from './pass.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit } from './team.ts';
 import { readFiles } from './uploads.ts';
@@ -24,32 +26,15 @@ const COOKIE = '__Host-apply';
 const STAY = 30 * 86400;
 const enc = new TextEncoder();
 
-const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
-const hmacKey = (env) => crypto.subtle.importKey('raw', enc.encode(env.SIGNING_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 
 // Remembers who signed in. Older passes with another kind went to staff inside applications, so those must not sign anyone in.
-async function signSession(env, user) {
-  const body = b64(enc.encode(JSON.stringify({ id: user.id, name: user.username, at: Date.now(), kind: 'session' })));
-  return `${body}.${b64(await crypto.subtle.sign('HMAC', await hmacKey(env), enc.encode(body)))}`;
-}
-
-async function readSession(env, pass) {
-  try {
-    const [body, sig] = pass.split('.');
-    if (!(await crypto.subtle.verify('HMAC', await hmacKey(env), unb64(sig), enc.encode(body)))) return null;
-    const data = JSON.parse(new TextDecoder().decode(unb64(body)));
-    return data.kind === 'session' && Date.now() - data.at < STAY * 1000 ? data : null;
-  } catch {
-    return null;
-  }
-}
+const signSession = (env, user) => signPass(env, 'session', user);
 
 const ME = '__Host-me';
 const cookie = (request, name) => (request.headers.get('cookie') ?? '').split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
 const meCookie = (value, age = STAY) => `${ME}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
-const session = (request, env) => readSession(env, cookie(request, ME));
+const session = (request, env) => readPass(env, 'session', cookie(request, ME), STAY);
 const redirect = (location, setCookie) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(setCookie && { 'set-cookie': setCookie }) } });
 // The page of this website to go back to after signing in or out. Anything else, such as another website, is ignored.
 const goBack = (url) => {
@@ -184,6 +169,24 @@ async function appeal(request, env) {
   return error ? json({ error }, error === 'answers' ? 400 : 409) : json({ ok: true });
 }
 
+// The last step for new members, from /verify: the bot check, and then the roles that open the server.
+// The link from the bot says who it is, so nobody has to sign in.
+async function verify(request, env) {
+  if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'failed' }, 403);
+  if (!(Number(request.headers.get('content-length') ?? NaN) <= 8192)) return json({ error: 'failed' }, 413);
+  const sent = Object(await request.json().catch(() => null));
+  const who = await readPass(env, 'verify', String(sent.pass), LINK_MINUTES * 60);
+  if (!who) return json({ error: 'link' }, 403);
+  if (!(await env.SUBMIT_LIMIT.limit({ key: `verify:${who.id}` })).success) return json({ error: 'busy' }, 429);
+  if (!(await human(env, sent.check))) return json({ error: 'check' }, 403);
+  const member = await lookup(env, who.id);
+  if (member.status === 404) return json({ error: 'join' }, 403);
+  if (!member.ok) throw new Error(`member lookup ${member.status}`);
+  const refused = await admit(env, await readSettings(env), await member.json());
+  if (refused) console.error('verify', refused);
+  return refused ? json({ error: 'role' }, 500) : json({ ok: true });
+}
+
 // Takes an application from the form page.
 async function submit(request, env, ctx) {
   const got = await read(request, env, true);
@@ -235,7 +238,7 @@ const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
-  const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal }[url.pathname];
+  const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal, '/verify/check': verify }[url.pathname];
   if (take) return take(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });

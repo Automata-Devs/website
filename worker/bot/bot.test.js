@@ -8,6 +8,7 @@ import { defaults, features } from '../../src/lib/settings.ts';
 import worker from '../index.js';
 import { ready } from '../schema.ts';
 import { readServer, readSettings, saveSettings, writeStored } from '../settings.ts';
+import { signPass } from '../pass.ts';
 import { database } from '../stand-in.js';
 import { runJobs, tick } from './index.ts';
 import { levelOf, needed } from './levels.ts';
@@ -33,12 +34,13 @@ beforeEach(async () => {
     { id: ROLE.staff, name: 'Moderator', position: 5, permissions: String(1n << 40n), managed: false }, { id: ROLE.bot, name: 'Bot', position: 8, permissions: '0', managed: true }, { id: ROLE.high, name: 'Boss', position: 9, permissions: '0', managed: false }] };
   members = { [BOT]: [ROLE.bot], [OWNER]: [], [MOD]: [ROLE.staff], [ANN]: [], [BOB]: [ROLE.staff] };
   calls = []; waits = []; refuse = () => null; rules = []; flags = 0;
-  env = { db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's',
+  env = { db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's', TURNSTILE_SECRET: 't', SUBMIT_LIMIT: { limit: async () => ({ success: true }) },
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
     ASSETS: { fetch: async () => new Response('png') },
     PRESENCE: { idFromName: (n) => n, get: () => ({ fetch: async (url, init) => { calls.push({ method: 'WAKE', path: '', body: init?.body && JSON.parse(init.body) }); return new Response(); } }) } };
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const url = new URL(input);
+    if (url.pathname === '/turnstile/v0/siteverify') return Response.json({ success: init.body.get('response') === 'person' });
     if (url.hostname !== 'discord.com') return new Response('', { status: 404 });
     const path = url.pathname.replace('/api/v10', ''), method = init.method ?? 'GET';
     const no = refuse(method, path);
@@ -440,7 +442,7 @@ test('after a refused login, the bot tries again within minutes', async () => {
   assert.ok(alarm > Date.now() + 60e3 && alarm <= Date.now() + 5 * 60e3);
 });
 
-test('new members are greeted, and get their roles when they agree to the rules', async () => {
+test('new members are greeted, and get their roles when they agree to the rules and pass the bot check', async () => {
   await settings('welcome', { on: true, channel: CHANNEL, roles: [ROLE.low], message: 'Hi {user}, number {count} {oops}' });
   await Presence.prototype.hear.call({ env }, 'GUILD_MEMBER_ADD', { user: { id: ANN, username: 'ann' }, roles: [] });
   assert.match(JSON.stringify(sent(`/channels/${CHANNEL}/messages`)[0].body), new RegExp(`Hi <@${ANN}>, number 42 \\{oops\\}`));
@@ -448,20 +450,36 @@ test('new members are greeted, and get their roles when they agree to the rules'
   assert.deepEqual(given(), []);
   // Also while the welcome messages are off, or nobody new could get in
   await settings('welcome', { on: false });
-  assert.match(result(await click('agree')), /Thanks for agreeing/);
+  const answer = await click('agree');
+  valid(answer.data);
+  const link = answer.data.components[0].components.at(-1).components[0].url;
+  const verify = async (pass, check = 'person') => {
+    const body = JSON.stringify({ pass, check });
+    const response = await worker.fetch(new Request('https://site.test/verify/check', { method: 'POST', body, headers: { origin: 'https://site.test', 'content-length': String(body.length) } }), env, ctx);
+    return (await response.json()).error;
+  };
+  const pass = link.split('/verify#')[1];
+  assert.equal(await verify(pass, 'robot'), 'check');
+  assert.equal(await verify(`x${pass}`), 'link');
+  assert.equal(await verify(await signPass(env, 'session', { id: ANN, username: 'ann' })), 'link');
+  // The link never signs anyone in on the website
+  assert.equal((await (await worker.fetch(new Request('https://site.test/staff/me', { headers: { cookie: `__Host-me=${pass}` } }), env, ctx)).json()).name, null);
+  assert.deepEqual(given(), []);
+  assert.equal(await verify(pass), undefined);
   assert.deepEqual(given(), [ROLE.low]);
   members[ANN] = [ROLE.low];
-  assert.match(result(await click('agree')), /already agreed/);
+  assert.match(result(await click('agree')), /already verified/);
+  await verify(pass);
   assert.equal(given().length, 1);
-});
-
-test('the agree button says so when it can’t give the role', async () => {
-  assert.match(result(await click('agree')), /no role for new members/);
   await settings('welcome', { roles: [ROLE.staff] });
-  assert.match(result(await click('agree')), /staff permissions/);
-  await settings('welcome', { roles: [ROLE.low] });
-  refuse = (method) => (method === 'PUT' ? 403 : null);
-  assert.match(result(await click('agree')), /Discord didn’t let me/);
+  assert.equal(await verify(pass), 'role');
+  delete members[ANN];
+  assert.equal(await verify(pass), 'join');
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 16 * 60e3 });
+  assert.equal(await verify(pass), 'link');
+  mock.timers.reset();
+  await settings('welcome', { roles: [] });
+  assert.match(result(await click('agree')), /no role for new members/);
 });
 
 test('the starboard never shows a private channel', async () => {

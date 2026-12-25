@@ -37,7 +37,7 @@ Every push to `main` is built and deployed to the `automata-devs` Worker by Clou
 - **Appeals:** `/appeals` is a normal page that asks the Worker for the cases of the signed-in person. It is the only page where people outside the server can sign in, so someone who was banned can use it. `worker/bot/appeals.ts` does the rest, for the website, the dashboard and the buttons in Discord.
 - **The Discord bot:** `worker/bot/`, see below.
 
-The staff application and the appeal form have a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check against bots: `src/components/bot-check.tsx` shows it, and `worker/index.js` refuses a form without a valid answer. On localhost it uses Cloudflare's test key, so put `TURNSTILE_SECRET=1x0000000000000000000000000000000AA` in `.dev.vars`.
+The staff application, the appeal form and `/verify`, the last step for new members of the Discord server, have a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check against bots: `src/components/bot-check.tsx` shows it, and `worker/index.js` refuses a form without a valid answer. On localhost it uses Cloudflare's test key, so put `TURNSTILE_SECRET=1x0000000000000000000000000000000AA` in `.dev.vars`.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN`, `SIGNING_SECRET` and `TURNSTILE_SECRET` are only stored in Cloudflare.
 
