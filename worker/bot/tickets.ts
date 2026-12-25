@@ -2,8 +2,8 @@ import { audit } from '../audit.ts';
 import { discord, DiscordError, permission, type Channel, type User } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { ask, type Turn } from './assistant.ts';
-import { form, plan, post, Problem, slow, update, whisper, type Dispatch, type Part, type Use } from './kit.ts';
-import { button, card, cut, icon, input, label, line, message, quote, row, text, when, type Component } from './ui.ts';
+import { form, post, Problem, slow, update, whisper, type Dispatch, type Part, type Use } from './kit.ts';
+import { button, card, cut, icon, input, label, line, message, quote, row, text, type Component } from './ui.ts';
 
 /** thread_id is the ticket's channel. It was a thread at first. */
 type Ticket = { id: number; user_id: string; topic: string; thread_id: string | null; claimed_by: string | null; status: string };
@@ -12,8 +12,6 @@ type Ticket = { id: number; user_id: string; topic: string; thread_id: string | 
 const PER_TICKET = 15, PER_DAY = 150;
 /** Members often write a few short messages in a row. The AI answers them together, and shows that it types meanwhile. */
 const PAUSE = 3000;
-/** A closed ticket can still be read for this long. */
-const DAY = 86400e3;
 
 const helper = (use: Use) => use.can(permission.server) || use.member.roles.some((r) => use.settings.tickets.roles.includes(r));
 const mine = async (use: Use) => {
@@ -24,6 +22,8 @@ const mine = async (use: Use) => {
 const log = async (use: Use, body: Component) => { if (use.settings.tickets.channel) await post(use.env, use.settings.tickets.channel, message(body)).catch((error) => console.error('ticket log', error)); };
 
 const person = (t: Ticket) => button(`ticket-staff:${t.id}`, 'Talk to a person', 'plain', 'people'), close = (t: Ticket) => button(`ticket-close:${t.id}`, 'Close', 'plain', 'lock');
+/** The database forgets a ticket after 3 months, so the button knows its channel. */
+const remove = (t: Ticket) => row(button(`ticket-delete:${t.id}:${t.thread_id}`, 'Delete', 'bad', 'trash'));
 const face = (t: Ticket, question: string, ai: boolean): Component => card('messages', `Ticket ${t.id}`, `**${t.topic}**  ·  <@${t.user_id}>\n${question}`, [
   line(), text(ai ? `${icon('bot')}Our AI assistant answers first and only sees this ticket. It runs at Cloudflare, and can be wrong. If it can’t help, or you ask for a person, someone from our staff joins and can read everything here.` : `${icon('clock')}Someone from our staff joins you here soon. You can already add more details.`),
   row(...(ai ? [person(t)] : []), close(t)),
@@ -190,15 +190,24 @@ export const tickets: Part = {
       if (ticket.user_id !== use.user.id) await audit(use.env, use.user, 'bot', 'tickets', `Closed ticket ${ticket.id}`);
       const why = String(use.values.why ?? '').trim();
       const body = `Closed by <@${use.user.id}>.${why ? `\n${quote(why)}` : ''}`;
-      const gone = Date.now() + DAY;
-      await plan(use.env, 'ticket-delete', gone, { channel: ticket.thread_id });
-      await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel is deleted ${when(gone)}.`)));
-      await log(use, card('lock', `Ticket ${ticket.id} was closed`, `<@${ticket.user_id}>  ·  **${ticket.topic}**\nClosed by <@${use.user.id}>.`));
-      // They can still read it until then
+      await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.`, [remove(ticket)])));
+      // Also here, because staff who didn't take the ticket can't open its channel
+      await log(use, card('lock', `Ticket ${ticket.id} was closed`, `<@${ticket.user_id}>  ·  **${ticket.topic}**\nClosed by <@${use.user.id}>.`, [remove(ticket)]));
+      // They can still read it
       use.later(admit(use.env, ticket.thread_id!, ticket.user_id, VIEW | HISTORY, SEND).catch((error) => console.error('ticket lock', error)));
       return card('check', 'Ticket closed', 'You can open a new one at any time.');
     }),
+    'ticket-delete': (use) => (helper(use)
+      ? whisper(card('trash', `Delete ticket ${use.args[0]}?`, 'Its channel and every message in it are gone for good.', [row(button(`ticket-deleted:${use.args.join(':')}`, 'Delete it', 'bad', 'trash'))]))
+      : whisper(card('lock', 'Staff only', 'Our staff delete closed tickets.'))),
+    'ticket-deleted': (use) => slow(use, async () => {
+      if (!helper(use)) throw new Problem('Only our staff can delete tickets.');
+      const [id, channel] = use.args;
+      await discord(use.env, 'DELETE', `/channels/${channel}`).catch((error) => { throw error instanceof DiscordError && error.status === 404 ? new Problem('This ticket is already deleted.') : error; });
+      await audit(use.env, use.user, 'bot', 'tickets', `Deleted ticket ${id}`);
+      await log(use, card('trash', `Ticket ${id} was deleted`, `Deleted by <@${use.user.id}>.`));
+      return card('check', `Ticket ${id} is deleted`);
+    }, 'update'),
   },
   events: { MESSAGE_CREATE: hear },
-  jobs: { 'ticket-delete': ({ env }, { channel }: { channel: string }) => discord(env, 'DELETE', `/channels/${channel}`).catch((error) => { if (!(error instanceof DiscordError && error.status === 404)) throw error; }) },
 };

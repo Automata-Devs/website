@@ -330,11 +330,18 @@ test('a ticket: one open ticket each, only for its member until staff take it', 
   assert.match(result(await submit('ticket-closed:1', { why: 'my secret' })), /Ticket closed/);
   assert.match(result(await submit('ticket-closed:1', { why: '' })), /already closed/);
   assert.doesNotMatch(JSON.stringify(sent(`/channels/${STAFF}/messages`)), /my secret/);
-  // The member can read it for a day, then it's gone
+  // The member can still read it, until staff delete it
   assert.equal(sent(`/channels/${thread}/permissions/${ANN}`).at(-1).body.deny, '2048');
   assert.ok(!calls.some((c) => c.method === 'DELETE'));
-  env.db.prepare("UPDATE jobs SET at = 0 WHERE kind = 'ticket-delete'").run();
-  await runJobs(env);
+  assert.ok(!rows('jobs').length);
+  const remove = `ticket-delete:1:${thread}`;
+  for (const channel of [thread, STAFF]) { const { body } = sent(`/channels/${channel}/messages`).at(-1); valid(body); assert.ok(JSON.stringify(body).includes(remove)); }
+  assert.match(result(await click(remove)), /Staff only/);
+  await click(`ticket-deleted:1:${thread}`);
+  assert.ok(!calls.some((c) => c.method === 'DELETE'));
+  valid((await click(remove, { who: BOB })).data);
+  assert.ok(!calls.some((c) => c.method === 'DELETE'));
+  await click(`ticket-deleted:1:${thread}`, { who: BOB });
   assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === `/channels/${thread}`));
   // Nothing is left behind when opening fails
   refuse = (method, path) => (method === 'POST' && path.endsWith('/messages') ? 500 : null);
