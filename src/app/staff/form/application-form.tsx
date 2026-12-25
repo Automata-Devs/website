@@ -18,6 +18,7 @@ const problems: Record<string, React.ReactNode> = {
   signin: <>Your sign-in has ended. <a href="/login" className="underline underline-offset-4">Sign in again</a>, your answers stay here.</>,
   join: <>You’re not in our Discord server. <a href={site.discord} target="_blank" rel="noreferrer" className="underline underline-offset-4">Join it</a>, then send again.</>,
   answers: "Some answers are missing or not valid. Check the form and send it again.",
+  busy: "That was too many tries in a short time. Your answers are still here, so wait a minute and try again.",
   failed: "We couldn’t send your application. Your answers are still here, so wait a moment and try again.",
 };
 

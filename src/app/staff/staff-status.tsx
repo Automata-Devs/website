@@ -27,6 +27,7 @@ const problems: Record<string, string> = {
   cancelled: "The Discord sign-in was cancelled or took too long.",
   signin: "Discord didn’t complete the sign-in. Wait a moment and try again.",
   membership: "Discord couldn’t confirm your membership. Wait a moment and try again.",
+  busy: "That was too many tries in a short time. Wait a minute and try again.",
   ours: "Something went wrong on our side. Wait a moment and try again.",
 };
 

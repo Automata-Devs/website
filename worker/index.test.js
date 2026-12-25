@@ -1,0 +1,157 @@
+// The rules that protect applicants. Discord, the database and the rate limits are stand-ins, so nothing leaves this computer.
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { beforeEach, mock, test } from 'node:test';
+import { questions } from '../src/lib/application.ts';
+import worker from './index.js';
+
+const site = 'https://site.test';
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const users = { ann: { id: '1', username: 'ann' }, bob: { id: '2', username: 'bob' }, outsider: { id: '3', username: 'outsider' } };
+const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other', hours: '4-7', why: 'To help', argument: 'Calm them down', unpaid: 'yes', rules: 'yes', terms: 'yes' };
+let env, posts;
+
+beforeEach(() => {
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE applications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, decision TEXT, decided_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, submission_id TEXT, role TEXT, role_id TEXT)");
+  const prepare = (sql) => ({ bind: (...values) => ({
+    first: async () => db.prepare(sql).get(...values) ?? null,
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
+  }) });
+  const limit = (max) => { const seen = {}; return { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
+  env = {
+    db, DB: { prepare }, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
+    DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
+    ASSETS: { fetch: async () => new Response('404 page', { headers: { 'content-security-policy': 'page' } }) },
+  };
+  posts = [];
+  mock.method(globalThis, 'fetch', async (input, init = {}) => {
+    const path = new URL(input).pathname.replace('/api/v10', '');
+    if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
+    if (path === '/users/@me') return Response.json(users[init.headers.authorization.split(' ')[1]]);
+    const member = Object.values(users).find(({ id }) => path === `/guilds/g/members/${id}`);
+    if (member) return member === users.outsider ? Response.json({}, { status: 404 }) : Response.json({ user: member });
+    posts.push({ path, body: JSON.parse(init.body) });
+    return Response.json({ id: 'message' });
+  });
+});
+
+const ctx = { waitUntil: (work) => work };
+const call = (path, { cookie = '', ...init } = {}) => worker.fetch(new Request(site + path, { ...init, headers: { cookie, ...init.headers } }), env, ctx);
+const cookies = (response) => response.headers.getSetCookie();
+const value = (response, name) => cookies(response).map((c) => c.split(';')[0]).find((c) => c.startsWith(`${name}=`));
+
+async function signIn(code) {
+  const login = await call('/login');
+  const target = new URL(login.headers.get('location'));
+  return { target, response: await call(`/callback?code=${code}&state=${target.searchParams.get('state')}`, { cookie: value(login, '__Host-apply') }) };
+}
+const pass = async (code) => value((await signIn(code)).response, '__Host-me');
+const submit = (cookie, body = answers, headers = {}) => {
+  const text = JSON.stringify(body);
+  return call('/submit', { method: 'POST', cookie, body: text, headers: { origin: site, 'content-length': String(text.length), ...headers } });
+};
+const me = async (cookie) => (await call('/staff/me', { cookie })).json();
+
+test('signing in asks only for the account, opens the form and uses safe cookies', async () => {
+  const { target, response } = await signIn('ann');
+  assert.equal(target.searchParams.get('scope'), 'identify');
+  assert.equal(target.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(response.headers.get('location'), '/staff/form');
+  for (const c of cookies(response)) assert.match(c, /^__Host-.*Path=\/; .*HttpOnly; Secure; SameSite=Lax$/);
+  assert.equal(value(response, '__Host-apply'), '__Host-apply=');
+});
+
+test('a sign-in with another state is refused', async () => {
+  const login = await call('/login');
+  for (const query of ['?code=ann&state=wrong', '?code=ann', '?error=access_denied']) {
+    const response = await call(`/callback${query}`, { cookie: value(login, '__Host-apply') });
+    assert.equal(response.headers.get('location'), '/staff?problem=cancelled');
+    assert.equal(value(response, '__Host-me'), undefined);
+  }
+  assert.equal((await call('/callback?code=ann&state=undefined')).headers.get('location'), '/staff?problem=cancelled');
+});
+
+test('someone outside the server is not signed in', async () => {
+  const { response } = await signIn('outsider');
+  assert.equal(response.headers.get('location'), '/staff?problem=join');
+  assert.equal(value(response, '__Host-me'), undefined);
+});
+
+test('a changed or old pass does not work', async () => {
+  const cookie = await pass('ann');
+  assert.equal((await me(cookie)).name, 'ann');
+  const [body, signature] = cookie.replace('__Host-me=', '').split('.');
+  const forged = btoa(atob(body).replace('"1"', '"2"')).replace(/=+$/, '');
+  assert.equal((await me(`__Host-me=${forged}.${signature}`)).name, null);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * 86400e3 });
+  assert.equal((await me(cookie)).name, null);
+  mock.timers.reset();
+});
+
+test('an application reaches the staff channel once, and only its owner sees the status', async () => {
+  const [ann, bob] = [await pass('ann'), await pass('bob')];
+  assert.equal((await submit(ann)).status, 200);
+  assert.equal((await submit(ann)).status, 409);
+  const sent = posts.filter(({ path }) => path === '/channels/c/messages');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body.embeds[0].title, 'ann');
+  assert.deepEqual(await me(ann), { name: 'ann', application: { decision: null, role: null } });
+  assert.deepEqual(await me(bob), { name: 'bob', application: null });
+  // The database holds the status, not the answers.
+  assert.doesNotMatch(JSON.stringify(env.db.prepare('SELECT * FROM applications').all()), /To help|4-7/);
+});
+
+test('an application is refused without a sign-in, from another site, incomplete, too large or too often', async () => {
+  const cookie = await pass('ann');
+  assert.equal((await submit('')).status, 401);
+  assert.equal((await submit(cookie, answers, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await submit(cookie, { ...answers, age: 'No' })).status, 400);
+  assert.equal((await submit(cookie, { ...answers, unpaid: undefined })).status, 400);
+  assert.equal((await submit(cookie, { ...answers, why: 'x'.repeat(1001) })).status, 400);
+  assert.equal((await submit(cookie, { ...answers, junk: 'x'.repeat(40000) })).status, 413);
+  await submit(cookie, {});
+  assert.equal((await submit(cookie)).status, 429);
+  assert.equal(posts.length, 0);
+});
+
+test('signing in is limited per address', async () => {
+  for (let i = 0; i < 20; i++) await call('/login');
+  assert.equal((await call('/login')).headers.get('location'), '/staff?problem=busy');
+});
+
+test('Discord requests need a valid and recent signature', async () => {
+  const send = (at, body = '{"type":1}', signed = body) => call('/interactions', { method: 'POST', body, headers: {
+    'x-signature-timestamp': at, 'x-signature-ed25519': sign(null, Buffer.from(at + signed), privateKey).toString('hex') } });
+  const now = String(Math.floor(Date.now() / 1000));
+  assert.deepEqual(await (await send(now)).json(), { type: 1 });
+  assert.equal((await send(now, '{"type":1}', '{"type":2}')).status, 401);
+  assert.equal((await send(String(now - 600))).status, 401);
+  assert.equal((await send('soon')).status, 401);
+  assert.equal((await call('/interactions', { method: 'POST', body: '{}' })).status, 401);
+});
+
+test('deciding needs the right permissions in our own server', async () => {
+  const decide = async (guild_id, permissions) => {
+    const at = String(Math.floor(Date.now() / 1000));
+    const body = JSON.stringify({ type: 3, guild_id, member: { permissions, user: { id: '9' } }, data: { custom_id: 'approve:x' } });
+    return (await call('/interactions', { method: 'POST', body, headers: { 'x-signature-timestamp': at, 'x-signature-ed25519': sign(null, Buffer.from(at + body), privateKey).toString('hex') } })).json();
+  };
+  assert.equal((await decide('g', '0')).type, 4);
+  assert.equal((await decide('g', String(0x20))).type, 4); // Manage Server alone can't give a role
+  assert.equal((await decide('other', String(0x8))).type, 4);
+  assert.equal((await decide('g', String(0x8))).type, 9);
+});
+
+test('every answer has the security headers, and another site cannot sign anyone out', async () => {
+  for (const path of ['/staff/me', '/login', '/logout', '/nothing']) {
+    const response = await call(path);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff', path);
+    assert.match(response.headers.get('strict-transport-security'), /max-age=31536000/, path);
+    assert.ok(response.headers.get('content-security-policy'), path);
+  }
+  assert.equal((await call('/nothing')).headers.get('content-security-policy'), 'page');
+  assert.equal(cookies(await call('/logout', { headers: { 'sec-fetch-site': 'cross-site' } })).length, 0);
+  assert.equal(value(await call('/logout', { headers: { 'sec-fetch-site': 'same-origin' } }), '__Host-me'), '__Host-me=');
+});

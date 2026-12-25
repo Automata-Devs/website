@@ -1,10 +1,2 @@
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
-/staff
-  X-Frame-Options: DENY
-/roles
-  X-Frame-Options: DENY
-/done
-  X-Frame-Options: DENY
-/staff/form
-  X-Frame-Options: DENY

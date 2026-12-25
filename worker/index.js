@@ -1,11 +1,14 @@
 import { canApply, readAnswers } from '../src/lib/application.ts';
 import { guide, parts } from '../src/lib/roles.ts';
+import { headers as security } from './headers.js';
 
 const API = 'https://discord.com/api/v10';
 // Where the staff application starts. The website itself is at /.
 const START = '/staff';
 const FORM = '/staff/form';
 const COOKIE = '__Host-apply';
+// How long someone stays signed in, in seconds. The privacy policy names it too.
+const STAY = 30 * 86400;
 const enc = new TextEncoder();
 
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -24,7 +27,7 @@ async function readSession(env, pass) {
     const [body, sig] = pass.split('.');
     if (!(await crypto.subtle.verify('HMAC', await hmacKey(env), unb64(sig), enc.encode(body)))) return null;
     const data = JSON.parse(new TextDecoder().decode(unb64(body)));
-    return data.kind === 'session' ? data : null;
+    return data.kind === 'session' && Date.now() - data.at < STAY * 1000 ? data : null;
   } catch {
     return null;
   }
@@ -33,7 +36,7 @@ async function readSession(env, pass) {
 const guideText = (r) => `**${r.name}:** ${r.about}\n${parts.map(([key, title]) => `\n**${title}**\n${r[key].map((line) => `- ${line}`).join('\n')}`).join('\n')}`;
 const ME = '__Host-me';
 const cookie = (request, name) => (request.headers.get('cookie') ?? '').split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
-const meCookie = (value, age = 180 * 86400) => `${ME}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
+const meCookie = (value, age = STAY) => `${ME}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
 const session = (request, env) => readSession(env, cookie(request, ME));
 const redirect = (location, setCookie) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(setCookie && { 'set-cookie': setCookie }) } });
 const toHome = (setCookie) => redirect(START, setCookie);
@@ -53,7 +56,7 @@ async function login(url, env) {
   const verifier = random();
   const target = new URL('https://discord.com/oauth2/authorize');
   target.search = new URLSearchParams({
-    response_type: 'code', client_id: env.DISCORD_CLIENT_ID, scope: 'identify guilds.members.read',
+    response_type: 'code', client_id: env.DISCORD_CLIENT_ID, scope: 'identify',
     redirect_uri: `${url.origin}/callback`, state, code_challenge_method: 'S256',
     code_challenge: b64(await crypto.subtle.digest('SHA-256', enc.encode(verifier))),
   });
@@ -64,8 +67,7 @@ async function login(url, env) {
 }
 
 async function callback(url, request, env) {
-  const saved = (request.headers.get('cookie') ?? '').split('; ').find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
-  const [state, verifier] = saved.split('.');
+  const [state, verifier] = cookie(request, COOKIE).split('.');
   const code = url.searchParams.get('code');
   if (!code || !verifier || state !== url.searchParams.get('state')) return problem('cancelled');
 
@@ -77,8 +79,12 @@ async function callback(url, request, env) {
     console.error('token exchange', tokenResponse.status);
     return problem('signin');
   }
-  const headers = { authorization: `Bearer ${(await tokenResponse.json()).access_token}` };
-  return enter(request, env, await fetch(`${API}/users/@me/guilds/${env.GUILD_ID}/member`, { headers }));
+  const who = await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${(await tokenResponse.json()).access_token}` } });
+  if (!who.ok) {
+    console.error('user lookup', who.status);
+    return problem('signin');
+  }
+  return enter(request, env, await lookup(env, (await who.json()).id));
 }
 
 // Whether someone is in the server, asked by the bot.
@@ -103,9 +109,7 @@ async function enter(request, env, member) {
   const remember = meCookie(await signSession(env, user));
   // Someone who was denied or removed sees that page once per device before they can apply again.
   if (row && (!canApply(row) || (await session(request, env))?.id !== user.id)) return toHome(remember);
-  const response = redirect(FORM, `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
-  response.headers.append('set-cookie', remember);
-  return response;
+  return redirect(FORM, remember);
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -129,6 +133,9 @@ async function submit(request, env, ctx) {
   if (request.headers.get('origin') !== origin) return json({ error: 'failed' }, 403);
   const me = await session(request, env);
   if (!me) return json({ error: 'signin' }, 401);
+  if (!(await env.SUBMIT_LIMIT.limit({ key: me.id })).success) return json({ error: 'busy' }, 429);
+  // The longest possible application is about 5,000 characters, which always fits in 32 KB.
+  if (!(Number(request.headers.get('content-length') ?? NaN) <= 32768)) return json({ error: 'answers' }, 413);
   const answers = readAnswers(await request.json().catch(() => null));
   if (!answers) return json({ error: 'answers' }, 400);
   const member = await lookup(env, me.id);
@@ -239,6 +246,9 @@ async function interactions(request, env, ctx) {
   const key = await crypto.subtle.importKey('raw', hex(env.DISCORD_PUBLIC_KEY), 'Ed25519', false, ['verify']);
   const signed = enc.encode((request.headers.get('x-signature-timestamp') ?? '') + body);
   if (!(await crypto.subtle.verify('Ed25519', key, hex(request.headers.get('x-signature-ed25519')), signed).catch(() => false))) return new Response('Bad signature', { status: 401 });
+
+  // An old request that someone caught must not run again.
+  if (!(Math.abs(Date.now() / 1000 - Number(request.headers.get('x-signature-timestamp'))) < 300)) return new Response('Too old', { status: 401 });
 
   const event = JSON.parse(body);
   if (event.type === 1) return json({ type: 1 });
@@ -435,6 +445,34 @@ export class Presence {
 
 const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
+async function respond(request, env, ctx) {
+  const url = new URL(request.url);
+  if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
+  if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
+  if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+  try {
+    if (['/login', '/callback', '/apply'].includes(url.pathname) && !(await env.SIGNIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) return problem('busy');
+    if (url.pathname === '/staff/me') return await status(request, env);
+    // Another website can't sign anyone out.
+    if (url.pathname === '/logout') return toHome(request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
+    if (url.pathname === '/apply') return await apply(request, env);
+    if (url.pathname === '/gateway') return await presence(env).fetch(request);
+    if (url.pathname === '/login') return await login(url, env);
+    if (url.pathname === '/callback') {
+      const response = await callback(url, request, env);
+      // Each sign-in works once.
+      response.headers.append('set-cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
+      return response;
+    }
+  } catch (error) {
+    console.error(error);
+    return url.pathname === '/staff/me' ? json({ error: 'Something went wrong' }, 500) : problem('ours');
+  }
+  // Files of the website are served before this code runs, so this address is on neither side.
+  const notFound = await env.ASSETS.fetch(new URL('/404', url));
+  return new Response(notFound.body, { status: 404, headers: notFound.headers });
+}
+
 const handler = {
   // Registers the slash commands. Runs only while a cron trigger is set, after COMMANDS changes.
   // Every 15 minutes: makes sure the bot is online. An every-minute trigger registers the slash commands instead.
@@ -444,25 +482,12 @@ const handler = {
     console.log('commands registered', done.status, await done.text());
   },
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
-    if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
-    if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
-    try {
-      if (url.pathname === '/staff/me') return await status(request, env);
-      if (url.pathname === '/logout') return toHome(meCookie('', 0));
-      if (url.pathname === '/apply') return await apply(request, env);
-      if (url.pathname === '/gateway') return await presence(env).fetch(request);
-      if (url.pathname === '/login') return await login(url, env);
-      if (url.pathname === '/callback') return await callback(url, request, env);
-    } catch (error) {
-      console.error(error);
-      return url.pathname === '/staff/me' ? json({ error: 'Something went wrong' }, 500) : problem('ours');
-    }
-    // Files of the website are served before this code runs, so this address is on neither side.
-    const notFound = await env.ASSETS.fetch(new URL('/404', url));
-    return new Response(notFound.body, { status: 404, headers: notFound.headers });
+    const answer = await respond(request, env, ctx);
+    if (answer.webSocket) return answer;
+    const secured = new Response(answer.body, answer);
+    for (const [name, value] of Object.entries(security)) if (!secured.headers.has(name)) secured.headers.set(name, value);
+    return secured;
   },
 };
-  
+
 export default handler;
