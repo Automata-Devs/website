@@ -137,8 +137,9 @@
 }
 
 /*
- * Motion. Four moments only, and all text can be read at once without them:
- * the home page opens, a project name travels to its page, the menu slides in, and things answer to hover and press.
+ * Motion. Five moments only, and all text can be read at once without them:
+ * the home page opens, a project name travels to its page, the menu slides in, the logo's orbit turns while the dashboard loads,
+ * and things answer to hover and press.
  */
 @utility open-line {
   display: block;
@@ -157,6 +158,19 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: open-star 0.6s var(--ease-glide) 1s backwards;
+}
+/* The loading logo. It waits a moment, so a quick answer shows no flash of it. */
+@utility load {
+  animation: load 0.3s 0.2s backwards;
+}
+@utility load-orbit {
+  stroke-dasharray: 1;
+  animation: load-orbit 2.4s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+}
+@utility load-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: load-star 2.4s var(--ease-glide) infinite;
 }
 /* The menu. It slides in from the right, over the page, and back out. */
 @utility menu {
@@ -203,6 +217,20 @@
 @keyframes open-star {
   from { transform: scale(0) rotate(-180deg); }
 }
+@keyframes load {
+  from { opacity: 0; }
+}
+@keyframes load-orbit {
+  from { stroke-dashoffset: 1; }
+  45%, 55% { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -1; }
+}
+/* It turns when the orbit reaches it. */
+@keyframes load-star {
+  from, 35% { transform: none; }
+  50% { transform: scale(1.25) rotate(90deg); }
+  75%, to { transform: rotate(180deg); }
+}
 @keyframes swap {
   from { opacity: 0.4; }
 }
@@ -219,5 +247,9 @@
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
+  }
+  /* An endless animation this short would flicker. */
+  .load * {
+    animation: none !important;
   }
 }

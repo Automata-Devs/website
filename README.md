@@ -94,7 +94,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 - **Questions and terms of the staff application:** `src/lib/application.ts`, used by the form and by the Worker that checks the answers.
 - **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/lib/icons.ts` and its preview in `src/components/demos/`.
 - **Colours, type, spacing and corners:** the top of `src/app/globals.css`. Two weights only, regular and `font-bold`.
-- **Motion:** also in `src/app/globals.css`. Only the home page opens with an animation, a project name travels to its page, the menu slides in, and things answer to hover and press. Text never waits for an animation or for JavaScript.
+- **Motion:** also in `src/app/globals.css`. Only the home page opens with an animation, a project name travels to its page, the menu slides in, the logo's orbit turns while the dashboard loads (`src/components/loading.tsx`), and things answer to hover and press. Text never waits for an animation or for JavaScript.
 - **Pages:** `src/app/`. Add a new one to the menu in `src/components/header.tsx` too. The menu itself is `src/components/menu.tsx`.
 - **Icons:** `src/lib/icons.ts`, see below.
 
