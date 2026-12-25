@@ -1,22 +1,27 @@
 import type { IconName } from '../../src/lib/icons.ts';
-import { guide, parts, type Role as Guide } from '../../src/lib/roles.ts';
+import { guide, parts } from '../../src/lib/roles.ts';
 import { API, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeRole, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
 import { loadEmojis } from './sync.ts';
-import { card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, row, text, type Component } from './ui.ts';
+import { because, card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, plain, row, text, type Component } from './ui.ts';
 
 // Where the staff application starts on the website.
 const START = '/staff';
 const words = (content: string, components: Component[] = [], extra = {}) => ({ content, components, allowed_mentions: { parse: [] }, ...extra });
-export const guideText = (r: Guide) => `**${r.name}:** ${r.about}\n${parts.map(([key, title]) => `\n**${title}**\n${r[key]!.map((l) => `- ${l}`).join('\n')}`).join('\n')}`;
-/** Tells the applicant that it arrived, with what their role does to open and close. */
-const received = (env: Env, r: Guide) => card('apply', 'We’ve received your application', 'Thanks for applying to the **Automata Devs** staff team! I’ll message you here when there’s a decision.', [
-  line(),
-  text(`-# You applied for\n${icon(r.icon)}**${r.name}**\n${r.about}`),
-  collapsible(parts.map(([key, title]) => [title, r[key]!.map((l) => `- ${l}`).join('\n')])),
-  row(linkButton(`${env.ORIGIN}/roles`, 'See all roles', 'roles')),
-]);
+const TEAM = 'the **Automata Devs** staff team', MISTAKE = 'If you think this is a mistake, contact a moderator in the server.';
+export const applyButton = (env: Env, title = 'Apply again') => row(linkButton(`${env.ORIGIN}${START}`, title, 'apply'));
+
+/** The role of an applicant, with what it does to open and close. */
+function aboutRole(env: Env, before: string, name: string): Component[] {
+  const r = guide(name);
+  return [
+    line(),
+    text(`-# ${before}\n${icon(r?.icon ?? 'roles')}**${plain(name)}**${r ? `\n${r.about}` : ''}`),
+    ...(r ? [collapsible(parts.map(([key, title]) => [title, r[key]!.map((l) => `- ${l}`).join('\n')]))] : []),
+    row(linkButton(`${env.ORIGIN}/roles`, 'See all roles', 'roles')),
+  ];
+}
 const no = (why: string) => show(card('error', 'That didn’t work', why));
 const unblockRow = (id: string) => [{ type: 1, components: [{ type: 2, style: 2, label: 'Remove from blacklist', custom_id: `unblock:${id}`, ...emoji('check') }] }];
 
@@ -28,7 +33,7 @@ export async function postApplication(env: Env, channel: string, id: string, use
     { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}`, ...emoji('check') },
     { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}`, ...emoji('close') },
   ] }], { embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields }] }));
-  return () => dm(env, user.id, message(received(env, guide(role)!)));
+  return () => dm(env, user.id, message(card('apply', 'We’ve received your application', `Thanks for applying to ${TEAM}! I’ll message you here when there’s a decision.`, aboutRole(env, 'You applied for', guide(role)!.name))));
 }
 
 /** Why the bot can't give or take the role, or undefined when it can. */
@@ -83,12 +88,13 @@ export async function fire(use: Use): Promise<Component> {
     ? env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ? WHERE id = ?').bind(status, use.user.id, key)
     : env.DB.prepare('INSERT INTO applications (decision, decided_by, id, user_id) VALUES (?, ?, ?, ?)').bind(status, use.user.id, key, id)).run();
 
-  const because = reason ? `\n**Reason:** ${reason}` : '';
   const logged = await post(env, use.settings.applications.channel, words(
-    `${icon('logout')}${target} was **removed from the team** by <@${use.user.id}>\nRole taken: ${roleId ? `<@&${roleId}>` : 'none'}\nCan apply again: ${again ? 'yes' : 'no'}${because}`,
+    `${icon('logout')}${target} was **removed from the team** by <@${use.user.id}>\nRole taken: ${roleId ? `<@&${roleId}>` : 'none'}\nCan apply again: ${again ? 'yes' : 'no'}${reason ? `\n**Reason:** ${reason}` : ''}`,
     again ? [] : unblockRow(key),
   )).catch((error) => { console.error(error); return null; });
-  const told = await dm(env, id, words(`${icon('logout')}You’ve been removed from the **Automata Devs** staff team. ${again ? `You’re welcome to apply again: ${env.ORIGIN}${START}` : 'You can’t apply again. If you think this is a mistake, contact a moderator in the server.'}${reason ? `\n${because}` : ''}`)).catch(() => null);
+  const told = await dm(env, id, message(card('logout', 'You’re no longer on the staff team', `You were removed from ${TEAM}. ${again ? 'You’re welcome to apply again.' : `You can’t apply again. ${MISTAKE}`}`, [
+    ...because(reason), ...(again ? [applyButton(env)] : []),
+  ]))).catch(() => null);
   const kept = (members[id]?.roles ?? []).map((r) => `<@&${r}>`).join(' ');
   return card('check', 'Off the team', `${target} is off the team.${!roleId && kept ? ` I didn’t take a role, because I don’t know which one was for staff. They still have: ${kept}. Remove the staff role by hand.` : ''}${told ? '' : ' I couldn’t DM them, so please tell them yourself.'}${logged ? '' : ' I couldn’t post this in the staff channel.'}`);
 }
@@ -140,12 +146,11 @@ export const cannotGive = async (env: Env, role: Role) =>
 export async function settle(env: Env, id: string, { status, role, reason, by }: Decision) {
   const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id').bind(status, by.id, role?.name ?? null, role?.id ?? null, id).first<{ user_id: string }>();
   if (!row) return null;
-  const text = {
-    approved: `${icon('success')}Good news! Your application to the **Automata Devs** staff team was **approved**. Your role is **${role?.name}**. The team will contact you with the next steps.`,
-    denied: `${icon('apply')}Your application to the **Automata Devs** staff team wasn’t accepted this time. It’s not the end of the world! You can improve your answers and apply again: ${env.ORIGIN}${START}`,
-    blacklisted: `${icon('blocked')}Your application to the **Automata Devs** staff team was **denied**, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.`,
-  }[status] + (reason ? `\n\n**Reason:** ${reason}` : '')
-    + (role ? `\n\n${guide(role.name) ? guideText(guide(role.name)!) : `What each role does: <${env.ORIGIN}/roles>`}` : '');
+  const news = {
+    approved: () => card('success', 'You’re on the team!', `Good news! Your application to ${TEAM} was **approved**. The team will contact you with the next steps.`, [...because(reason), ...aboutRole(env, 'Your role', role!.name)]),
+    denied: () => card('apply', 'Not this time', `Your application to ${TEAM} wasn’t accepted. It’s not the end of the world! You can improve your answers and apply again.`, [...because(reason), applyButton(env)]),
+    blacklisted: () => card('blocked', 'Your application was denied', `You can’t apply to ${TEAM} again. ${MISTAKE}`, because(reason)),
+  }[status]();
   const finish = async () => {
     const problems: string[] = [];
     if (role) {
@@ -154,7 +159,7 @@ export async function settle(env: Env, id: string, { status, role, reason, by }:
         problems.push(`I couldn’t give <@${row.user_id}> the role <@&${role.id}>. Please give it by hand. I need the Manage Roles permission, and my own role must be above that role in the server settings.`);
       });
     }
-    if (!(await dm(env, row.user_id, words(text)).catch(() => null))) problems.push(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
+    if (!(await dm(env, row.user_id, message(news)).catch(() => null))) problems.push(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
     return problems;
   };
   const outcome = { approved: `**approved** as <@&${role?.id}>`, denied: '**denied**', blacklisted: '**denied and blacklisted**' }[status];
@@ -180,7 +185,8 @@ export const applications: Part = {
     deny: (use) => decide(use, 'deny'),
     unblock: async (use) => {
       if (!use.can(permission.server)) return no('You need the Manage Server permission to decide on applications.');
-      const freed = await use.env.DB.prepare("UPDATE applications SET decision = CASE decision WHEN 'fired_blocked' THEN 'fired' ELSE 'denied' END WHERE id = ? AND decision IN ('blacklisted', 'fired_blocked') RETURNING user_id").bind(use.args.join(':')).first();
+      const freed = await use.env.DB.prepare("UPDATE applications SET decision = CASE decision WHEN 'fired_blocked' THEN 'fired' ELSE 'denied' END WHERE id = ? AND decision IN ('blacklisted', 'fired_blocked') RETURNING user_id").bind(use.args.join(':')).first<{ user_id: string }>();
+      if (freed) use.later(dm(use.env, freed.user_id, message(card('check', 'You can apply again', `You can send a new application to ${TEAM}.`, [applyButton(use.env, 'Apply')]))).catch((error) => console.error(error)));
       return freed ? { type: 7, data: words(`${use.event.message!.content}\n${icon('check')}**Removed from the blacklist** by <@${use.user.id}>`, [], { embeds: use.event.message!.embeds }) } : no('This person isn’t on the blacklist anymore.');
     },
   },

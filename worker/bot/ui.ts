@@ -50,6 +50,8 @@ export const input = (custom_id: string, options: { long?: boolean; max: number;
 export const plain = (value: string) => value.replace(/[\\*_~`|>#[\]()<\-]/g, '\\$&');
 /** Text from members where line breaks and links should keep working. */
 export const quote = (value: string) => value.split('\n').map((l) => `> ${l.replace(/[\\*_~`|#]/g, '\\$&')}`).join('\n');
+/** The reason in a message to the person it is about. */
+export const because = (reason?: string | null): Component[] => (reason ? [text(`-# Reason\n${quote(reason)}`)] : []);
 export const when = (ms: number, style: 'R' | 'f' | 'D' | 'T' = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 /** When something in Discord was made, which is part of its id. */
 export const born = (id: string) => Number((BigInt(id) >> 22n) + 1420070400000n);
