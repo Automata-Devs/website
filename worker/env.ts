@@ -15,6 +15,6 @@ export type Env = {
   DISCORD_BOT_TOKEN: string;
   SIGNING_SECRET: string;
   TURNSTILE_SECRET: string;
-  /** Only while the dashboard reads: usernames may be a few minutes old. */
-  KEEP?: boolean;
+  /** Only while the dashboard reads: what Discord said for this request, so it is asked once. */
+  KEEP?: Map<string, Promise<string>>;
 };

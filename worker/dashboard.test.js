@@ -232,3 +232,18 @@ test('a saved setting is told to open dashboards, and only a page of ours can li
   assert.equal(await listen({ cookie, origin: site, upgrade: 'websocket' }), 200);
   assert.deepEqual(asked, [[`https://presence/live?user=${names.owner}`, undefined]]);
 });
+
+test('one look at the dashboard asks Discord for each thing once, and still opens when it has asked for too much', async () => {
+  const cookie = await pass('owner');
+  fetch.mock.resetCalls();
+  const first = await (await open(cookie)).json();
+  const paths = fetch.mock.calls.map((c) => String(c.arguments[0]));
+  assert.equal(paths.filter((path) => path.endsWith('/channels')).length, 1);
+  assert.equal(new Set(paths).size, paths.length);
+  const answer = globalThis.fetch;
+  mock.method(globalThis, 'fetch', async (input, init) => (String(input).endsWith('/channels') ? Response.json({}, { status: 429 }) : answer(input, init)));
+  assert.deepEqual((await (await open(cookie)).json()).server, first.server);
+  // Who may get in is never an old answer
+  mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 429 }));
+  assert.equal((await open(cookie)).status, 502);
+});

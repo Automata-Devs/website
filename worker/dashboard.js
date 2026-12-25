@@ -195,7 +195,7 @@ async function save(env, feature, typed, guild, user, member) {
 }
 
 /** The dashboard's addresses: /dashboard/settings, /dashboard/post, /dashboard/act and one for each of the pages above. */
-export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, request.method === 'GET' ? { ...env, KEEP: true } : env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
+export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, request.method === 'GET' ? { ...env, KEEP: new Map() } : env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
   console.error(error);
   return json({ error: 'failed' }, 502);
 });
