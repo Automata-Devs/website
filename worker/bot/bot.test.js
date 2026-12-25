@@ -406,6 +406,10 @@ test('an announcement is shown first and posted once', async () => {
   const preview = JSON.parse(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'https://a.test', ping: true }, staff)));
   valid(preview);
   assert.deepEqual(preview.allowed_mentions, { parse: [] });
+  const untitled = JSON.parse(result(await submit(`announce:${CHANNEL}`, { title: '', text: 'All' }, staff)));
+  valid(untitled);
+  assert.equal(untitled.components[0].components[0].content, 'All');
+  assert.match(result(await submit(`announce:${CHANNEL}`, { text: ' ' }, staff)), /Write a text/);
   const button = JSON.stringify(preview).match(/announce-post:\d+/)[0];
   await click(button);
   assert.equal(sent(`/channels/${CHANNEL}/messages`).length, 0);

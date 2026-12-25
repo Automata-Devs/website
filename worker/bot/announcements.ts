@@ -49,7 +49,7 @@ export const announcements: Part = {
     name: 'announce', description: 'Post an announcement', needs: permission.server,
     options: [{ type: 7, name: 'channel', description: 'Where should it go?', required: true, channel_types: [0, 5] }],
     run: (use) => form(`announce:${use.values.channel}`, 'New announcement', [
-      label('Title', input('title', { max: 100 })),
+      label('Title', input('title', { max: 100, optional: true })),
       label('Text', input('text', { long: true, max: 3000 }), 'Discord formatting such as **bold** works.'),
       label('Picture', { type: 19, custom_id: 'image', required: false, max_values: 1 }, 'Optional. PNG, JPG, WebP or GIF.'),
       label('Link for a button', input('link', { max: 500, optional: true, placeholder: 'https://' })),
@@ -63,7 +63,8 @@ export const announcements: Part = {
       const file = Object.values(use.picked.attachments ?? {})[0];
       const type = file?.content_type?.split(';')[0] ?? '';
       checkExtras(link, file && { type, size: file.size });
-      const d: Draft = { channel: use.args[0], title: String(use.values.title).trim(), body: String(use.values.text).trim(), ping: use.values.ping === true, ...(link && { link }), ...(file && { image: { url: file.url, type } }) };
+      const d: Draft = { channel: use.args[0], title: String(use.values.title ?? '').trim(), body: String(use.values.text).trim(), ping: use.values.ping === true, ...(link && { link }), ...(file && { image: { url: file.url, type } }) };
+      if (!d.body) throw new Problem('Write a text first.');
       const id = await draft(use.env, use.user.id, d);
       const { role } = use.settings.announcements;
       return [face(d, d.image?.url), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away', 'plain', 'trash'))];

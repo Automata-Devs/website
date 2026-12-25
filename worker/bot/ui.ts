@@ -31,9 +31,9 @@ export const button = (custom_id: string, label: string, style: 'plain' | 'main'
   ({ type: 2, style: { main: 1, plain: 2, good: 3, bad: 4 }[style], label, custom_id, disabled, ...emoji(name) });
 export const linkButton = (url: string, label: string, name?: IconName): Component => ({ type: 2, style: 5, label, url, ...emoji(name) });
 
-/** The look of everything the bot says: one cream-edged card with an icon, a title and what belongs to it. */
+/** The look of everything the bot says: one cream-edged card with an icon, a title and what belongs to it. Without a title, only the text. */
 export function card(name: IconName, title: string, body = '', parts: Component[] = [], image?: string): Component {
-  const head = text(`### ${icon(name)}${title}${body && `\n${body}`}`);
+  const head = text(title ? `### ${icon(name)}${title}${body && `\n${body}`}` : body);
   return { type: 17, accent_color: CREAM, components: [image ? { type: 9, components: [head], accessory: { type: 11, media: { url: image } } } : head, ...parts] };
 }
 

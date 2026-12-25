@@ -38,7 +38,7 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
   const { channel, title, text, link, picture } = draft;
   const ping = announcement && !!data.role && draft.ping;
   const place = data.channels.find((c) => c.id === channel)?.name;
-  const full = announcement ? title.trim() && text.trim() : text.trim() || picture;
+  const full = text.trim() || (!announcement && picture);
   const change = (part: Partial<Draft>) => { setNote(undefined); setDraft({ ...draft, ...part }); };
 
   const send = async () => {
@@ -74,8 +74,8 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
           <Select id="message-channel" aria-describedby="message-channel-hint" disabled={posting} value={channel} options={data.channels.map((c) => ({ value: c.id, label: `#${c.name}` }))} onChange={(v) => change({ channel: v })} placeholder="Choose a channel" />
         </Line>
         {announcement && (
-          <Line id="message-title" label="Title">
-            <input id="message-title" maxLength={limits.title} value={title} onChange={(e) => change({ title: e.target.value })} className={`${box} min-h-14 rounded-full px-6`} />
+          <Line id="message-title" label="Title" hint="Optional.">
+            <input id="message-title" aria-describedby="message-title-hint" maxLength={limits.title} value={title} onChange={(e) => change({ title: e.target.value })} className={`${box} min-h-14 rounded-full px-6`} />
           </Line>
         )}
         <Line id="message-text" label="Text" hint="Discord formatting such as **bold** works. Mentions become links and notify nobody.">
