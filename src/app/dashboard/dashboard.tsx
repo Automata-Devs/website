@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { problems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
+import { Loading } from "@/components/loading";
 import { Logo, Star } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Opening } from "@/components/opening";
@@ -275,7 +276,7 @@ export function Dashboard() {
 
   if (state?.data) return <Panel data={state.data} setData={(change) => setState((now) => now?.data && { data: change(now.data) })} />;
 
-  if (!state) return <Shell><p role="status" className="page py-10 text-item">One moment.</p></Shell>;
+  if (!state) return <Shell><Loading className="min-h-[70svh]" /></Shell>;
 
   const problem = state.error === "signin" ? new URLSearchParams(location.search).get("problem") : null;
   return (

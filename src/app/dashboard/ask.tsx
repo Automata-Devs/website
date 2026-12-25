@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
+import { Loading } from "@/components/loading";
 
 /** What worker/dashboard.js answers when a change isn't saved. Other answers are sentences already. */
 const refusals: Record<string, React.ReactNode> = {
@@ -42,7 +43,7 @@ export function useAnswer<T>(path: string) {
 }
 
 /** What stands there until the answer has come. */
-export const Waiting = ({ error }: { error?: React.ReactNode }) => (error ? <Status note={{ ok: false, text: error }} /> : <p role="status">One moment.</p>);
+export const Waiting = ({ error }: { error?: React.ReactNode }) => (error ? <Status note={{ ok: false, text: error }} /> : <Loading />);
 
 export const when = (at: string | number) => new Date(typeof at === "number" ? at : at.includes("T") ? at : `${at.replace(" ", "T")}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
