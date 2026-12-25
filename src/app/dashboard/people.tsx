@@ -283,7 +283,7 @@ export function MembersPage({ server }: { server: Server }) {
       <Status note={last && !members.some((m) => m.id === last.user) ? { ok: true, text: last.text } : undefined} />
       <div className="flex flex-wrap items-end gap-4">
         <div className="relative min-w-60 flex-1">
-          <Icon name="search" className="pointer-events-none absolute inset-y-0 left-6 my-auto size-5 text-muted-foreground" />
+          <Icon name="search" className="pointer-events-none absolute inset-y-0 left-5 my-auto size-6 text-muted-foreground" />
           <input type="search" aria-label="Search members" placeholder="Search" autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setLength(STEP); }} className={`${box} min-h-14 rounded-full pr-6 pl-14 placeholder:text-muted-foreground`} />
         </div>
         <div role="group" aria-label="Who to show" className="flex gap-2">
