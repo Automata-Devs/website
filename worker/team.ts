@@ -1,0 +1,207 @@
+// The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
+import { type Action, type Analytics, type Answers, type Application, type Applications, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
+import { cannotGive, fire, settle } from './bot/applications.ts';
+import { edit, Problem, sentence, type Use } from './bot/kit.ts';
+import { act } from './bot/moderation.ts';
+import { loadEmojis, membersIntent } from './bot/sync.ts';
+import { discord, DiscordError, giveRole, guildOf, memberOf, membersOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
+import type { Env } from './env.ts';
+import { ready } from './schema.ts';
+import { readSettings } from './settings.ts';
+
+/** Who is asking, as worker/dashboard.js found them in Discord just now. */
+export type Asker = { guild: Guild; member: Member; staffRoles: string[] };
+type Embed = { title?: string; description?: string; fields?: { name: string; value: string }[] };
+type Posted = { id: string; author: User; embeds?: Embed[] };
+
+const DAY = 86400e3;
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const can = ({ guild, member }: Asker) => {
+  const mine = powers(guild, member.user.id, member.roles);
+  return (needed: bigint) => !!(mine & permission.admin) || (mine & needed) === needed;
+};
+const canAll = (who: Asker): Can => {
+  const may = can(who);
+  return { decide: may(permission.server), approve: may(permission.server | permission.roles), roles: may(permission.roles), timeout: may(permission.timeout), kick: may(permission.kick), ban: may(permission.ban), fire: may(permission.server | permission.roles) };
+};
+/** Like Discord: only roles below your own highest one. */
+const below = ({ guild, member }: Asker, position: number) => guild.owner_id === member.user.id || position < rank(guild, member.roles);
+const givable = (who: Asker) => (can(who)(permission.roles) ? who.guild.roles.filter((r) => r.id !== who.guild.id && !r.managed && !(BigInt(r.permissions) & permission.admin) && below(who, r.position)).map((r) => r.id) : []);
+
+/** Everyone in the server. The first time, this switches on that Discord lets the bot see them. */
+async function everyone(env: Env): Promise<Member[]> {
+  try {
+    return await membersOf(env);
+  } catch (error) {
+    if (!(error instanceof DiscordError) || error.status !== 403) throw error;
+    if (!(await membersIntent(env, true))) throw new Problem('Discord doesn’t let the bot see who is in the server. Switch on “Server Members Intent” for the bot in the Discord Developer Portal, and reload this page.');
+    return membersOf(env);
+  }
+}
+
+const isStaff = ({ guild, staffRoles }: Asker, { user, roles }: Member) => !user.bot && (staffRoles.length ? roles.some((r) => staffRoles.includes(r)) : !!(powers(guild, user.id, roles) & staff));
+
+export async function members(env: Env, who: Asker): Promise<Members> {
+  const people = (await everyone(env)).map((m): Person => ({
+    id: m.user.id, name: m.user.username, ...(m.user.global_name && { shown: m.user.global_name }), bot: !!m.user.bot, joined: m.joined_at, roles: m.roles, staff: isStaff(who, m),
+    ...(m.communication_disabled_until && Date.parse(m.communication_disabled_until) > Date.now() && { timeout: m.communication_disabled_until }),
+  }));
+  return { members: people.sort((a, b) => a.name.localeCompare(b.name)), can: canAll(who), give: givable(who) };
+}
+
+/** The moderation cases of one member, newest first. In Discord they need the same permission. */
+export async function casesOf(env: Env, who: Asker, user: string): Promise<{ cases: Case[] }> {
+  if (!can(who)(permission.timeout)) return { cases: [] };
+  const { results } = await env.DB.prepare('SELECT id, kind, reason, moderator_id AS "by", until, at FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 25').bind(user).all<Case>();
+  return { cases: results };
+}
+
+const PAGE = 25;
+export async function applications(env: Env, who: Asker, page: number): Promise<Applications> {
+  const { results } = await env.DB.prepare('SELECT id, user_id AS user, created_at AS at, decision, role, decided_by AS "by" FROM applications ORDER BY decision IS NOT NULL, created_at DESC, rowid DESC LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE).all<Omit<Application, 'name'>>();
+  const shown = results.slice(0, PAGE);
+  // The database has no names, so Discord tells them
+  const ids = [...new Set(shown.flatMap((a) => [a.user, a.by]).filter((id) => id !== null))];
+  const names = new Map(await Promise.all(ids.map(async (id) => [id, (await discord<User>(env, 'GET', `/users/${id}`).catch(() => null))?.username ?? `User ${id}`] as const)));
+  return { applications: shown.map((a) => ({ ...a, name: names.get(a.user)!, by: a.by && names.get(a.by)! })), more: results.length > PAGE, can: canAll(who), give: givable(who) };
+}
+
+/** The message in the staff channel with the answers. They are only there, never in the database. */
+async function postOf(env: Env, id: string) {
+  const row = await env.DB.prepare('SELECT user_id, created_at FROM applications WHERE id = ?').bind(id).first<{ user_id: string; created_at: string }>();
+  if (!row) throw new Problem('This application no longer exists.');
+  const { applications: { channel } } = await readSettings(env);
+  // An id in Discord holds its time, so this finds the messages from when the application came in
+  const near = (BigInt(Date.parse(`${row.created_at.replace(' ', 'T')}Z`) - 1420070400000) << 22n);
+  const found = await discord<Posted[]>(env, 'GET', `/channels/${channel}/messages?after=${near - (5000n << 22n)}&limit=25`).catch((error) => {
+    if (error instanceof DiscordError && error.status < 500) return [];
+    throw error;
+  });
+  // After several tries of one person, the oldest message after that time belongs to this one
+  const post = found.reverse().find((m) => m.author.id === env.DISCORD_CLIENT_ID && m.embeds?.some((e) => e.description === `User ID: ${row.user_id}`));
+  return post && { channel, id: post.id, embeds: post.embeds! };
+}
+
+export async function answersOf(env: Env, id: string): Promise<Answers> {
+  const post = await postOf(env, id);
+  return { answers: post?.embeds[0].fields ?? null };
+}
+
+/** The bot's answers are written for Discord. This is what they say. */
+function read(answer: unknown, names: Map<string, string>) {
+  const said: string[] = [];
+  JSON.stringify(answer, (key, value) => { if (key === 'content') said.push(value); return value; });
+  return said.join('\n')
+    .replace(/<(?:@&?)(\d+)>/g, (_, id) => names.get(id) ?? 'this person')
+    .replace(/<t:(\d+)(?::\w)?>/g, (_, at) => `${new Date(at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`)
+    .replace(/<a?:\w+:\d+> ?/g, '').replace(/^(#+|-#|>) /gm, '').replace(/\*\*|`/g, '').replace(/\\(.)/g, '$1')
+    .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+}
+
+const needs = { approve: permission.server | permission.roles, deny: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles };
+const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
+
+/** Checks and does one thing. The answer is a sentence, and what to write in the log. */
+export async function perform(env: Env, who: Asker, sent: Record<string, unknown>, areas: string[]): Promise<{ text: string; log: { area: string; feature: string; field: string } } | { error: string; status?: number }> {
+  const { guild, member: me } = who;
+  const what = sent.do as Action['do'];
+  if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
+  const area = what === 'approve' || what === 'deny' ? 'applications' : 'members';
+  if (!areas.includes(area)) return { error: 'access', status: 403 };
+  if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
+  const reason = typeof sent.reason === 'string' ? sent.reason.trim().slice(0, area === 'applications' || what === 'fire' ? 1000 : 400) || undefined : undefined;
+  const role = sent.role === undefined ? undefined : guild.roles.find((r) => r.id === sent.role);
+  const names = new Map(guild.roles.map((r) => [r.id, r.name]));
+  names.set(me.user.id, me.user.username);
+
+  try {
+    await loadEmojis(env);
+    if (sent.role !== undefined && !(role && givable(who).includes(role.id))) throw new Problem('You can’t give or take that role. It has to be below your own highest role.');
+
+    if (what === 'approve' || what === 'deny') {
+      const id = String(sent.application);
+      if (what === 'approve') {
+        if (!role) throw new Problem('Choose a role first.');
+        const why = await cannotGive(env, role);
+        if (why) throw new Problem(`I can’t give ${role.name}, because ${why}.`);
+      }
+      const post = await postOf(env, id);
+      const done = await settle(env, id, { status: what === 'approve' ? 'approved' : sent.again === false ? 'blacklisted' : 'denied', role, reason, by: me.user });
+      if (!done) throw new Problem('Someone already decided on this application.');
+      const applicant = post?.embeds[0].title;
+      const user = post?.embeds[0].description?.replace('User ID: ', '');
+      if (user && applicant) names.set(user, applicant);
+      const problems = await done.finish();
+      // The buttons in the staff channel go, like after a decision there
+      if (post) await edit(env, post.channel, post.id, { ...done.message, embeds: post.embeds }).catch((error) => { console.error('decided message', error); problems.push('I couldn’t update the message in the staff channel.'); });
+      return { text: [what === 'approve' ? `Approved as ${role!.name}.` : sent.again === false ? 'Denied, and they can’t apply again.' : 'Denied.', ...problems.map((p) => read({ content: p }, names))].join(' '), log: { area, feature: 'Applications', field: `${what === 'approve' ? 'Approved' : 'Denied'} ${applicant ?? 'someone'}` } };
+    }
+
+    if (!isId(sent.user)) throw new Problem('Choose a member first.');
+    const target = await memberOf(env, sent.user).catch((error) => { if (error.status === 404) throw new Problem('They aren’t in the server anymore.'); throw error; });
+    const { user, ...found } = target;
+    names.set(user.id, user.username);
+
+    if (what === 'give' || what === 'take') {
+      if (!role) throw new Problem('Choose a role first.');
+      const why = await cannotGive(env, role);
+      if (why) throw new Problem(`I can’t change ${role.name}, because ${why}.`);
+      await (what === 'give' ? giveRole : takeRole)(env, user.id, role.id, `Dashboard: ${me.user.username}`);
+      return { text: what === 'give' ? `${user.username} now has ${role.name}.` : `${user.username} no longer has ${role.name}.`, log: { area, feature: 'Members', field: `${what === 'give' ? 'Gave' : 'Took'} ${role.name}, ${user.username}` } };
+    }
+
+    // The bot's own commands do the rest, so both follow the same rules
+    if (user.id !== me.user.id && !below(who, rank(guild, target.roles))) throw new Problem('Their highest role is as high as yours or higher.');
+    const use = {
+      env, settings: await readSettings(env), user: me.user, member: me, event: { id: crypto.randomUUID() }, args: [], channel: '', can: can(who), later: () => {},
+      picked: { users: { [user.id]: user }, members: { [user.id]: { ...found, permissions: String(powers(guild, user.id, target.roles)) } }, roles: role && { [role.id]: role } },
+      values: { user: user.id, role: role?.id, reason, can_apply_again: sent.again !== false },
+    } as unknown as Use;
+    const minutes = Number(sent.minutes);
+    if (what === 'timeout' && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 40320)) throw new Problem('A timeout lasts from 1 minute to 28 days.');
+    if (what === 'warn' && !reason) throw new Problem('Write why you warn them. They read it.');
+    const answer = what === 'fire' ? await fire(use) : await act(use, what, user.id, reason ?? null, what === 'timeout' ? minutes * 60e3 : undefined);
+    const done = { warn: 'Warned', timeout: 'Timed out', untimeout: 'Ended the timeout of', kick: 'Kicked', ban: 'Banned', fire: 'Removed from staff:' }[what];
+    return { text: read(answer, names), log: { area, feature: 'Members', field: `${done} ${user.username}` } };
+  } catch (error) {
+    return { error: sentence(error) };
+  }
+}
+
+/** Counts a visit. Only the number of the day is kept, nothing about who. */
+export async function countVisit(env: Env) {
+  await ready(env);
+  await env.DB.prepare('INSERT INTO stats (day, visits) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET visits = visits + 1').bind(day(Date.now())).run();
+}
+
+/** Every 15 minutes: how many members there are today, and the most that were online. */
+export async function countMembers(env: Env) {
+  await ready(env);
+  const { approximate_member_count: all = 0, approximate_presence_count: online = 0 } = await guildOf(env, true);
+  await env.DB.prepare('INSERT INTO stats (day, members, online) VALUES (?1, ?2, ?3) ON CONFLICT (day) DO UPDATE SET members = ?2, online = max(coalesce(online, 0), ?3)').bind(day(Date.now()), all, online).run();
+}
+
+const LENGTH = 90;
+export async function analytics(env: Env, who: Asker): Promise<Analytics> {
+  const now = Date.now();
+  const from = day(now - (LENGTH - 1) * DAY);
+  const count = async (sql: string) => Object.fromEntries((await env.DB.prepare(sql).all<{ name: string; n: number }>()).results.map(({ name, n }) => [name, n]));
+  const [people, stats, first, applied, decisions, cases, tickets] = await Promise.all([
+    // The other numbers still work when Discord doesn't show who is in the server
+    everyone(env).catch((error) => { console.error('analytics', error); return null; }),
+    env.DB.prepare('SELECT day, members, visits FROM stats WHERE day >= ?').bind(from).all<{ day: string; members: number | null; visits: number }>(),
+    env.DB.prepare('SELECT min(day) AS day FROM stats').first<{ day: string | null }>(),
+    count(`SELECT date(created_at) AS name, count(*) AS n FROM applications WHERE created_at >= '${from}' GROUP BY 1`),
+    count("SELECT coalesce(decision, 'open') AS name, count(*) AS n FROM applications GROUP BY 1"),
+    count(`SELECT kind AS name, count(*) AS n FROM cases WHERE at > ${now - 30 * DAY} GROUP BY 1`),
+    count('SELECT status AS name, count(*) AS n FROM tickets GROUP BY 1'),
+  ]);
+  const joined = Object.groupBy(people?.filter((m) => !m.user.bot) ?? [], (m) => m.joined_at.slice(0, 10));
+  const saved = new Map(stats.results.map((s) => [s.day, s]));
+  return {
+    members: who.guild.approximate_member_count ?? 0, online: who.guild.approximate_presence_count ?? 0, staff: people && people.filter((m) => isStaff(who, m)).length,
+    since: first?.day ?? null, decisions, cases, tickets,
+    days: Array.from({ length: LENGTH }, (_, i) => day(now - (LENGTH - 1 - i) * DAY)).map((d) => ({ day: d, members: saved.get(d)?.members ?? null, visits: saved.get(d)?.visits ?? 0, joined: joined[d]?.length ?? 0, applied: applied[d] ?? 0 })),
+  };
+}
+

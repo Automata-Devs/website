@@ -1,0 +1,59 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
+
+/** What worker/dashboard.js answers when a change isn't saved. Other answers are sentences already. */
+const refusals: Record<string, React.ReactNode> = {
+  signin: <>Your sign-in has ended. <a href="/login?to=dashboard" className="underline underline-offset-4">Sign in again</a>, then make the change once more.</>,
+  access: "Your roles don’t allow this anymore. Nothing was saved.",
+  join: "You’re not in our Discord server anymore. Nothing was saved.",
+  failed: "We couldn’t confirm that this was saved. Reload the page to see how it is now.",
+};
+
+const words = (error: string): React.ReactNode => refusals[error] ?? error;
+
+export type Note = { ok: boolean; text: React.ReactNode };
+
+/** Sends a change to worker/dashboard.js. The error is what the person reads. */
+export const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  .then((res) => res.json() as Promise<T | { error: string }>)
+  .catch(() => ({ error: "failed" }))
+  .then((answer) => (Object(answer).error ? { error: words((answer as { error: string }).error) } : answer));
+
+export const Status = ({ note }: { note?: Note }) => (
+  <p role="status" className="flex items-center gap-2 font-bold empty:hidden">{note && <><Icon name={note.ok ? "check" : "error"} /><span>{note.text}</span></>}</p>
+);
+
+/** Loads a part of the dashboard. After reload() the old answer stays until the new one is there. */
+export function useAnswer<T>(path: string) {
+  const [state, setState] = useState<{ data?: T; error?: React.ReactNode }>({});
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    const stop = new AbortController();
+    fetch(path, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(20000)]) })
+      .then((res) => res.json() as Promise<T | { error: string }>)
+      .then((answer) => (Object(answer).error ? { error: words((answer as { error: string }).error) } : { data: answer as T }))
+      .catch(() => ({ error: "Discord or our own server didn’t answer. Reload the page to try again." }))
+      .then((next) => stop.signal.aborted || setState(next));
+    return () => stop.abort();
+  }, [path, turn]);
+  return { ...state, reload: () => setTurn((n) => n + 1) };
+}
+
+/** What stands there until the answer has come. */
+export const Waiting = ({ error }: { error?: React.ReactNode }) => (error ? <Status note={{ ok: false, text: error }} /> : <p role="status">One moment.</p>);
+
+export const when = (at: string | number) => new Date(typeof at === "number" ? at : at.includes("T") ? at : `${at.replace(" ", "T")}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** The big numbers at the top of a page. */
+export const Numbers = ({ of }: { of: [label: string, number: number | null][] }) => (
+  <dl className="grid grid-cols-3 items-start gap-4 border-y-2 border-foreground py-8">
+    {of.map(([label, number]) => (
+      <div key={label} className="flex flex-col-reverse justify-end">
+        <dt>{label}</dt>
+        <dd className="text-name font-bold">{number?.toLocaleString("en") ?? "?"}</dd>
+      </div>
+    ))}
+  </dl>
+);

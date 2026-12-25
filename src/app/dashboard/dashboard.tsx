@@ -14,16 +14,24 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
 import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
+import { AnalyticsPage } from "./analytics";
+import { Numbers, post, Status, when, type Note } from "./ask";
+import { ApplicationsPage, MembersPage } from "./people";
 import { channelsOf, Select, Setting } from "./setting";
 
 type View = "overview" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "How the server is doing, and what staff changed." },
+  applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
+  members: { label: "Members", icon: "roles", about: "Everyone in the server, and who is staff." },
+  analytics: { label: "Analytics", icon: "levels", about: "How the website and the server are growing." },
   website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
   bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
   server: { label: "Server", icon: "discord", about: "The settings of the Discord server itself." },
   access: { label: "Access", icon: "lock", about: "Which roles can open what here." },
 };
+
+const settings: View[] = ["website", "bot", "server", "access"];
 
 /** Links to the sections. For menu.tsx they are normal links, because Next's don’t announce a new #hash. */
 const Sections = ({ views: shown, current }: { views: View[]; current?: View }) => shown.map((v) => <MenuLink key={v} plain href={`#${v}`} icon={views[v].icon} here={v === current}>{views[v].label}</MenuLink>);
@@ -34,7 +42,8 @@ const Name = () => <p className="flex min-h-11 items-center gap-3 font-bold"><Lo
 function Shell({ name, shown = [], view, children }: { name?: string; shown?: View[]; view?: View; children: React.ReactNode }) {
   const links = (
     <>
-      <MenuGroup title="Sections"><Sections views={shown} current={view} /></MenuGroup>
+      <MenuGroup title="Community"><Sections views={shown.filter((v) => !settings.includes(v))} current={view} /></MenuGroup>
+      {shown.some((v) => settings.includes(v)) && <MenuGroup title="Settings"><Sections views={shown.filter((v) => settings.includes(v))} current={view} /></MenuGroup>}
       <MenuGroup title={name && `Signed in as ${name}`}>
         {/* Both load a page, so the browser asks first when there are unsaved changes. */}
         <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
@@ -79,27 +88,7 @@ const Door = ({ children }: { children: React.ReactNode }) => (
 const SignIn = ({ children }: { children: React.ReactNode }) => <a href="/login?to=dashboard" className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</a>;
 const SwitchAccount = () => <a href="/logout?to=dashboard" className={buttonVariants({ size: "lg", variant: "outline" })}>Use another account</a>;
 
-/** What worker/dashboard.js answers when a change isn't saved. Other answers are sentences already. */
-const refusals: Record<string, React.ReactNode> = {
-  signin: <>Your sign-in has ended. <a href="/login?to=dashboard" className="underline underline-offset-4">Sign in again</a>, then make the change once more.</>,
-  access: "Your roles don’t allow this anymore. Nothing was saved.",
-  join: "You’re not in our Discord server anymore. Nothing was saved.",
-  failed: "We couldn’t confirm that this was saved. Reload the page to see how it is now.",
-};
-
 type Send = (feature: string, values: Values) => Promise<React.ReactNode>;
-type Note = { ok: boolean; text: React.ReactNode };
-
-/** Sends a change to worker/dashboard.js. The error is what the person reads. */
-const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-  .then((res) => res.json() as Promise<T | { error: string }>)
-  .catch(() => ({ error: "failed" }))
-  .then((answer) => (Object(answer).error ? { error: refusals[(answer as { error: string }).error] ?? (answer as { error: string }).error } : answer));
-
-const Status = ({ note }: { note?: Note }) => (
-  <p role="status" className="flex items-center gap-2 font-bold empty:hidden">{note && <><Icon name={note.ok ? "check" : "error"} /><span>{note.text}</span></>}</p>
-);
-
 /** Puts the message of a feature in a channel, such as the button that opens a ticket. */
 function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Data["server"]; dirty: boolean }) {
   const [channel, setChannel] = useState("");
@@ -181,18 +170,9 @@ function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeat
   );
 }
 
-const when = (at: string) => new Date(`${at.replace(" ", "T")}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
 const Overview = ({ data: { server, open, log } }: { data: Data }) => (
   <>
-    <dl className="grid grid-cols-3 items-start gap-4 border-y-2 border-foreground py-8">
-      {[["Members", server.members], ["Online now", server.online], ["Open applications", open]].map(([label, number]) => (
-        <div key={label} className="flex flex-col-reverse justify-end">
-          <dt>{label}</dt>
-          <dd className="text-name font-bold">{number.toLocaleString("en")}</dd>
-        </div>
-      ))}
-    </dl>
+    <Numbers of={[["Members", server.members], ["Online now", server.online], ["Open applications", open]]} />
     <section>
       <h2 className="text-section">Latest changes</h2>
       {log.length ? (
@@ -255,7 +235,10 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
             <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={data.areas} /></MenuGroup></nav>
             <Overview data={data} />
           </>
-        ) : (
+        ) : view === "applications" ? <ApplicationsPage server={data.server} />
+        : view === "members" ? <MembersPage server={data.server} />
+        : view === "analytics" ? <AnalyticsPage />
+        : (
           <section key={view}>
             {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
             <Accordion.Root multiple defaultValue={view === "access" ? ["access"] : []} className="border-b-2 border-foreground">

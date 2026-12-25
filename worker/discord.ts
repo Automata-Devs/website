@@ -44,7 +44,22 @@ export type Channel = { id: string; type: number; parent_id?: string | null; nam
 export type Sent = { id: string; channel_id: string };
 
 export const guildOf = (env: Env, counts = false) => discord<Guild>(env, 'GET', `/guilds/${env.GUILD_ID}${counts ? '?with_counts=true' : ''}`);
+/** Everyone in the server. Discord only allows this with the Server Members Intent. */
+export async function membersOf(env: Env): Promise<Member[]> {
+  const all: Member[] = [];
+  // shortcut: at most 10,000 members, search through Discord instead when the server gets near that
+  for (let page = 0; page < 10; page++) {
+    const next = await discord<Member[]>(env, 'GET', `/guilds/${env.GUILD_ID}/members?limit=1000&after=${all.at(-1)?.user.id ?? 0}`);
+    all.push(...next);
+    if (next.length < 1000) break;
+  }
+  return all;
+}
 export const memberOf = (env: Env, id: string) => discord<Member>(env, 'GET', `/guilds/${env.GUILD_ID}/members/${id}`);
+
+/** What someone may do in the whole server. The owner may do everything. */
+export const powers = (guild: Guild, user: string, roles: string[]) =>
+  (guild.owner_id === user ? 1n << 3n : guild.roles.filter((r) => r.id === guild.id || roles.includes(r.id)).reduce((sum, r) => sum | BigInt(r.permissions), 0n));
 
 /** The place of someone's highest role. */
 export const rank = (guild: Guild, roles: string[]) => Math.max(0, ...guild.roles.filter((r) => roles.includes(r.id)).map((r) => r.position));
@@ -55,7 +70,7 @@ export const permission = {
 };
 
 // Kick, ban, administrator, channels, server, audit log, messages, everyone, voice moderation, nicknames, roles, webhooks, emojis, events, threads, timeout.
-const staff = [1, 2, 3, 4, 5, 7, 13, 17, 22, 23, 24, 27, 28, 29, 30, 33, 34, 40].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
+export const staff = [1, 2, 3, 4, 5, 7, 13, 17, 22, 23, 24, 27, 28, 29, 30, 33, 34, 40].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
 
 /** Why the bot must not hand out a role by itself, or undefined when it can. */
 export async function unsafe(env: Env, roles: string[]) {

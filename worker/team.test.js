@@ -1,0 +1,151 @@
+// What staff see and do with people on the dashboard. Discord and the database are stand-ins.
+import assert from 'node:assert/strict';
+import { beforeEach, mock, test } from 'node:test';
+import worker from './index.js';
+import { ready } from './schema.ts';
+import { writeStored } from './settings.ts';
+import { database } from './stand-in.js';
+import { countMembers } from './team.ts';
+
+const site = 'https://site.test';
+const id = (n) => String(1564206080894967000n + BigInt(n));
+const [G, BOT, STAFF] = [id(1), id(2), id(9)];
+const ROLE = { helper: id(20), mod: id(21), bot: id(22), high: id(23), admin: id(24) };
+const WHO = { owner: id(3), mod: id(4), ann: id(5), helper: id(6), boss: id(7) };
+let env, calls, members, posts, waits, intent;
+
+beforeEach(async () => {
+  const limit = { limit: async () => ({ success: true }) };
+  env = { ...database(), SIGNIN_LIMIT: limit, SUBMIT_LIMIT: limit, SAVE_LIMIT: limit, SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, ORIGIN: site, ASSETS: { fetch: async () => new Response('404') } };
+  members = { [BOT]: [ROLE.bot], [WHO.owner]: [], [WHO.mod]: [ROLE.mod], [WHO.ann]: [], [WHO.helper]: [ROLE.helper], [WHO.boss]: [ROLE.high] };
+  calls = []; posts = []; waits = []; intent = true;
+  const nameOf = (user) => Object.keys(WHO).find((n) => WHO[n] === user) ?? 'gone';
+  const person = (user) => ({ user: { id: user, username: nameOf(user), bot: user === BOT }, roles: members[user], joined_at: new Date().toISOString() });
+  mock.method(globalThis, 'fetch', async (input, init = {}) => {
+    const url = new URL(input), path = url.pathname.replace('/api/v10', ''), method = init.method ?? 'GET';
+    if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
+    if (path === '/users/@me') return Response.json({ id: WHO[init.headers.authorization.replace('Bearer ', '')] });
+    if (method === 'GET') {
+      if (path === '/applications/@me') return Response.json({ flags: 0 });
+      if (path.endsWith('/channels') || path.endsWith('/rules')) return Response.json([]);
+      if (path === `/guilds/${G}/members`) return intent ? Response.json(Object.keys(members).map(person)) : Response.json({ code: 50001 }, { status: 403 });
+      const [, user] = path.match(/\/members\/(\d+)$/) ?? [];
+      if (user) return members[user] ? Response.json(person(user)) : Response.json({}, { status: 404 });
+      if (path.startsWith('/users/')) return Response.json({ id: path.slice(7), username: nameOf(path.slice(7)) });
+      if (path === `/channels/${STAFF}/messages`) return Response.json(posts);
+      if (path === `/guilds/${G}`) return Response.json({ id: G, name: 'Server', owner_id: WHO.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
+        { id: G, name: '@everyone', permissions: '0', position: 0 }, { id: ROLE.helper, name: 'Helper', permissions: '0', position: 1 },
+        { id: ROLE.mod, name: 'Moderator', permissions: String((1n << 1n) | (1n << 28n) | (1n << 40n)), position: 5 }, { id: ROLE.bot, name: 'Bot', permissions: '0', position: 8, managed: true },
+        { id: ROLE.high, name: 'Boss', permissions: '0', position: 9 }, { id: ROLE.admin, name: 'Admin', permissions: '8', position: 2 }] });
+    }
+    calls.push({ method, path, body: init.body && JSON.parse(init.body) });
+    if (path === '/applications/@me') return Response.json({}, { status: 400 });
+    return method === 'DELETE' || method === 'PUT' ? new Response(null, { status: 204 }) : Response.json({ id: id(99), channel_id: 'dm' });
+  });
+  await ready(env);
+  await writeStored(env, 'access', { website: [], bot: [], server: [], applications: [ROLE.helper], members: [ROLE.mod], analytics: [], staff: [] }, { id: WHO.owner });
+});
+
+const call = (path, { cookie = '', ...init } = {}) => worker.fetch(new Request(site + path, { ...init, headers: { cookie, ...init.headers } }), env, { waitUntil: (work) => waits.push(work) });
+const value = (response, name) => response.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith(`${name}=`));
+async function pass(who) {
+  const login = await call('/login?to=dashboard');
+  return value(await call(`/callback?code=${who}&state=${new URL(login.headers.get('location')).searchParams.get('state')}`, { cookie: value(login, '__Host-apply') }), '__Host-me');
+}
+const see = async (who, page) => { const response = await call(`/dashboard/${page}`, { cookie: who && await pass(who) }); return { status: response.status, ...(await response.json()) }; };
+async function act(who, action, headers = {}) {
+  const body = JSON.stringify(action);
+  const response = await call('/dashboard/act', { method: 'POST', body, cookie: who && await pass(who), headers: { origin: site, 'content-length': String(body.length), ...headers } });
+  return { status: response.status, ...(await response.json()) };
+}
+const did = (method, end) => calls.some((c) => c.method === method && c.path.endsWith(end));
+const apply = (key, user, name) => {
+  env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('${key}', '${user}')`);
+  posts.unshift({ id: `post-${key}`, author: { id: BOT }, embeds: [{ title: name, description: `User ID: ${user}`, fields: [{ name: 'Role', value: 'Moderator' }] }] });
+};
+
+test('each part is only for who may see it', async () => {
+  assert.equal((await see('', 'members')).status, 401);
+  for (const page of ['applications', 'members', 'analytics']) {
+    assert.equal((await see('ann', page)).status, 403, page);
+    assert.equal((await see('owner', page)).status, 200, page);
+  }
+  assert.equal((await see('helper', 'applications')).status, 200);
+  assert.equal((await see('helper', 'applications?id=x')).status, 502);
+  assert.equal((await see('helper', 'members')).status, 403);
+  assert.equal((await see('mod', 'applications?id=x')).status, 403);
+  assert.equal((await act('helper', { do: 'kick', user: WHO.ann })).status, 403);
+  assert.equal((await act('owner', { do: 'kick', user: WHO.ann }, { origin: 'https://evil.test' })).status, 403);
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, 0);
+});
+
+test('the list says who is staff, by the chosen roles or by what roles can do', async () => {
+  const staff = async () => (await see('owner', 'members')).members.filter((m) => m.staff).map((m) => m.name);
+  assert.deepEqual(await staff(), ['mod', 'owner']);
+  await writeStored(env, 'access', { staff: [ROLE.helper] }, { id: WHO.owner });
+  assert.deepEqual(await staff(), ['helper']);
+  intent = false;
+  assert.match((await see('owner', 'members')).error, /Server Members Intent/);
+  assert.equal((await see('owner', 'analytics')).staff, null);
+});
+
+test('someone can only do what their roles in Discord allow', async () => {
+  const { can, give } = await see('mod', 'members');
+  assert.deepEqual(can, { decide: false, approve: false, roles: true, timeout: true, kick: true, ban: false, fire: false });
+  assert.deepEqual(give, [ROLE.helper]);
+  assert.match((await act('mod', { do: 'ban', user: WHO.ann })).error, /don’t allow/);
+  assert.match((await act('mod', { do: 'give', user: WHO.ann, role: ROLE.high })).error, /below your own/);
+  assert.match((await act('mod', { do: 'give', user: WHO.mod, role: ROLE.admin })).error, /below your own/);
+  assert.match((await act('mod', { do: 'give', user: WHO.mod, role: ROLE.mod })).error, /below your own/);
+  assert.match((await act('mod', { do: 'kick', user: WHO.boss })).error, /as high as yours/);
+  assert.match((await act('mod', { do: 'kick', user: WHO.owner })).error, /owner/);
+  assert.match((await act('mod', { do: 'kick', user: WHO.mod })).error, /yourself/);
+  assert.match((await act('mod', { do: 'kick', user: '../channels' })).error, /Choose a member/);
+  assert.match((await act('mod', { do: 'constructor', user: WHO.ann })).error, /don’t know/);
+  assert.equal(calls.filter((c) => c.method !== 'POST').length, 0);
+});
+
+test('roles, warnings, timeouts and kicks work and are in the log', async () => {
+  assert.equal((await act('mod', { do: 'give', user: WHO.ann, role: ROLE.helper })).text, 'ann now has Helper.');
+  assert.ok(did('PUT', `/members/${WHO.ann}/roles/${ROLE.helper}`));
+  assert.match((await act('mod', { do: 'warn', user: WHO.ann })).error, /Write why/);
+  const { text } = await act('mod', { do: 'warn', user: WHO.ann, reason: 'Spam' });
+  assert.match(text, /^Case 1 ann is warned\. That’s warning 1 in 30 days\.$/);
+  assert.match((await act('mod', { do: 'timeout', user: WHO.ann, minutes: 0 })).error, /1 minute/);
+  assert.match((await act('mod', { do: 'timeout', user: WHO.ann, minutes: 60 })).text, /ann is timed out until \d{4}-/);
+  assert.match((await act('mod', { do: 'kick', user: WHO.ann })).text, /ann is kicked/);
+  assert.ok(did('DELETE', `/members/${WHO.ann}`));
+  assert.deepEqual((await see('mod', `members?id=${WHO.ann}`)).cases.map((c) => [c.kind, c.by]), [['kick', WHO.mod], ['timeout', WHO.mod], ['warn', WHO.mod]]);
+  const { log } = await see('owner', 'settings');
+  assert.deepEqual(log[0].fields, ['Kicked ann']);
+});
+
+test('applications: the answers come from the staff channel, and a decision there or here counts once', async () => {
+  apply('a', WHO.ann, 'ann'); apply('b', WHO.boss, 'boss');
+  const { applications } = await see('helper', 'applications');
+  assert.deepEqual(applications.map((a) => a.name).sort(), ['ann', 'boss']);
+  assert.deepEqual((await see('helper', 'applications?id=a')).answers, [{ name: 'Role', value: 'Moderator' }]);
+  assert.equal((await act('helper', { do: 'deny', application: 'a', again: true })).status, 403);
+  assert.match((await act('owner', { do: 'approve', application: 'a' })).error, /Choose a role/);
+  assert.match((await act('owner', { do: 'approve', application: 'a', role: ROLE.high })).error, /above my own role/);
+  assert.equal((await act('owner', { do: 'approve', application: 'a', role: ROLE.mod })).text, 'Approved as Moderator.');
+  assert.ok(did('PUT', `/members/${WHO.ann}/roles/${ROLE.mod}`));
+  const edited = calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/messages/post-a'));
+  assert.deepEqual(edited.body.components, []);
+  assert.equal(edited.body.embeds[0].title, 'ann');
+  assert.match((await act('owner', { do: 'deny', application: 'a', again: true })).error, /already decided/);
+  assert.equal((await act('owner', { do: 'deny', application: 'b', again: false })).text, 'Denied, and they can’t apply again.');
+  members[WHO.ann] = [ROLE.mod];
+  assert.match((await act('owner', { do: 'fire', user: WHO.ann, again: true })).text, /ann is off the team/);
+  assert.deepEqual((await see('owner', 'analytics')).decisions, { blacklisted: 1, fired: 1 });
+});
+
+test('analytics count visits and members per day', async () => {
+  await call('/site.json'); await call('/site.json');
+  await Promise.all(waits);
+  await countMembers(env);
+  const { days, members: now, staff, since } = await see('owner', 'analytics');
+  assert.equal(days.length, 90);
+  assert.deepEqual(days.at(-1), { day: since, members: 5, visits: 2, joined: 5, applied: 0 });
+  assert.deepEqual([now, staff], [5, 2]);
+});

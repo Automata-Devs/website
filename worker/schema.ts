@@ -5,6 +5,8 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT, updated_at INTEGER)',
   // Who changed what on the dashboard.
   'CREATE TABLE IF NOT EXISTS dashboard_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, user_id TEXT NOT NULL, name TEXT NOT NULL, area TEXT NOT NULL, feature TEXT NOT NULL, fields TEXT NOT NULL)',
+  // One row per day (UTC), without anything about who. For the analytics on the dashboard.
+  'CREATE TABLE IF NOT EXISTS stats (day TEXT PRIMARY KEY, members INTEGER, online INTEGER, visits INTEGER NOT NULL DEFAULT 0)',
   // What the bot remembers for itself, such as the ids of its emojis.
   'CREATE TABLE IF NOT EXISTS bot_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
   // Things to do later: reminders, the end of a giveaway or ban, and drafts that expire.

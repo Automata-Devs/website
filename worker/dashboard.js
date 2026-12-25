@@ -1,10 +1,12 @@
-import { access, all, own, panels, publicSite, siteFeatures, wrongFormat } from '../src/lib/dashboard.ts';
+import { access, all, own, panels, places, publicSite, siteFeatures, wrongFormat } from '../src/lib/dashboard.ts';
 import { check } from '../src/lib/settings.ts';
 import { siteDefaults } from '../src/lib/website.ts';
+import { sentence } from './bot/kit.ts';
 import { postPanel } from './bot/panels.ts';
 import { discord, guildOf, memberOf, permission } from './discord.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
+import { analytics, answersOf, applications, casesOf, members, perform } from './team.ts';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -30,8 +32,9 @@ async function enter(env, me) {
   // Everyone has the role with the ID of the server.
   const roles = [env.GUILD_ID, ...member.roles];
   const admin = guild.owner_id === me.id || guild.roles.some((r) => roles.includes(r.id) && BigInt(r.permissions) & permission.admin);
-  const areas = admin ? ['website', 'bot', 'server', 'access'] : ['website', 'bot', 'server'].filter((area) => stored.access[area].some((id) => member.roles.includes(id)));
-  return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas } : { error: 'access', status: 403 };
+  const given = [...places, 'website', 'bot', 'server'];
+  const areas = admin ? [...given, 'access'] : given.filter((area) => stored.access[area].some((id) => member.roles.includes(id)));
+  return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas, asker: { guild, member, staffRoles: stored.access.staff } } : { error: 'access', status: 403 };
 }
 
 /** Tells the website whether to show this person the way to the dashboard. It guards nothing: every request to the dashboard is checked again. */
@@ -75,13 +78,50 @@ async function show(_, env, me) {
   });
 }
 
-// Everything both kinds of change have in common: who asks, how often and for what.
+// The people and the numbers, each only for who may see that part.
+const pages = {
+  applications: (env, asker, params) => (params.has('id') ? answersOf(env, params.get('id')) : applications(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0))),
+  members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : members(env, asker)),
+  analytics: (env, asker) => analytics(env, asker),
+};
+async function look(request, env, me) {
+  const { pathname, searchParams } = new URL(request.url);
+  const place = pathname.split('/')[2];
+  await ready(env);
+  const { error, status, areas, asker } = await enter(env, me);
+  if (error) return json({ error }, status);
+  if (!areas.includes(place)) return json({ error: 'access' }, 403);
+  try {
+    return json(await pages[place](env, asker, searchParams));
+  } catch (failed) {
+    return json({ error: sentence(failed) }, 502);
+  }
+}
+
+const log = (env, user, area, feature, fields) => env.DB.batch([
+  env.DB.prepare('INSERT INTO dashboard_log (user_id, name, area, feature, fields) VALUES (?, ?, ?, ?, ?)').bind(user.id, user.name, area, feature, JSON.stringify(fields)),
+  env.DB.prepare("DELETE FROM dashboard_log WHERE at < datetime('now', '-90 days')"),
+]).catch((failed) => console.error('dashboard log', failed));
+
+// Does something with a member or an application.
+async function handle(env, sent, me) {
+  await ready(env);
+  const { error, status, user, areas, asker } = await enter(env, me);
+  if (error) return json({ error }, status);
+  const done = await perform(env, asker, Object(sent), areas);
+  if (done.error) return json({ error: done.error }, done.status ?? 400);
+  await log(env, user, done.log.area, done.log.feature, [done.log.field]);
+  return json({ ok: true, text: done.text });
+}
+
+// Everything all kinds of change have in common: who asks, how often and for what.
 async function change(request, env, me) {
   if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'This request came from another website.' }, 403);
   if (!me) return json({ error: 'signin' }, 401);
   if (!(await env.SAVE_LIMIT.limit({ key: me.id })).success) return json({ error: 'That was a lot of changes in a short time. Wait a minute and try again.' }, 429);
   if (!(Number(request.headers.get('content-length') ?? NaN) <= 262144)) return json({ error: 'That is too much text.' }, 413);
   const sent = await request.json().catch(() => null);
+  if (new URL(request.url).pathname === '/dashboard/act') return handle(env, sent, me);
   const feature = all.find(({ id }) => id === sent?.feature);
   if (!feature) return json({ error: 'This setting doesn’t exist.' }, 400);
   const { error, status, guild, user, areas } = await enter(env, me);
@@ -117,14 +157,12 @@ async function save(env, feature, sent, guild, user) {
   const saved = mine ? await writeStored(env, feature.id, values, user) : await saveSettings(env, feature.id, values, user);
   if (saved?.error) return json({ error: saved.error }, 400);
   // The change is made by now, so a problem with the log must not look like a failed save.
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO dashboard_log (user_id, name, area, feature, fields) VALUES (?, ?, ?, ?, ?)').bind(user.id, user.name, feature.area, feature.id, JSON.stringify(fields.map(({ id }) => id))),
-    env.DB.prepare("DELETE FROM dashboard_log WHERE at < datetime('now', '-90 days')"),
-  ]).catch((failed) => console.error('dashboard log', failed));
+  await log(env, user, feature.area, feature.id, fields.map(({ id }) => id));
   return json({ values });
 }
 
-export const dashboard = (request, env, me) => ({ GET: show, POST: change }[request.method]?.(request, env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
+/** The dashboard's addresses: /dashboard/settings, /dashboard/post, /dashboard/act and one for each of the pages above. */
+export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
   console.error(error);
   return json({ error: 'failed' }, 502);
 });
