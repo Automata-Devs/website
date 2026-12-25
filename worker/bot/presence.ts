@@ -1,6 +1,8 @@
 import type { DurableObjectState, WebSocket as Socket } from '@cloudflare/workers-types';
 import type { Settings } from '../../src/lib/settings.ts';
+import { guildOf } from '../discord.ts';
 import type { Env } from '../env.ts';
+import { watch, type News } from '../live.ts';
 import { readSettings } from '../settings.ts';
 import { isOn, parts } from './parts.ts';
 import { loadEmojis, type Connection } from './sync.ts';
@@ -11,9 +13,15 @@ const plain: Connection = { intents: 0, presence: { since: null, activities: [],
 /** How long the settings are remembered between events. A change on the dashboard makes it forget them at once. */
 const REMEMBER = 60e3;
 
+/** What staff change in Discord itself and the dashboard shows. */
+const seen = /^(GUILD_(MEMBER|BAN|ROLE|UPDATE)|CHANNEL_(CREATE|UPDATE|DELETE)|AUTO_MODERATION_RULE)/;
+/** One person's open pages. More than this only happens by mistake. */
+const PAGES = 10;
+
 /**
  * The bot's connection to Discord: shows it as online and hears what happens in the server.
  * Refract's relay holds the connection, so this object can sleep between events and heartbeats.
+ * Open dashboards are connected too, and hear that something changed.
  */
 export class Presence {
   ctx: DurableObjectState;
@@ -38,16 +46,53 @@ export class Presence {
   }
 
   async fetch(request: Request) {
-    if (new URL(request.url).pathname === '/gateway') {
+    const { pathname, searchParams } = new URL(request.url);
+    if (pathname === '/live') return this.accept(['viewer', searchParams.get('user')!]);
+    if (pathname === '/news') {
+      for (const news of (await request.text()).split(',')) this.tell(news as News);
+      return new Response('OK');
+    }
+    if (pathname === '/gateway') {
       const { key } = this.state;
       if (!key || request.headers.get('x-relay-key') !== key) return new Response(null, { status: 403 });
-      const { 0: client, 1: server } = new (globalThis as unknown as { WebSocketPair: new () => { 0: Socket; 1: Socket } }).WebSocketPair();
-      this.ctx.acceptWebSocket(server, [key]);
-      return new Response(null, { status: 101, webSocket: client } as ResponseInit);
+      return this.accept([key]);
     }
     if (request.method === 'POST') await this.want((await request.json()) as Connection);
     if ((await this.ctx.storage.getAlarm()) === null) await this.later(0);
     return new Response('OK');
+  }
+
+  accept(tags: string[]) {
+    const { WebSocketPair, WebSocketRequestResponsePair } = globalThis as unknown as { WebSocketPair: new () => { 0: Socket; 1: Socket }; WebSocketRequestResponsePair: new (ask: string, answer: string) => never };
+    const { 0: client, 1: server } = new WebSocketPair();
+    if (tags[0] === 'viewer') {
+      // Pages check that they are still connected, without waking this object
+      this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+      const open = this.ctx.getWebSockets(tags[1]);
+      if (open.length >= PAGES) this.close(open[0]);
+    }
+    this.ctx.acceptWebSocket(server, tags);
+    return new Response(null, { status: 101, webSocket: client } as ResponseInit);
+  }
+
+  tell(news: News) {
+    for (const page of this.ctx.getWebSockets('viewer')) {
+      try {
+        page.send(news);
+      } catch {
+        // Just closed
+      }
+    }
+  }
+
+  /** Discord doesn't say when someone comes online, so this looks with every heartbeat, and only while someone looks at a dashboard. */
+  async count() {
+    if (!this.ctx.getWebSockets('viewer').length) return;
+    const { approximate_member_count: members, approximate_presence_count: online } = await guildOf(this.env, true);
+    const now = `${members} ${online}`;
+    if (this.ctx.storage.kv.get('counts') === now) return;
+    this.ctx.storage.kv.put('counts', now);
+    this.tell('counts');
   }
 
   /** Follows the settings. Other events need a new login, another status only a message. */
@@ -71,7 +116,8 @@ export class Presence {
     const open = old && this.ctx.getWebSockets(old)[0];
     if (open && acked) {
       this.beat(open);
-      return this.later(interval);
+      await this.later(interval);
+      return this.count().catch((error) => console.error('counts', error));
     }
     if (open) this.close(open);
     const key = crypto.randomUUID();
@@ -117,7 +163,10 @@ export class Presence {
     } else if (t === 'RESUMED') {
       this.save({ failures: 0 });
       ws.send(JSON.stringify({ op: 3, d: wanted.presence }));
-    } else if (t && d?.guild_id === this.env.GUILD_ID) await this.hear(t, d);
+    } else if (t) {
+      if (seen.test(t) && (d?.guild_id ?? d?.id) === this.env.GUILD_ID) this.tell('change');
+      if (d?.guild_id === this.env.GUILD_ID) await this.hear(t, d);
+    }
   }
 
   /** Passes an event to the features that listen to it. One that fails never stops the others or the connection. */
@@ -130,15 +179,18 @@ export class Presence {
         this.known = { settings, at: Date.now() };
       }
       const { settings } = this.known;
-      const results = await Promise.allSettled(listening.filter((p) => isOn(p, settings)).map((p) => p.events![name]({ env: this.env, settings }, data as never)));
+      const { env, news } = watch(this.env);
+      const results = await Promise.allSettled(listening.filter((p) => isOn(p, settings)).map((p) => p.events![name]({ env, settings }, data as never)));
       for (const result of results) if (result.status === 'rejected') console.error(name, result.reason);
+      for (const one of news) this.tell(one);
     } catch (error) {
       console.error(name, error);
     }
   }
 
   async webSocketClose(ws: Socket, code: number) {
-    if (!this.current(ws)) return;
+    // Answers the goodbye of a page that nobody looks at anymore
+    if (!this.current(ws)) return this.close(ws);
     console.log('gateway: closed', code);
     // Discord doesn't allow these events (anymore): come back without them, and check again within 15 minutes
     if (code === 4013 || code === 4014) this.save({ wanted: { ...(this.state.wanted ?? plain), intents: 0 } });

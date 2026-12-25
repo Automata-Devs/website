@@ -5,7 +5,7 @@ import { Problem } from './kit.ts';
 import { commandsFor } from './parts.ts';
 import { emojiNames, setEmojis, uploadName } from './ui.ts';
 
-const intent = { members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15 };
+const intent = { server: 1 << 0, members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15, rules: 1 << 20 };
 // What the app may ask for: approved by Discord, or (the last one) switched on for a small bot.
 const MEMBERS = [1 << 14, 1 << 15], CONTENT = [1 << 18, 1 << 19];
 
@@ -38,14 +38,13 @@ export async function everyone(env: Env): Promise<Member[]> {
   }
 }
 
-/** What the connection to Discord needs: only the events that switched-on features use, and the bot's status. */
+/** What the connection to Discord needs: the events that the dashboard shows and that switched-on features use, and the bot's status. */
 export async function connection(env: Env, s: Settings) {
-  const members = s.welcome.on || (s.log.on && s.log.events.includes('members'));
   const reads = s.tickets.on && s.tickets.ai;
-  const intents = (s.levels.on || s.tools.afk || reads ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on || s.moderation.on ? intent.moderation : 0)
+  const intents = (s.levels.on || s.tools.afk || reads ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | intent.server | intent.moderation | intent.rules
     // Discord ends the connection when it isn't allowed, so check first
     | (reads && (await contentIntent(env)) ? intent.content : 0)
-    | (members && (await membersIntent(env)) ? intent.members : 0);
+    | ((await membersIntent(env)) ? intent.members : 0);
   const { text, presence: status } = s.profile;
   return { intents, presence: { since: null, activities: text ? [{ name: 'Custom Status', type: 4, state: text }] : [], status, afk: false } };
 }

@@ -206,21 +206,29 @@ test('the audit log has old and new values, can be filtered, and is only for who
   assert.equal((await read(admin, '?page=1')).entries.length, 0);
 });
 
-test('open dashboards share what Discord said for a moment, and a normal look asks again', async () => {
+test('a saved setting is told to open dashboards, and only a page of ours can listen to that', async () => {
+  const asked = [];
+  env.PRESENCE = { idFromName: (name) => name, get: () => ({ fetch: async (to, init) => {
+    asked.push([String(to.url ?? to), init?.body]);
+    return new Response('OK');
+  } }) };
+  const later = [];
   const cookie = await pass('owner');
-  await open(cookie);
-  const before = fetch.mock.callCount();
-  const live = await call('/dashboard/settings?live', { cookie });
-  assert.equal(live.status, 200);
-  assert.equal(fetch.mock.callCount(), before);
-  mock.timers.enable({ apis: ['Date'], now: Date.now() + 5000 });
-  try {
-    // Someone who lost their role or left is out at the next one
-    delete member[names.owner];
-    assert.equal((await call('/dashboard/settings?live', { cookie })).status, 403);
-  } finally {
-    mock.timers.reset();
-  }
-  member[names.owner] = [];
-  assert.equal((await open(cookie)).status, 200);
+  const send = (path, init) => worker.fetch(new Request(site + path, init), env, { waitUntil: (work) => later.push(work) });
+  assert.equal((await send('/dashboard/settings', { headers: { cookie } })).status, 200);
+  await Promise.all(later);
+  assert.deepEqual(asked, []);
+  const body = JSON.stringify({ feature: 'announcement', values: { on: true, text: 'Hi' } });
+  assert.equal((await send('/dashboard/settings', { method: 'POST', body, headers: { cookie, origin: site, 'content-length': String(body.length) } })).status, 200);
+  await Promise.all(later);
+  assert.deepEqual([...new Set(asked.map(String))], ['https://presence/news,change']);
+
+  asked.length = 0;
+  const listen = async (headers) => (await send('/live', { headers })).status;
+  assert.equal(await listen({ cookie, origin: site }), 426);
+  assert.equal(await listen({ cookie, origin: 'https://evil.test', upgrade: 'websocket' }), 403);
+  assert.equal(await listen({ origin: site, upgrade: 'websocket' }), 401);
+  assert.deepEqual(asked, []);
+  assert.equal(await listen({ cookie, origin: site, upgrade: 'websocket' }), 200);
+  assert.deepEqual(asked, [[`https://presence/live?user=${names.owner}`, undefined]]);
 });

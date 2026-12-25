@@ -141,7 +141,7 @@ function LeaveItem({ leave: l, done }: { leave: Leave; done: () => void }) {
 
 /** Where staff ask for leave and see the answer. Who counts as staff is decided by worker/bot/leave.ts. */
 export function MyLeavePage() {
-  const { data, error, reload } = useAnswer<MyLeave>("/leave/me", 10000);
+  const { data, error, reload } = useAnswer<MyLeave>("/leave/me");
   if (!data) return <Waiting error={error} />;
   const { on, leave } = data;
   const open = leave.some((l) => l.status === "open");

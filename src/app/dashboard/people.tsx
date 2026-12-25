@@ -124,7 +124,7 @@ function Remove({ application: { id, name, decision }, done }: { application: Ap
 }
 
 function AnswerList({ id }: { id: string }) {
-  const { data, error } = useAnswer<Answers>(`/dashboard/applications?id=${encodeURIComponent(id)}`, 0);
+  const { data, error } = useAnswer<Answers>(`/dashboard/applications?id=${encodeURIComponent(id)}`, false);
   if (!data) return <Waiting error={error} />;
   if (!data.answers) return <p>The answers aren’t in the staff channel anymore, or the bot can’t read that channel.</p>;
   return (

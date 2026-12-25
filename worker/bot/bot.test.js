@@ -42,7 +42,7 @@ beforeEach(async () => {
   env = { AI, db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's', TURNSTILE_SECRET: 't', SUBMIT_LIMIT: { limit: async () => ({ success: true }) },
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
     ASSETS: { fetch: async () => new Response('png') },
-    PRESENCE: { idFromName: (n) => n, get: () => ({ fetch: async (url, init) => { calls.push({ method: 'WAKE', path: '', body: init?.body && JSON.parse(init.body) }); return new Response(); } }) } };
+    PRESENCE: { idFromName: (n) => n, get: () => ({ fetch: async (url, init) => { if (String(url).endsWith('/news')) return new Response(); calls.push({ method: 'WAKE', path: '', body: init?.body && JSON.parse(init.body) }); return new Response(); } }) } };
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === '/turnstile/v0/siteverify') return Response.json({ success: init.body.get('response') === 'person' });
@@ -193,7 +193,7 @@ test('settings: welcome switches on the event Discord needs, and says so when it
   refuse = () => null;
   assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
   assert.equal(flags & (1 << 15), 1 << 15);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, (1 << 1) | (1 << 2) | (1 << 9)); // moderation and away messages are on by default
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 20)); // the dashboard shows the server, and away messages are on by default
 });
 
 test('server settings change only what is different, and AutoMod follows its form', async () => {
@@ -701,6 +701,31 @@ test('after a refused login, the bot tries again within minutes', async () => {
   assert.ok(alarm > Date.now() + 60e3 && alarm <= Date.now() + 5 * 60e3);
 });
 
+test('open dashboards hear about changes in Discord, and about the member count only while they are open', async () => {
+  const kept = new Map([['state', { key: 'k', interval: 1, acked: true, failures: 0, session: { id: 's', url: 'u', seq: 1 } }]]);
+  const gateway = { tag: 'k', send() {} };
+  const heard = [];
+  let viewers = [{ send: (news) => heard.push(news) }];
+  const bot = new Presence({ getTags: (ws) => [ws.tag], getWebSockets: (tag) => (tag === 'viewer' ? viewers : [gateway]), storage: { kv: { get: (k) => kept.get(k), put: (k, v) => kept.set(k, v) }, setAlarm: async () => {} } }, env);
+  const event = (t, d) => bot.webSocketMessage(gateway, JSON.stringify({ op: 0, s: 2, t, d }));
+  await event('GUILD_ROLE_UPDATE', { guild_id: G });
+  await event('GUILD_UPDATE', { id: G });
+  assert.deepEqual(heard.splice(0), ['change', 'change']);
+  await event('GUILD_ROLE_UPDATE', { guild_id: id(998) });
+  await event('GUILD_CREATE', { id: G });
+  await bot.webSocketMessage(viewers[0], JSON.stringify({ op: 0, t: 'GUILD_UPDATE', d: { id: G } }));
+  assert.deepEqual(heard, []);
+  await bot.alarm();
+  kept.set('state', { ...kept.get('state'), acked: true });
+  await bot.alarm();
+  assert.deepEqual(heard.splice(0), ['counts']);
+  viewers = [];
+  const before = calls.length;
+  kept.set('state', { ...kept.get('state'), acked: true });
+  await bot.alarm();
+  assert.equal(calls.length, before);
+});
+
 test('new members are greeted, and get their roles when they agree to the rules and pass the bot check', async () => {
   await settings('welcome', { on: true, channel: CHANNEL, roles: [ROLE.low], message: 'Hi {user}, number {count} {oops}' });
   await Presence.prototype.hear.call({ env }, 'GUILD_MEMBER_ADD', { user: { id: ANN, username: 'ann' }, roles: [] });
@@ -851,7 +876,7 @@ test('every 15 minutes: commands and icons go to Discord only when they change',
   await settings('levels', { on: true });
   await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 2);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, (1 << 9) | (1 << 2));
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 20));
 });
 
 test('old data goes away, as the privacy policy says', async () => {

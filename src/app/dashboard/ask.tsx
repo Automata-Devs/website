@@ -33,24 +33,24 @@ export const Status = ({ note }: { note?: Note }) => (
 );
 
 /** Why there is nothing new, in words. */
-export const trouble = (error: string, every = 1) => (error === "failed" ? `Discord or our own server didn’t answer. ${every ? "We keep trying." : "Reload the page to try again."}` : words(error));
+export const trouble = (error: string, live = true) => (error === "failed" ? `Discord or our own server didn’t answer. ${live ? "We keep trying." : "Reload the page to try again."}` : words(error));
 /** They may not see this anymore, so it goes away. */
 export const shut = (error: string) => error === "access" || error === "join";
 
 /**
- * Loads a part of the dashboard and keeps it up to date. After reload() the old answer stays until the new one is there.
+ * Loads a part of the dashboard and keeps it up to date, unless `also` is false. For the rest of `also`, see follow(). After reload() the old answer stays until the new one is there.
  * `of` is the path the answer belongs to, because after a change of path the old answer stays too.
  */
-export function useAnswer<T>(path: string, every = 5000) {
+export function useAnswer<T>(path: string, also: string | false = "") {
   const [state, setState] = useState<{ data?: T; error?: React.ReactNode; of?: string }>({});
   const [turn, setTurn] = useState(0);
-  useEffect(() => follow<T>(path, every, (answer, missed) => setState((now) => {
+  useEffect(() => follow<T>(path, also, (answer, missed) => setState((now) => {
     if (!Object(answer).error) return { data: answer as T, of: path };
     const { error } = answer as Refused;
-    if (shut(error) || now.of !== path) return { error: trouble(error, every) };
+    if (shut(error) || now.of !== path) return { error: trouble(error, also !== false) };
     // One missed answer is nothing to bother anyone with.
-    return missed < 2 && error !== "signin" ? now : { ...now, error: trouble(error, every) };
-  })), [path, every, turn]);
+    return missed < 2 && error !== "signin" ? now : { ...now, error: trouble(error, also !== false) };
+  })), [path, also, turn]);
   return { ...state, reload: () => setTurn((n) => n + 1) };
 }
 

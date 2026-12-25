@@ -49,7 +49,7 @@ const Todo = ({ waiting, views }: { waiting: Dashboard["waiting"]; views: Views 
 
 /** The last 30 days, for who may see the numbers. */
 function Growth() {
-  const { data, error } = useAnswer<Analytics>("/dashboard/analytics", 15000);
+  const { data, error } = useAnswer<Analytics>("/dashboard/analytics", "counts visits");
   // The room the charts take, so what is below stays where it is.
   if (!data) return <div className="min-h-[49rem] md:min-h-[28rem]"><Waiting error={error} /></div>;
   const days = data.days.slice(-30);

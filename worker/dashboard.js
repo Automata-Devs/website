@@ -24,7 +24,7 @@ export async function readSite(env) {
   }
 }
 
-// Asked from Discord on every request, so a role someone lost stops working at once. Only what an open dashboard reads by itself can be KEEP old.
+// Asked from Discord on every request, so a role someone lost stops working at once.
 async function enter(env, me) {
   if (!me) return { error: 'signin', status: 401 };
   const [member, guild, stored] = await Promise.all([
@@ -194,11 +194,8 @@ async function save(env, feature, typed, guild, user, member) {
   return json({ values: await named(env, member, values).catch(() => values) });
 }
 
-/** For reading. An open dashboard asks again every 5 seconds or more with `?live`, and what it then gets must be newer than its last answer, so this is less than that. */
-export const reading = (request, env) => ({ ...env, KEEP: new URL(request.url).searchParams.has('live') ? 4000 : 0 });
-
 /** The dashboard's addresses: /dashboard/settings, /dashboard/post, /dashboard/act and one for each of the pages above. */
-export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, request.method === 'GET' ? reading(request, env) : env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
+export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, request.method === 'GET' ? { ...env, KEEP: true } : env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
   console.error(error);
   return json({ error: 'failed' }, 502);
 });

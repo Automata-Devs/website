@@ -162,7 +162,7 @@ export function StaffStatus() {
 
   // Whoever is signed in sees a decision as soon as it is there.
   const name = state?.me.name;
-  useEffect(() => (name ? follow<Me>("/staff/me", 10000, (me) => { if (!("error" in me)) setState((now) => now && { ...now, me }); }, false) : undefined), [name]);
+  useEffect(() => (name ? follow<Me>("/staff/me", "", (me) => { if (!("error" in me)) setState((now) => now && { ...now, me }); }, false) : undefined), [name]);
 
   const { on } = useSite().applications;
   const { me, problem } = state ?? { me: signedOut, problem: null };
