@@ -106,7 +106,7 @@ function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Da
     setPosting(true);
     const answer = await post<{ ok: true }>("/dashboard/post", { feature: feature.id, channel });
     if ("error" in answer) toast.error(answer.error);
-    else toast.ok("Posted.");
+    else toast.ok("Posted");
     setPosting(false);
   };
   return (
@@ -217,7 +217,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!changed.length) return;
+    if (!changed.length || saving) return;
     setSaving(true);
     const saved: string[] = [];
     const problems: [name: string, problem: React.ReactNode][] = [];
@@ -227,8 +227,8 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
       else saved.push(name);
     }
     setSaving(false);
-    if (saved.length) toast.ok(<><b className="font-bold">Saved:</b> {saved.join(", ")}</>);
-    for (const [name, problem] of problems) toast.error(problem, name);
+    if (saved.length) toast.ok("Saved", { description: saved.join(", ") });
+    for (const [name, problem] of problems) toast.error(problem, { title: name });
   };
 
   return (
@@ -261,7 +261,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
           </form>
         )}
       </div>
-      <SaveBar form="settings" open={changed.length > 0} saving={saving} onUndo={() => setDrafts({})} />
+      <SaveBar form="settings" count={changed.reduce((n, { id }) => n + Object.keys(drafts[id]).length, 0)} saving={saving} onUndo={() => setDrafts({})} />
       <Toaster />
     </Shell>
   );

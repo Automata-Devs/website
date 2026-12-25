@@ -13,10 +13,15 @@ const joined = (html) => html.replace(/(?:<script>(?:(?!<\/script>).)*<\/script>
 // The check that someone isn't a bot. On every page, because the policy of the first page stays when someone follows a link.
 const turnstile = "https://challenges.cloudflare.com";
 
+// The styles that Sonner adds by itself, for the messages on the dashboard. It and Motion begin with an empty <style>, which can do no harm.
+const sonner = readFileSync("node_modules/sonner/dist/index.mjs", "utf8").match(/^__insertCSS\((".*")\);?$/m);
+if (!sonner) throw new Error("Sonner's styles weren't found, so the content policy would block them.");
+const added = `${hash(JSON.parse(sonner[1]))} ${hash("")}`;
+
 const policy = (html) => [
   "default-src 'self'",
   `script-src 'self' ${turnstile} ${inline(html, "script").join(" ")}`,
-  `style-src 'self' ${inline(html, "style").join(" ")}`,
+  `style-src 'self' ${added} ${inline(html, "style").join(" ")}`,
   "style-src-attr 'unsafe-inline'",
   `frame-src ${turnstile}`,
 ].join("; ");

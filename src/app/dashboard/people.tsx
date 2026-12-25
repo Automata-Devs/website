@@ -22,10 +22,12 @@ export function useAct(done: () => void) {
   const [busy, setBusy] = useState(false);
   const act = async (action: Action) => {
     setBusy(true);
-    const answer = await post<{ ok: true; text: string }>("/dashboard/act", action);
+    const sending = post<{ ok: true; text: string }>("/dashboard/act", action);
+    const id = toast.busy("One moment…");
+    const answer = await sending;
     setBusy(false);
-    if ("error" in answer) return toast.error(answer.error);
-    toast.ok(answer.text);
+    if ("error" in answer) return toast.error(answer.error, { id });
+    toast.ok(answer.text, { id });
     done();
   };
   return { act, busy };
