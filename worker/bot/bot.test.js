@@ -419,8 +419,79 @@ test('the log follows its settings and leaves out what the bot did', async () =>
   const entry = (user_id, action_type, more = {}) => Presence.prototype.hear.call({ env }, 'GUILD_AUDIT_LOG_ENTRY_CREATE', { guild_id: G, user_id, target_id: CHANNEL, action_type, ...more });
   await entry(MOD, 10); await entry(BOT, 10); await entry(MOD, 22);
   await entry(MOD, 12, { changes: [{ key: 'name', old_value: 'old' }] });
-  assert.equal(sent(`/channels/${STAFF}/messages`).length, 2);
-  assert.match(JSON.stringify(calls), /deleted a channel \*\*old\*\*/);
+  assert.equal(sent(`/channels/${STAFF}/messages`).length, 1);
+  assert.match(JSON.stringify(calls), /2 changes/);
+  assert.match(JSON.stringify(calls), /Deleted the channel \*\*old\*\*/);
+  assert.doesNotMatch(JSON.stringify(calls), /banned/);
+});
+
+const logged = (user_id, action_type, target_id, changes = [], more = {}) =>
+  Presence.prototype.hear.call({ env }, 'GUILD_AUDIT_LOG_ENTRY_CREATE', { guild_id: G, user_id, target_id, action_type, changes, ...more });
+const change = (key, old_value, new_value) => ({ key, old_value, new_value });
+/** The log as staff see it: every message with its newest text. */
+const shownLog = () => {
+  const messages = new Map();
+  calls.forEach((c, i) => {
+    if (c.method === 'POST' && c.path === `/channels/${STAFF}/messages`) messages.set(id(101 + i), c.body);
+    else if (c.method === 'PATCH' && messages.has(c.path.split('/').at(-1))) messages.set(c.path.split('/').at(-1), c.body);
+  });
+  return [...messages.values()].map((body) => { valid(body); return body.components[0].components.map((c) => c.content).join('\n'); });
+};
+
+test('the log puts changes that are close together in one message, with what changed', async () => {
+  await settings('log', { on: true, channel: STAFF });
+  // The bulk edit from the start of this feature, all at once
+  await Promise.all([
+    logged(MOD, 30, ROLE.low, [change('name', undefined, 'new role'), change('permissions', undefined, '0')]),
+    logged(MOD, 31, ROLE.low, [change('name', 'new role', 'Reviewer'), change('color', 0, 0xff8800), change('colors', { primary_color: 0 }, { primary_color: 0xff8800 })]),
+    logged(MOD, 25, ANN, [{ key: '$add', new_value: [{ id: ROLE.low, name: 'Reviewer' }] }]),
+    logged(MOD, 25, BOB, [{ key: '$add', new_value: [{ id: ROLE.low, name: 'Reviewer' }] }]),
+    logged(MOD, 31, ROLE.staff, [change('permissions', '1024', '8192'), change('hoist', false, true)]),
+    logged(MOD, 31, ROLE.staff, [change('hoist', true, false)]),
+  ]);
+  const [one, ...others] = shownLog();
+  assert.equal(others.length, 0);
+  assert.ok(one.includes(`Made the role <@&${ROLE.low}>\n- Name: Reviewer\n- Colour: #ff8800`), one);
+  assert.ok(one.includes(`Changed the roles of <@${ANN}>, <@${BOB}>\n- Added: <@&${ROLE.low}>`), one);
+  assert.ok(one.includes('- Permissions added: Manage Messages\n- Permissions removed: View Channels\n- Shown separately: back to how it was'), one);
+  assert.match(one, /6 changes/);
+  // Someone else has their own message, and other kinds of changes join the person's own
+  await logged(OWNER, 1, G, [change('name', 'Old', 'New'), change('icon_hash', undefined, 'abc')]);
+  await logged(MOD, 14, CHANNEL, [change('allow', '0', '1024'), change('deny', '3072', '2048')], { options: { id: ROLE.low, type: '0', role_name: 'Reviewer' } });
+  const two = shownLog();
+  assert.equal(two.length, 2);
+  assert.ok(two[0].includes('Several changes') && two[0].includes(`Changed the channel <#${CHANNEL}>\n- <@&${ROLE.low}>: allowed View Channels`), two[0]);
+  assert.ok(two[1].includes('changed the server settings\n- Name: Old → New\n- Icon: added'), two[1]);
+  // Later it is a new message, and nothing is kept
+  env.db.exec("UPDATE jobs SET at = 1 WHERE kind = 'log'");
+  await logged(MOD, 32, ROLE.low, [change('name', 'Reviewer', undefined), change('permissions', '8', undefined)]);
+  assert.match(shownLog()[2], /deleted the role \*\*Reviewer\*\*\n- Permissions: Administrator/);
+  await runJobs(env);
+  assert.equal(rows('jobs').length, 1);
+});
+
+test('the log starts a new message when one is full or deleted', async () => {
+  await settings('log', { on: true, channel: STAFF });
+  await Promise.all(Array.from({ length: 40 }, (_, i) => logged(MOD, 11, id(500 + i), [change('topic', 'a_'.repeat(400), i + 'b'.repeat(900))])));
+  const all = shownLog();
+  assert.ok(all.length > 1);
+  for (let i = 0; i < 40; i++) assert.equal(all.filter((m) => m.includes(id(500 + i))).length, 1);
+  refuse = (method) => method === 'PATCH' && 404;
+  await logged(MOD, 11, CHANNEL, [change('nsfw', false, true)]);
+  assert.equal(shownLog().length, all.length + 1);
+  // Everything Discord could send for one change fits too
+  refuse = () => null;
+  await logged(ANN, 10, CHANNEL, [change('name', undefined, 'x'), change('permission_overwrites', undefined, Array.from({ length: 60 }, (_, i) => ({ id: id(700 + i), type: 0, allow: String(2n ** 53n - 1n), deny: '0' })))], { reason: '*'.repeat(512) });
+  assert.match(shownLog().at(-1), /and \d+ more/);
+  await logged(BOB, 24, ANN, [change('communication_disabled_until', undefined, '2026-12-26T00:00:00Z')]);
+  assert.match(shownLog().at(-1), /gave a timeout to .*\n- Until: <t:/);
+});
+
+test('the log says more about who joins', async () => {
+  await settings('log', { on: true, channel: STAFF });
+  const fresh = String((BigInt(Date.now()) - 1420070400000n) << 22n);
+  await Presence.prototype.hear.call({ env }, 'GUILD_MEMBER_ADD', { user: { id: fresh, username: 'new_one', global_name: 'New' }, roles: [] });
+  assert.match(shownLog()[0], /New account[^]*Members now: 42/);
 });
 
 test('every 15 minutes: commands and icons go to Discord only when they change', async () => {
