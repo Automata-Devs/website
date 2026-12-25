@@ -266,7 +266,6 @@ export function MembersPage({ server }: { server: Server }) {
   const [only, setOnly] = useState(false);
   const [length, setLength] = useState(STEP);
   const [last, setLast] = useState<{ user: string; text: string }>();
-  const searchId = useId();
   if (!data) return <Waiting error={error} />;
   const { members, can, give } = data;
   const people = members.filter((m) => !m.bot);
@@ -283,9 +282,9 @@ export function MembersPage({ server }: { server: Server }) {
       {/* Someone who was kicked or banned is gone from the list, and the message with them. */}
       <Status note={last && !members.some((m) => m.id === last.user) ? { ok: true, text: last.text } : undefined} />
       <div className="flex flex-wrap items-end gap-4">
-        <div className="min-w-60 flex-1">
-          <label htmlFor={searchId} className="mb-2 block font-bold">Search</label>
-          <input id={searchId} type="search" autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setLength(STEP); }} className={`${box} min-h-14 rounded-full px-6`} />
+        <div className="relative min-w-60 flex-1">
+          <Icon name="search" className="pointer-events-none absolute inset-y-0 left-5 my-auto size-6 text-muted-foreground" />
+          <input type="search" aria-label="Search members" placeholder="Search" autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setLength(STEP); }} className={`${box} min-h-14 rounded-full pr-6 pl-14 placeholder:text-muted-foreground`} />
         </div>
         <div role="group" aria-label="Who to show" className="flex gap-2">
           {[["Everyone", false], ["Staff", true]].map(([label, value]) => (
