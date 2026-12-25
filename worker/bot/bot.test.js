@@ -1,0 +1,469 @@
+// The bot as Discord sees it: signed requests in, answers and calls to Discord out. Discord itself is a stand-in.
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { beforeEach, mock, test } from 'node:test';
+import { defaults, features } from '../../src/lib/settings.ts';
+import worker from '../index.js';
+import { ready } from '../schema.ts';
+import { readServer, readSettings, saveSettings, writeStored } from '../settings.ts';
+import { database } from '../stand-in.js';
+import { runJobs, tick } from './index.ts';
+import { levelOf, needed } from './levels.ts';
+import { commandsFor, parts } from './parts.ts';
+import { postPanel } from './panels.ts';
+import { Presence } from './presence.ts';
+import { newest } from './releases.ts';
+import { duration, emojiNames } from './ui.ts';
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const id = (n) => String(1564206080894967000n + BigInt(n));
+const G = id(1), BOT = id(2), OWNER = id(3), MOD = id(4), ANN = id(5), BOB = id(6), CHANNEL = id(7), STAFF = id(8);
+const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23) };
+const ALL = String(0x8);
+let env, calls, guild, members, waits, refuse, rules, flags;
+
+beforeEach(() => {
+  const { db, DB } = database();
+  guild = { id: G, name: 'Automata Devs', owner_id: OWNER, description: null, icon: null, features: [], verification_level: 1, explicit_content_filter: 2, default_message_notifications: 1, system_channel_id: null, afk_channel_id: null, approximate_member_count: 42, roles: [
+    { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false },
+    { id: ROLE.staff, name: 'Moderator', position: 5, permissions: String(1n << 40n), managed: false }, { id: ROLE.bot, name: 'Bot', position: 8, permissions: '0', managed: true }, { id: ROLE.high, name: 'Boss', position: 9, permissions: '0', managed: false }] };
+  members = { [BOT]: [ROLE.bot], [OWNER]: [], [MOD]: [ROLE.staff], [ANN]: [], [BOB]: [ROLE.staff] };
+  calls = []; waits = []; refuse = () => null; rules = []; flags = 0;
+  env = { db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's',
+    DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
+    ASSETS: { fetch: async () => new Response('png') },
+    PRESENCE: { idFromName: (n) => n, get: () => ({ fetch: async (url, init) => { calls.push({ method: 'WAKE', path: '', body: init?.body && JSON.parse(init.body) }); return new Response(); } }) } };
+  mock.method(globalThis, 'fetch', async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.hostname !== 'discord.com') return new Response('', { status: 404 });
+    const path = url.pathname.replace('/api/v10', ''), method = init.method ?? 'GET';
+    const no = refuse(method, path);
+    if (no) return Response.json({ code: 1 }, { status: no });
+    if (method === 'GET') {
+      if (path === `/guilds/${G}`) return Response.json(guild);
+      if (path === '/applications/@me') return Response.json({ flags });
+      if (path.endsWith('/emojis')) return Response.json({ items: [] });
+      if (path.endsWith('/rules')) return Response.json(rules);
+      const member = path.match(/members\/(\d+)$/)?.[1];
+      if (member) return members[member] ? Response.json({ user: { id: member, username: 'x' }, roles: members[member] }) : Response.json({}, { status: 404 });
+    }
+    calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined, reason: init.headers['x-audit-log-reason'] });
+    if (path === '/applications/@me') { flags = JSON.parse(init.body).flags; return Response.json({ flags }); }
+    return Response.json({ id: id(100 + calls.length), channel_id: 'dm' });
+  });
+});
+
+const ctx = { waitUntil: (work) => waits.push(work) };
+async function send(body) {
+  const at = String(Math.floor(Date.now() / 1000)), text = JSON.stringify(body);
+  const response = await worker.fetch(new Request('https://site.test/interactions', { method: 'POST', body: text, headers: { 'x-signature-timestamp': at, 'x-signature-ed25519': sign(null, Buffer.from(at + text), privateKey).toString('hex') } }), env, ctx);
+  const answer = await response.json();
+  await Promise.all(waits.splice(0));
+  return answer;
+}
+const base = (who, permissions) => ({ id: '1', token: 'tok', guild_id: G, channel: { id: CHANNEL, type: 0 }, member: { user: { id: who, username: `user${who.slice(-1)}` }, roles: members[who] ?? [], permissions, joined_at: '2026-01-01T00:00:00Z' } });
+const resolved = (...who) => ({ users: Object.fromEntries(who.map((u) => [u, { id: u, username: 'x' }])), members: Object.fromEntries(who.filter((u) => members[u]).map((u) => [u, { roles: members[u], permissions: '0', joined_at: '2026-01-01T00:00:00Z' }])) });
+const command = (name, options = {}, { who = ANN, permissions = '0', sub, type = 2 } = {}) => {
+  const list = Object.entries(options).map(([key, value]) => ({ name: key, type: 3, value }));
+  return send({ ...base(who, permissions), type, data: { name, type: 1, options: sub ? [{ type: 1, name: sub, options: list }] : list, resolved: resolved(...Object.values(options).filter((v) => members[v])) } });
+};
+const click = (custom_id, { who = ANN, permissions = '0', values, message = { id: '9', channel_id: CHANNEL, components: [], embeds: [], content: '' } } = {}) => send({ ...base(who, permissions), type: 3, data: { custom_id, values }, message });
+const submit = (custom_id, fields, { who = ANN, permissions = '0', message } = {}) => send({ ...base(who, permissions), type: 5, message, data: { custom_id, components: Object.entries(fields).map(([key, value]) => ({ type: 18, component: { custom_id: key, ...(Array.isArray(value) ? { values: value } : { value }) } })) } });
+const settings = async (feature, values) => {
+  await ready(env);
+  await writeStored(env, feature, { ...(await readSettings(env))[feature], ...values }, { id: OWNER });
+};
+const sent = (path) => calls.filter((c) => c.path === path);
+/** What the person sees in the end, also when the bot answered later. */
+const result = (answer) => JSON.stringify([5, 6].includes(answer.type) ? sent(`/webhooks/${BOT}/tok/messages/@original`).at(-1)?.body : answer.data);
+const rows = (table) => env.db.prepare(`SELECT * FROM ${table}`).all();
+
+/** Discord's own limits, for every message, form and command the bot makes. */
+function valid(body) {
+  let count = 0, length = 0;
+  const ids = [];
+  const visit = (c) => {
+    count++;
+    if (c.custom_id !== undefined) { assert.ok(c.custom_id.length <= 100 && c.custom_id); ids.push(c.custom_id); }
+    if (c.type === 10) { assert.ok(c.content); length += c.content.length; }
+    if (c.type === 1) assert.ok(c.components.length >= 1 && c.components.length <= 5);
+    if (c.type === 2) assert.ok(c.label.length <= 80 && (c.url ? /^https:/.test(c.url) && !c.custom_id : c.custom_id), JSON.stringify(c));
+    if (c.type === 3) { assert.ok(c.options.length >= 1 && c.options.length <= 25); for (const o of c.options) assert.ok(o.label && o.label.length <= 100 && (o.description?.length ?? 0) <= 100); }
+    if (c.type === 18) assert.ok(c.label.length <= 45 && (c.description?.length ?? 0) <= 100);
+    if (c.type === 21) assert.ok(c.options.length >= 2 && c.options.length <= 10);
+    if (c.type === 22) assert.ok(c.options.length >= 1 && c.options.length <= 10);
+    if (c.type === 4 && c.value) assert.ok(c.value.length <= c.max_length);
+    for (const child of [...(c.components ?? []), c.component, c.accessory].filter(Boolean)) visit(child);
+  };
+  for (const c of body.components ?? []) visit(c);
+  assert.ok(count <= 40 && length <= 4000);
+  assert.equal(new Set(ids).size, ids.length);
+}
+
+test('every command fits what Discord accepts, and only features that are on have commands', async () => {
+  const s = await readSettings(env);
+  for (const f of Object.values(s)) if ('on' in f) f.on = true;
+  s.suggestions.channel = s.reports.channel = CHANNEL;
+  const all = commandsFor(s);
+  assert.equal(new Set(all.map((c) => `${c.type}${c.name}`)).size, all.length);
+  for (const c of all.filter((x) => x.type === 1)) {
+    assert.match(c.name, /^[a-z-]{1,32}$/);
+    const check = (list) => {
+      for (const o of list) {
+        assert.match(o.name, /^[a-z_]{1,32}$/); assert.ok(o.description.length <= 100 && o.description);
+        check(o.options ?? []);
+      }
+      const firstOptional = list.findIndex((o) => o.type !== 1 && !o.required);
+      if (firstOptional >= 0) assert.ok(list.slice(firstOptional).every((o) => !o.required), `${c.name}: required options come first`);
+    };
+    assert.ok(c.description.length <= 100);
+    check(c.options);
+  }
+  assert.ok(!commandsFor(await readSettings(env)).some((c) => c.name === 'rank' || c.name === 'suggest'));
+  const names = parts().flatMap((p) => Object.keys(p.actions ?? {}));
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('settings: every default is valid, and the page of every feature fits', async () => {
+  for (const f of features) {
+    const values = f.id === 'server' || f.id === 'automod' ? null : defaults(f);
+    if (values && f.id !== 'applications') assert.deepEqual(await saveSettings(env, f.id, values, { id: OWNER }), { ok: true }, f.id);
+  }
+  valid((await command('settings', {}, { permissions: ALL })).data);
+  for (const f of features.filter((x) => x.area === 'bot')) {
+    valid((await click('settings', { permissions: ALL, values: [f.id] })).data);
+    const amount = f.fields.filter((x) => x.type !== 'rows' && x.id !== 'on').length;
+    for (let i = 0; i * 5 < amount; i++) valid((await click(`settings-edit:${f.id}:${i}`, { permissions: ALL })).data);
+  }
+});
+
+test('settings: bad values and people without permission change nothing', async () => {
+  assert.match((await saveSettings(env, 'levels', { ...defaults(features.find((f) => f.id === 'levels')), xp: 5000 }, { id: OWNER })).error, /1 to 100/);
+  assert.match((await saveSettings(env, 'nothing', {}, { id: OWNER })).error, /doesn’t exist/);
+  await click('settings-on:levels:1');
+  await submit('settings-save:levels:0', { xp: '50' });
+  assert.equal((await readSettings(env)).levels.on, false);
+  await click('settings-on:levels:1', { permissions: ALL });
+  assert.equal((await readSettings(env)).levels.on, true);
+  assert.match(result(await submit('settings-save:levels:0', { xp: 'many', say: 'here', channel: [], ignored: [] }, { permissions: ALL })), /whole number/);
+  await submit('settings-save:levels:0', { xp: '50', say: 'channel', channel: [CHANNEL], ignored: [] }, { permissions: ALL });
+  const { xp, say, channel, on } = (await readSettings(env)).levels;
+  assert.deepEqual({ xp, say, channel, on }, { xp: 50, say: 'channel', channel: CHANNEL, on: true });
+});
+
+test('settings: a role with staff permissions, or above the bot, can never be handed out', async () => {
+  const menu = (role) => ({ ...defaults(features.find((f) => f.id === 'rolemenu')), roles: [{ role, label: 'x', about: '' }] });
+  assert.match((await saveSettings(env, 'rolemenu', menu(ROLE.staff), { id: OWNER })).error, /staff permissions/);
+  assert.match((await saveSettings(env, 'rolemenu', menu(ROLE.high), { id: OWNER })).error, /above/);
+  assert.deepEqual(await saveSettings(env, 'rolemenu', menu(ROLE.low), { id: OWNER }), { ok: true });
+  // The role gets permissions later: picking it is refused too, and so is a role that isn't on the list
+  guild.roles[1].permissions = ALL;
+  assert.match(result(await click('roles-pick', { values: [ROLE.low, ROLE.staff] })), /staff permissions/);
+  guild.roles[1].permissions = '0';
+  await click('roles-pick', { values: [ROLE.low, ROLE.staff] });
+  assert.deepEqual(calls.filter((c) => c.path.includes('/roles/')).map((c) => c.path.split('/').at(-1)), [ROLE.low]);
+});
+
+test('settings: welcome switches on the event Discord needs, and says so when it can’t', async () => {
+  const welcome = { ...defaults(features.find((f) => f.id === 'welcome')), on: true, channel: CHANNEL };
+  refuse = (method, path) => method === 'PATCH' && path === '/applications/@me' && 403;
+  assert.match((await saveSettings(env, 'welcome', welcome, { id: OWNER })).error, /Server Members Intent/);
+  refuse = () => null;
+  assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
+  assert.equal(flags & (1 << 15), 1 << 15);
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 << 1);
+});
+
+test('server settings change only what is different, and AutoMod follows its form', async () => {
+  const { server, automod } = await readServer(env);
+  assert.deepEqual(await saveSettings(env, 'server', { ...server, name: 'New name' }, { id: OWNER, name: 'd3vc' }), { ok: true });
+  assert.deepEqual(sent(`/guilds/${G}`)[0].body, { name: 'New name' });
+  assert.match((await saveSettings(env, 'server', { ...server, description: 'x' }, { id: OWNER })).error, /Community/);
+  rules = [{ id: 'spam', name: 'Block Spam', trigger_type: 3, enabled: true, exempt_roles: [], trigger_metadata: {}, actions: [{ type: 1 }] }];
+  assert.equal((await readServer(env)).automod.spam, true);
+  assert.deepEqual(await saveSettings(env, 'automod', { ...automod, spam: false, words: ['scam*'] }, { id: OWNER }), { ok: true });
+  const changed = calls.filter((c) => c.path.includes('/auto-moderation/'));
+  assert.deepEqual(changed.map((c) => [c.method, c.body.enabled]), [['POST', true], ['PATCH', false]]);
+  assert.deepEqual(changed[0].body.trigger_metadata, { keyword_filter: ['scam*'] });
+  refuse = (method, path) => path.includes('/auto-moderation/') && 403;
+  assert.match((await readServer(env)).error, /Manage Server/);
+});
+
+test('commands for everyone answer with cards that fit', async () => {
+  for (const [name, options] of [['help'], ['projects'], ['links'], ['server'], ['user', { user: BOB }], ['faq', { question: 'source' }], ['roles'], ['reminders']]) {
+    const answer = await command(name, options);
+    valid(answer.type === 5 ? sent(`/webhooks/${BOT}/tok/messages/@original`).at(-1).body : answer.data);
+    assert.doesNotMatch(result(answer), /That didn’t work|undefined|NaN/, name);
+  }
+  for (const slug of ['team-chat', 'keykeep', 'cogwright', 'refract']) valid((await click('project', { values: [slug] })).data);
+  assert.doesNotMatch(result(await command('help')), /\/ban/);
+  assert.match(result(await command('help', {}, { permissions: ALL })), /\/ban/);
+  const choices = (await send({ ...base(ANN, '0'), type: 4, data: { name: 'faq', type: 1, options: [{ name: 'question', type: 3, value: 'STAFF', focused: true }] } })).data.choices;
+  assert.deepEqual(choices.map((c) => c.value), ['How do I join the staff team?']);
+});
+
+test('moderation needs the permission and a higher role', async () => {
+  assert.match(result(await command('ban', { user: ANN }, { who: MOD })), /more permissions/);
+  const ban = { who: MOD, permissions: String(1 << 2) };
+  assert.match(result(await command('ban', { user: BOB }, ban)), /as high as yours/);
+  assert.match(result(await command('ban', { user: OWNER }, ban)), /owner/);
+  assert.match(result(await command('ban', { user: MOD }, ban)), /yourself/);
+  assert.equal(calls.filter((c) => c.path.includes('/bans/')).length, 0);
+  members[ANN] = [ROLE.high];
+  assert.match(result(await command('ban', { user: ANN }, { who: OWNER, permissions: ALL })), /above mine/);
+});
+
+test('a temporary ban tells the member first, is saved, and ends by itself', async () => {
+  await settings('moderation', { channel: CHANNEL });
+  const answer = await command('ban', { user: ANN, length: '2d', reason: 'spam' }, { who: MOD, permissions: String(1 << 2) });
+  assert.match(result(answer), /is \*\*banned\*\* until/);
+  const order = calls.map((c) => c.path);
+  assert.ok(order.indexOf('/users/@me/channels') < order.indexOf(`/guilds/${G}/bans/${ANN}`));
+  assert.equal(rows('cases')[0].reason, 'spam');
+  assert.equal(sent(`/channels/${CHANNEL}/messages`).length, 1);
+  await runJobs(env);
+  assert.equal(sent(`/guilds/${G}/bans/${ANN}`).length, 1);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 86400e3 + 1000 });
+  await runJobs(env); await runJobs(env);
+  mock.timers.reset();
+  assert.deepEqual(sent(`/guilds/${G}/bans/${ANN}`).map((c) => c.method), ['PUT', 'DELETE']);
+  assert.deepEqual(rows('cases').map((c) => c.kind), ['ban', 'unban']);
+});
+
+test('a ban that Discord refuses leaves no case, and takes the DM back', async () => {
+  refuse = (method, path) => path.includes('/bans/') && 403;
+  assert.match(result(await command('ban', { user: ANN }, { who: MOD, permissions: String(1 << 2) })), /Discord didn’t let me/);
+  assert.equal(rows('cases').length, 0);
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path.startsWith('/channels/dm/messages/')));
+});
+
+test('the third warning gives a timeout', async () => {
+  for (let i = 0; i < 3; i++) await command('warn', { user: ANN, reason: 'x' }, { who: MOD, permissions: String(1n << 40n) });
+  assert.equal(calls.filter((c) => c.body?.communication_disabled_until).length, 1);
+  assert.deepEqual(rows('cases').map((c) => c.kind), ['warn', 'warn', 'warn', 'timeout']);
+  valid((await command('cases', { user: ANN }, { who: MOD, permissions: ALL })).data);
+  await click(`case-delete:${ANN}:0`, { who: MOD, permissions: String(1n << 40n), values: ['1'] });
+  assert.equal(rows('cases').length, 4);
+  await click(`case-delete:${ANN}:0`, { who: MOD, permissions: ALL, values: ['1'] });
+  assert.equal(rows('cases').length, 3);
+});
+
+test('a ticket: one open ticket each, only for its member and staff', async () => {
+  assert.match(result(await click('ticket')), /switched off/);
+  assert.match((await postPanel(env, 'tickets', CHANNEL)).error, /on first/);
+  await settings('tickets', { on: true, roles: [ROLE.staff], channel: STAFF });
+  assert.deepEqual(await postPanel(env, 'tickets', CHANNEL), { ok: true });
+  valid((await click('ticket')).data);
+  assert.match(result(await submit('ticket-open', { topic: ['Question'], question: 'Help **me**' })), /Continue in/);
+  assert.match(result(await submit('ticket-open', { topic: ['Question'], question: 'Again' })), /already have an open ticket/);
+  const card = calls.find((c) => JSON.stringify(c.body ?? '').includes('ticket-claim')).body;
+  valid(card);
+  assert.deepEqual(card.allowed_mentions, { parse: [], users: [ANN], roles: [ROLE.staff] });
+  assert.match(result(await click('ticket-claim:1')), /Staff only/);
+  const taken = await click('ticket-claim:1', { who: BOB, message: { id: '9', components: card.components } });
+  assert.match(result(taken), /is helping you/);
+  assert.match(result(taken), /Help/);
+  assert.match(result(await click('ticket-close:1', { who: OWNER })), /isn’t your ticket/);
+  assert.match(result(await submit('ticket-closed:1', { why: '' })), /Ticket closed/);
+  assert.match(result(await submit('ticket-closed:1', { why: '' })), /already closed/);
+  assert.ok(calls.some((c) => c.body?.locked && c.body.archived));
+});
+
+test('a suggestion: one vote each, and only staff decide', async () => {
+  await settings('suggestions', { channel: CHANNEL });
+  valid((await command('suggest')).data);
+  await submit('suggest', { title: 'More *cats*', text: 'Please' });
+  await click('vote:1:1'); await click('vote:1:-1', { who: BOB }); await click('vote:1:1', { who: BOB });
+  assert.deepEqual(rows('votes').map((v) => v.vote), [1, 1]);
+  await click('vote:1:1');
+  assert.equal(rows('votes').length, 1);
+  assert.match(result(await click('decide:1')), /Staff only/);
+  await submit('decided:1', { status: 'done', why: '' });
+  assert.equal(rows('suggestions')[0].status, 'open');
+  valid((await click('decide:1', { permissions: ALL })).data);
+  const decided = await submit('decided:1', { status: 'done', why: 'Nice' }, { who: OWNER, permissions: ALL });
+  valid(decided.data);
+  assert.match(result(await click('vote:1:1')), /Voting has ended/);
+});
+
+test('a giveaway: joins once, ends once, and rerolls someone else', async () => {
+  const staff = { who: OWNER, permissions: ALL };
+  assert.match(result(await command('giveaway', { prize: 'Robux', length: '1h' }, { sub: 'start' })), /more permissions/);
+  assert.match(result(await command('giveaway', { prize: 'Robux', length: 'soon' }, { ...staff, sub: 'start' })), /Write a time/);
+  await command('giveaway', { prize: 'Robux', length: '1h', winners: 1 }, { ...staff, sub: 'start' });
+  valid(sent(`/channels/${CHANNEL}/messages`)[0].body);
+  await click('join:1'); await click('join:1'); await click('join:1', { who: BOB });
+  assert.equal(rows('giveaway_entries').length, 2);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 3601e3 });
+  assert.match(result(await click('join:1', { who: MOD })), /over/);
+  await Promise.all([runJobs(env), runJobs(env)]);
+  mock.timers.reset();
+  assert.equal(calls.filter((c) => JSON.stringify(c.body ?? '').includes('We have a winner')).length, 1);
+  await command('giveaway', { giveaway: '1' }, { ...staff, sub: 'reroll' });
+  assert.deepEqual(JSON.parse(rows('giveaways')[0].won_by).sort(), [ANN, BOB]);
+  assert.match(result(await command('giveaway', { giveaway: '1' }, { ...staff, sub: 'reroll' })), /already won/);
+  assert.equal(rows('jobs').length, 0);
+});
+
+test('reminders arrive once, and fall back to the channel without the text', async () => {
+  await command('remind', { in: '10m', about: 'secret plan' });
+  assert.match(result(await command('reminders')), /secret plan/);
+  assert.match(result(await command('reminders', {}, { who: BOB })), /No reminders/);
+  await click('reminder-delete', { who: BOB, values: ['1'] });
+  assert.equal(rows('jobs').length, 1);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 601e3 });
+  refuse = (method, path) => path === '/users/@me/channels' && 403;
+  await runJobs(env); await runJobs(env);
+  mock.timers.reset();
+  assert.equal(sent(`/channels/${CHANNEL}/messages`).length, 1);
+  assert.doesNotMatch(JSON.stringify(sent(`/channels/${CHANNEL}/messages`)), /secret/);
+});
+
+test('a job that fails is tried again later, but not forever', async () => {
+  await ready(env);
+  env.db.prepare("INSERT INTO jobs (kind, at, user_id, data) VALUES ('unban', 1, ?, '{}')").run(ANN);
+  refuse = (method, path) => path.includes('/bans/') && 500;
+  let now = Date.now();
+  for (let i = 0; i < 5; i++) {
+    assert.equal(rows('jobs').length, 1);
+    mock.timers.enable({ apis: ['Date'], now });
+    await runJobs(env); await runJobs(env);
+    mock.timers.reset();
+    now += 301e3;
+  }
+  assert.equal(rows('jobs').length, 0);
+});
+
+test('a report reaches staff with the message, and a poll needs real answers', async () => {
+  await settings('reports', { channel: STAFF, role: ROLE.staff });
+  const asked = await send({ ...base(ANN, '0'), type: 2, data: { name: 'Report message', type: 3, target_id: '77', resolved: { messages: { 77: { id: '77', channel_id: CHANNEL, content: 'bad @everyone', author: { id: BOB } } } } } });
+  valid(asked.data);
+  await submit(asked.data.custom_id, { why: 'rude' }, { who: BOB });
+  assert.equal(sent(`/channels/${STAFF}/messages`).length, 0);
+  await submit(asked.data.custom_id, { why: 'rude' });
+  const { body } = sent(`/channels/${STAFF}/messages`)[0];
+  valid(body);
+  assert.deepEqual(body.allowed_mentions, { parse: [], roles: [ROLE.staff] });
+  assert.match(result(await click('report-done')), /Staff only/);
+  valid((await click('report-done', { permissions: ALL, message: { id: '9', components: body.components } })).data);
+  assert.equal((await command('poll', { question: 'Tea?', answers: 'Yes, No' })).data.poll.answers.length, 2);
+  assert.match(result(await command('poll', { question: 'Tea?', answers: 'Yes' })), /2 to 10/);
+});
+
+test('an announcement is shown first and posted once', async () => {
+  const staff = { who: OWNER, permissions: ALL };
+  await settings('announcements', { role: ROLE.low });
+  valid((await command('announce', { channel: CHANNEL }, staff)).data);
+  assert.match(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'javascript:alert(1)', ping: true }, staff)), /https/);
+  const preview = JSON.parse(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'https://a.test', ping: true }, staff)));
+  valid(preview);
+  assert.deepEqual(preview.allowed_mentions, { parse: [] });
+  const button = JSON.stringify(preview).match(/announce-post:\d+/)[0];
+  await click(button);
+  assert.equal(sent(`/channels/${CHANNEL}/messages`).length, 0);
+  await click(button, staff); await click(button, staff);
+  assert.equal(sent(`/channels/${CHANNEL}/messages`).length, 1);
+  assert.deepEqual(sent(`/channels/${CHANNEL}/messages`)[0].body.allowed_mentions.roles, [ROLE.low]);
+});
+
+test('levels: XP once a minute, rewards on the way, and numbers that fit', async () => {
+  for (const level of [1, 2, 5, 50]) assert.deepEqual([levelOf(needed(level) - 1), levelOf(needed(level))], [level - 1, level]);
+  await settings('levels', { on: true, xp: 100, rewards: [{ level: 1, role: ROLE.low }] });
+  const { hear } = Presence.prototype;
+  const listen = { env };
+  const say = () => hear.call(listen, 'MESSAGE_CREATE', { guild_id: G, type: 0, channel_id: CHANNEL, author: { id: ANN }, member: { roles: [] } });
+  await say(); await say();
+  assert.equal(rows('levels')[0].xp, 100);
+  assert.deepEqual(calls.filter((c) => c.path.includes('/roles/')).map((c) => c.path.split('/').at(-1)), [ROLE.low]);
+  assert.match(JSON.stringify(sent(`/channels/${CHANNEL}/messages`)), /Level 1/);
+  valid((await command('rank')).data); valid((await command('leaderboard')).data);
+});
+
+test('new members are greeted, and get their roles after the rules', async () => {
+  await settings('welcome', { on: true, channel: CHANNEL, roles: [ROLE.low], message: 'Hi {user}, number {count} {oops}' });
+  const hear = (name, data) => Presence.prototype.hear.call({ env }, name, data);
+  const user = { id: ANN, username: 'ann' };
+  await hear('GUILD_MEMBER_ADD', { user, roles: [], pending: true });
+  assert.match(JSON.stringify(sent(`/channels/${CHANNEL}/messages`)[0].body), new RegExp(`Hi <@${ANN}>, number 42 \\{oops\\}`));
+  const given = () => calls.filter((c) => c.path.includes('/roles/')).length;
+  assert.equal(given(), 0);
+  await hear('GUILD_MEMBER_UPDATE', { user, roles: [], pending: false });
+  await hear('GUILD_MEMBER_UPDATE', { user, roles: [], pending: false });
+  assert.equal(given(), 1);
+});
+
+test('the starboard never shows a private channel', async () => {
+  await settings('starboard', { on: true, channel: STAFF, stars: 1 });
+  const real = globalThis.fetch;
+  let deny = '1024';
+  mock.method(globalThis, 'fetch', async (input, init) => {
+    const { pathname } = new URL(input);
+    if (init?.method === 'GET' && pathname.endsWith('/messages/77')) return Response.json({ author: { id: ANN }, reactions: [{ count: 2, emoji: { name: '⭐' } }] });
+    if (init?.method === 'GET' && pathname.endsWith(`/channels/${CHANNEL}`)) return Response.json({ id: CHANNEL, type: 0, permission_overwrites: [{ id: G, allow: '0', deny }] });
+    return real(input, init);
+  });
+  const star = () => Presence.prototype.hear.call({ env }, 'MESSAGE_REACTION_ADD', { guild_id: G, channel_id: CHANNEL, message_id: '77', emoji: { name: '⭐' } });
+  await star();
+  assert.equal(sent(`/channels/${STAFF}/messages`).length, 0);
+  deny = '0';
+  await star(); await star();
+  assert.equal(sent(`/channels/${STAFF}/messages`).length, 2); // The message itself and its card
+});
+
+test('the log follows its settings and leaves out what the bot did', async () => {
+  await settings('log', { on: true, channel: STAFF, events: ['channels'] });
+  const entry = (user_id, action_type, more = {}) => Presence.prototype.hear.call({ env }, 'GUILD_AUDIT_LOG_ENTRY_CREATE', { guild_id: G, user_id, target_id: CHANNEL, action_type, ...more });
+  await entry(MOD, 10); await entry(BOT, 10); await entry(MOD, 22);
+  await entry(MOD, 12, { changes: [{ key: 'name', old_value: 'old' }] });
+  assert.equal(sent(`/channels/${STAFF}/messages`).length, 2);
+  assert.match(JSON.stringify(calls), /deleted a channel \*\*old\*\*/);
+});
+
+test('every 15 minutes: commands and icons go to Discord only when they change', async () => {
+  await tick(env); await tick(env);
+  assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 1);
+  assert.equal(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/emojis')).length, emojiNames.length);
+  assert.equal(calls.filter((c) => c.method === 'WAKE').length, 2);
+  await settings('levels', { on: true });
+  await tick(env);
+  assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 2);
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 << 9);
+});
+
+test('old data goes away, as the privacy policy says', async () => {
+  await ready(env);
+  const day = 86400e3, now = Date.now();
+  for (const [table, extra, days] of [['cases', "kind, moderator_id", 365], ['levels', 'xp', 365], ['tickets', 'topic, status', 90]]) {
+    const values = { 'kind, moderator_id': "'warn', 'm'", xp: '5', 'topic, status': "'t', 'closed'" }[extra];
+    for (const [who, age] of [[ANN, days + 1], [BOB, days - 1]]) env.db.exec(`INSERT INTO ${table} (user_id, at, ${extra}) VALUES ('${who}', ${now - age * day}, ${values})`);
+  }
+  env.db.exec(`INSERT INTO giveaways (id, prize, winners, ends_at, host_id, channel_id, status) VALUES (1, 'x', 1, ${now - 31 * day}, 'h', 'c', 'ended'), (2, 'x', 1, ${now - 29 * day}, 'h', 'c', 'ended')`);
+  env.db.exec(`INSERT INTO giveaway_entries VALUES (1, '${ANN}'), (2, '${ANN}')`);
+  await tick(env);
+  for (const table of ['cases', 'levels', 'tickets']) assert.deepEqual(rows(table).map((r) => r.user_id), [BOB], table);
+  assert.deepEqual(rows('giveaway_entries').map((r) => r.giveaway_id), [2]);
+});
+
+test('small readers', () => {
+  assert.equal(duration('1d 12h'), 36 * 3600e3);
+  assert.equal(duration('2 hours and 30 minutes'), 150 * 60e3);
+  for (const wrong of ['', 'soon', '5', '10m later', '0m', '900w']) assert.equal(duration(wrong), undefined, wrong);
+  assert.deepEqual(newest('<feed><title>x</title><entry><id>tag:1</id><link rel="alternate" href="https://github.com/a/b/releases/tag/v1"/><title>v1 &amp; more</title></entry></feed>'), { id: 'tag:1', link: 'https://github.com/a/b/releases/tag/v1', title: 'v1 & more' });
+  assert.equal(newest('<feed></feed>'), null);
+});
+
+test('an application: approve gives the role, deny doesn’t, and each is decided once', async () => {
+  env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('a', '${ANN}'), ('b', '${BOB}')`);
+  const staff = { who: OWNER, permissions: ALL, message: { id: '9', content: '', embeds: [{ title: 'ann' }], components: [] } };
+  valid((await click('approve:a', staff)).data); valid((await click('deny:a', staff)).data);
+  const approve = (key, role) => send({ ...base(OWNER, ALL), type: 5, message: staff.message, data: { custom_id: `approve:${key}`, components: [{ component: { custom_id: 'role', values: [role] } }], resolved: { roles: Object.fromEntries(guild.roles.map((r) => [r.id, r])) } } });
+  assert.match(result(await approve('a', ROLE.high)), /above my own role/);
+  assert.match(result(await approve('a', ROLE.staff)), /approved/);
+  assert.match(result(await approve('a', ROLE.staff)), /already decided/);
+  assert.ok(calls.some((c) => c.method === 'PUT' && c.path.endsWith(`/members/${ANN}/roles/${ROLE.staff}`)));
+  assert.match(result(await submit('deny:b', { again: 'no', reason: '' }, staff)), /blacklisted/);
+  assert.match(result(await command('fire', { user: BOB }, staff)), /isn’t on the team/);
+  members[ANN] = [ROLE.staff];
+  assert.match(result(await command('fire', { user: ANN, reason: 'x' }, staff)), /off the team/);
+  assert.deepEqual(rows('applications').map((a) => a.decision), ['fired', 'blacklisted']);
+});

@@ -10,7 +10,7 @@ const find = (use: Use, id: unknown) => use.env.DB.prepare('SELECT * FROM sugges
 async function face(use: Use, s: Suggestion): Promise<Component> {
   const { up, down } = (await use.env.DB.prepare('SELECT COUNT(*) FILTER (WHERE vote = 1) AS up, COUNT(*) FILTER (WHERE vote = -1) AS down FROM votes WHERE suggestion_id = ?').bind(s.id).first<{ up: number; down: number }>())!;
   const closed = s.status === 'done' || s.status === 'declined';
-  return card('point', plain(s.title), `${quote(s.text)}\n-# Suggestion ${s.id} by <@${s.user_id}>`, [
+  return card('point', plain(s.title), `${cut(quote(s.text), 2400)}\n-# Suggestion ${s.id} by <@${s.user_id}>`, [
     line(),
     text(`**${states[s.status as keyof typeof states]}**${s.decided_by ? `  ·  <@${s.decided_by}>` : ''}${s.reason ? `\n${quote(s.reason)}` : ''}`),
     row(button(`vote:${s.id}:1`, `Yes, ${up}`, 'good', undefined, closed), button(`vote:${s.id}:-1`, `No, ${down}`, 'bad', undefined, closed), button(`decide:${s.id}`, 'Decide', 'plain', 'gavel')),
@@ -50,7 +50,7 @@ export const suggestions: Part = {
       if (!s) return whisper(card('error', 'I can’t find this suggestion'));
       return form(`decided:${s.id}`, 'Decide on this suggestion', [
         label('What happens with it?', { type: 21, custom_id: 'status', options: Object.entries(states).map(([value, name]) => ({ value, label: name, ...(value === s.status && { default: true }) })) }),
-        label('Why?', input('why', { long: true, max: 800, optional: true }), 'Everyone sees this, and the member gets it in a DM.'),
+        label('Why?', input('why', { long: true, max: 500, optional: true }), 'Everyone sees this, and the member gets it in a DM.'),
       ]);
     },
     decided: async (use) => {

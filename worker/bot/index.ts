@@ -90,6 +90,20 @@ export async function runJobs(env: Env) {
   }
 }
 
+const DAY = 86400e3;
+/** Deletes what the privacy policy (src/app/privacy/page.tsx) says the bot doesn't keep. Change them together. */
+async function tidy(env: Env) {
+  const now = Date.now();
+  const old = (sql: string, days: number) => env.DB.prepare(sql).bind(now - days * DAY);
+  await env.DB.batch([
+    old('DELETE FROM cases WHERE at < ? AND NOT (kind = \'ban\' AND until > unixepoch() * 1000)', 365),
+    old('DELETE FROM levels WHERE at < ?', 365),
+    old("DELETE FROM tickets WHERE at < ? AND status = 'closed'", 90),
+    old("DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE status = 'ended' AND ends_at < ?)", 30),
+    old("DELETE FROM giveaways WHERE status = 'ended' AND ends_at < ?", 30),
+  ]);
+}
+
 /** Every 15 minutes: keeps the bot online and up to date, and lets features look around. */
 export async function tick(env: Env) {
   const settings = await readSettings(env).catch(async (error) => {
@@ -98,5 +112,6 @@ export async function tick(env: Env) {
     throw error;
   });
   await refresh(env, settings);
+  await tidy(env);
   for (const part of parts()) if (part.tick && isOn(part, settings)) await part.tick({ env, settings }).catch((error) => console.error('tick', part.id, error));
 }

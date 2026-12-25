@@ -10,7 +10,7 @@ async function list(use: Use): Promise<Component> {
   if (!results.length) return card('pending', 'No reminders', 'Set one with `/remind`.');
   const all = results.map((r) => ({ ...r, about: (JSON.parse(r.data) as Reminder).text }));
   return card('pending', 'Your reminders', '', [
-    text(all.map((r) => `${when(r.at)}\n${quote(cut(r.about.replace(/\n/g, ' '), 100))}`).join('\n')),
+    text(all.map((r) => `${when(r.at)}\n${quote(cut(r.about.replace(/\n/g, ' '), 60))}`).join('\n')),
     row({ type: 3, custom_id: 'reminder-delete', placeholder: 'Delete a reminder', options: all.map((r) => ({ value: String(r.id), label: cut(r.about.replace(/\s+/g, ' '), 100) })) }),
   ]);
 }
