@@ -6,6 +6,7 @@ import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
+import type { ShownCase } from "@/lib/appeals";
 import { MentionField } from "@/components/ui/mention-field";
 import type { Action, Answers, Application, Applications, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when, type Note } from "./ask";
@@ -14,7 +15,7 @@ import { rolesOf, Select } from "./setting";
 type Server = Dashboard["server"];
 
 /** Sends one action at a time and says how it went. */
-function useAct(done: (text: string) => void) {
+export function useAct(done: (text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>();
   const act = async (action: Action) => {
@@ -41,7 +42,7 @@ function Sure({ children, ask, disabled, onClick }: { children: string; ask: str
   );
 }
 
-const Item = ({ value, title, about, side, children }: { value: string; title: React.ReactNode; about: string; side?: string; children: React.ReactNode }) => (
+export const Item = ({ value, title, about, side, children }: { value: string; title: React.ReactNode; about: string; side?: string; children: React.ReactNode }) => (
   <Accordion.Item value={value} className="border-t">
     <Accordion.Header render={<h2 />}>
       <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-4 text-left">
@@ -60,11 +61,11 @@ const Item = ({ value, title, about, side, children }: { value: string; title: R
   </Accordion.Item>
 );
 
-const Reason = ({ value, hint, max, onChange }: { value: string; hint: string; max: number; onChange: (value: string) => void }) => {
+export const Reason = ({ title = "Reason", value, hint, max, onChange }: { title?: string; value: string; hint: string; max: number; onChange: (value: string) => void }) => {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="font-bold">Reason</label>
+      <label htmlFor={id} className="font-bold">{title}</label>
       <p id={`${id}-hint`} className="text-base text-muted-foreground">{hint}</p>
       <MentionField id={id} aria-describedby={`${id}-hint`} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} className="mt-2 max-h-[40svh]" />
     </div>
@@ -172,7 +173,11 @@ export function ApplicationsPage({ server }: { server: Server }) {
 const kinds: Record<string, string> = { warn: "Warned", timeout: "Timed out", untimeout: "Timeout ended", kick: "Kicked", ban: "Banned", unban: "Unbanned" };
 const lengths = [[10, "10 minutes"], [60, "1 hour"], [1440, "1 day"], [10080, "7 days"], [40320, "28 days"]].map(([value, label]) => ({ value: String(value), label: String(label) }));
 
-function Cases({ user, nameOf }: { user: string; nameOf: (id: string) => string }) {
+/** What was done to someone, by whom and when. */
+export const happened = (c: ShownCase) => `${kinds[c.kind] ?? c.kind} by ${c.by ?? "someone Discord no longer knows"}${c.at ? `, ${when(c.at)}` : ""}${c.until ? `, until ${when(c.until)}` : ""}`;
+const appealed = { open: "Appeal open.", accepted: "Taken back after an appeal.", denied: "Appeal denied." };
+
+function Cases({ user }: { user: string }) {
   const { data, error } = useAnswer<{ cases: Case[] }>(`/dashboard/members?id=${user}`);
   return (
     <div className="border-t pt-6">
@@ -181,7 +186,7 @@ function Cases({ user, nameOf }: { user: string; nameOf: (id: string) => string 
         <ul className="mt-2 grid gap-3">
           {data.cases.map((c) => (
             <li key={c.id}>
-              <b className="font-bold">{kinds[c.kind] ?? c.kind}</b> by {nameOf(c.by)}, {when(c.at)}{c.until && `, until ${when(c.until)}`}
+              {happened(c)}{c.appeal && <>. <b className="font-bold">{appealed[c.appeal]}</b></>}
               {c.reason && <span className="block wrap-anywhere text-muted-foreground">{c.reason}</span>}
             </li>
           ))}
@@ -191,7 +196,7 @@ function Cases({ user, nameOf }: { user: string; nameOf: (id: string) => string 
   );
 }
 
-function Member({ person, can, give, server, nameOf, done }: { person: Person; can: Can; give: string[]; server: Server; nameOf: (id: string) => string; done: (text: string) => void }) {
+function Member({ person, can, give, server, done }: { person: Person; can: Can; give: string[]; server: Server; done: (text: string) => void }) {
   const [reason, setReason] = useState("");
   const [length, setLength] = useState("60");
   const [again, setAgain] = useState(true);
@@ -255,7 +260,7 @@ function Member({ person, can, give, server, nameOf, done }: { person: Person; c
         </div>
       )}
       <Status note={note} />
-      {can.timeout && !person.bot && <Cases key={turn} user={user} nameOf={nameOf} />}
+      {can.timeout && !person.bot && <Cases key={turn} user={user} />}
     </>
   );
 }
@@ -273,7 +278,6 @@ export function MembersPage({ server }: { server: Server }) {
   const staff = members.filter((m) => m.staff);
   const typed = search.trim().toLowerCase();
   const found = (only ? staff : members).filter((m) => [m.name, m.shown ?? "", m.id].some((text) => text.toLowerCase().includes(typed)));
-  const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? `User ${id}`;
   const roleNames = new Map(server.roles.map((r) => [r.id, r.name]));
 
   return (
@@ -298,7 +302,7 @@ export function MembersPage({ server }: { server: Server }) {
           {found.slice(0, length).map((m) => (
             <Item key={m.id} value={m.id} title={m.name} side={m.bot ? "Bot" : m.staff ? "Staff" : undefined}
               about={[m.shown !== m.name && m.shown, m.roles.map((r) => roleNames.get(r)).filter(Boolean).join(", ") || "No roles"].filter(Boolean).join(" · ")}>
-              <Member person={m} can={can} give={give} server={server} nameOf={nameOf} done={(text) => { setLast({ user: m.id, text }); reload(); }} />
+              <Member person={m} can={can} give={give} server={server} done={(text) => { setLast({ user: m.id, text }); reload(); }} />
             </Item>
           ))}
         </Accordion.Root>

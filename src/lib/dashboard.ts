@@ -1,9 +1,10 @@
+import type { ShownCase, Status } from "./appeals.ts";
 import { features, type Feature } from "./settings.ts";
 import { website, type OwnFeature, type Site, type Values } from "./website.ts";
 
 export type AnyFeature = Feature | OwnFeature;
 /** The parts of the dashboard that show people and numbers instead of settings. */
-export const places = ["applications", "members", "analytics"] as const;
+export const places = ["applications", "appeals", "members", "analytics"] as const;
 export type Area = AnyFeature["area"] | (typeof places)[number];
 
 /** Who can open the dashboard. Only administrators of the server can change this. */
@@ -14,6 +15,7 @@ export const access = {
     { id: "bot", type: "roles", label: "Bot", hint: "These roles can change what the bot does.", default: [] },
     { id: "server", type: "roles", label: "Server", hint: "These roles can change our Discord server through the bot.", default: [] },
     { id: "applications", type: "roles", label: "Applications", hint: "These roles can read staff applications, with the personal answers. Deciding also needs Manage Server in Discord.", default: [] },
+    { id: "appeals", type: "roles", label: "Appeals", hint: "These roles can read appeals. Deciding also needs the permission in Discord to do the same thing, such as Ban Members for a ban.", default: [] },
     { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
     { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
     { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff. When empty, everyone with a role that can moderate or manage the server.", default: [] },
@@ -69,7 +71,7 @@ export type Person = { id: string; name: string; shown?: string; bot: boolean; j
 /** What GET /dashboard/members answers. */
 export type Members = { members: Person[]; can: Can; /** Roles this person can give and take. */ give: string[] };
 
-export type Case = { id: number; kind: string; reason: string | null; by: string; until: number | null; at: number };
+export type Case = ShownCase & { appeal: Status | null };
 
 export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null };
 /** What GET /dashboard/applications answers. */
@@ -85,6 +87,7 @@ export type Action =
   | { do: "approve"; application: string; role: string; reason?: string }
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }
+  | { do: "appeal"; appeal: number; accept: boolean; reason?: string }
   | { do: "warn" | "timeout" | "untimeout" | "kick" | "ban"; user: string; minutes?: number; reason?: string }
   | { do: "give" | "take"; user: string; role: string }
   | { do: "fire"; user: string; role?: string; again: boolean; reason?: string };

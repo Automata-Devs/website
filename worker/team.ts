@@ -1,11 +1,12 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
 import { type Action, type Analytics, type Answers, type Application, type Applications, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
+import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { act } from './bot/moderation.ts';
 import { everyone, loadEmojis } from './bot/sync.ts';
 import { born, card, message } from './bot/ui.ts';
-import { discord, DiscordError, giveRole, guildOf, memberOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
+import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
 import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
@@ -43,19 +44,20 @@ export async function members(env: Env, who: Asker): Promise<Members> {
 /** The moderation cases of one member, newest first. In Discord they need the same permission. */
 export async function casesOf(env: Env, who: Asker, user: string): Promise<{ cases: Case[] }> {
   if (!can(who)(permission.timeout)) return { cases: [] };
-  const { results } = await env.DB.prepare('SELECT id, kind, reason, moderator_id AS "by", until, at FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 25').bind(user).all<Case>();
-  return named(env, who.member, { cases: results });
+  const { results } = await env.DB.prepare('SELECT id, kind, reason, moderator_id AS "by", until, at, (SELECT status FROM appeals WHERE case_id = cases.id) AS appeal FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 25').bind(user).all<Case>();
+  const names = await namesOf(env, results.map((c) => c.by));
+  return named(env, who.member, { cases: results.map((c) => ({ ...c, by: names.get(c.by ?? '') ?? null, at: c.at || null })) });
 }
 
 const PAGE = 25;
 export async function applications(env: Env, who: Asker, page: number): Promise<Applications> {
   const { results } = await env.DB.prepare('SELECT id, user_id AS user, created_at AS at, decision, role, decided_by AS "by" FROM applications ORDER BY decision IS NOT NULL, created_at DESC, rowid DESC LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE).all<Omit<Application, 'name'>>();
   const shown = results.slice(0, PAGE);
-  // The database has no names, so Discord tells them
-  const ids = [...new Set(shown.flatMap((a) => [a.user, a.by]).filter((id) => id !== null))];
-  const names = new Map(await Promise.all(ids.map(async (id) => [id, (await discord<User>(env, 'GET', `/users/${id}`).catch(() => null))?.username ?? `User ${id}`] as const)));
+  const names = await namesOf(env, shown.flatMap((a) => [a.user, a.by]));
   return { applications: shown.map((a) => ({ ...a, name: names.get(a.user)!, by: a.by && names.get(a.by)! })), more: results.length > PAGE, can: canAll(who), give: givable(who) };
 }
+
+export const appeals = async (env: Env, who: Asker, page: number) => named(env, who.member, await appealsFor(env, who.member.user.id, can(who), page, PAGE));
 
 /** The message in the staff channel with the answers. They are only there, never in the database. */
 async function postOf(env: Env, id: string) {
@@ -90,7 +92,9 @@ function read(answer: unknown, names: Map<string, string>) {
     .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
-const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles };
+const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
+  // Depends on the case, so decide() checks it
+  appeal: 0n };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
 
 /** Deletes an application with its answers, so the person can apply again from the start. Someone who was accepted loses the role they got with it. */
@@ -129,10 +133,10 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
   const { guild, member: me } = who;
   const what = sent.do as Action['do'];
   if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
-  const area = what === 'approve' || what === 'deny' || what === 'remove' ? 'applications' : 'members';
+  const area = what === 'approve' || what === 'deny' || what === 'remove' ? 'applications' : what === 'appeal' ? 'appeals' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
-  const longest = area === 'applications' || what === 'fire' ? 1000 : 400;
+  const longest = area !== 'members' || what === 'fire' ? 1000 : 400;
   const typed = typeof sent.reason === 'string' ? sent.reason.trim().slice(0, longest) : '';
   const role = sent.role === undefined ? undefined : guild.roles.find((r) => r.id === sent.role);
   const names = new Map(guild.roles.map((r) => [r.id, r.name]));
@@ -161,6 +165,12 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
       // The buttons in the staff channel go, like after a decision there
       if (post) await edit(env, post.channel, post.id, { ...done.message, embeds: post.embeds }).catch((error) => { console.error('decided message', error); problems.push('I couldn’t update the message in the staff channel.'); });
       return { text: [what === 'approve' ? `Approved as ${role!.name}.` : sent.again === false ? 'Denied, and they can’t apply again.' : 'Denied.', ...problems.map((p) => read({ content: p }, names))].join(' '), log: { area, feature: 'Applications', field: `${what === 'approve' ? 'Approved' : 'Denied'} ${applicant ?? 'someone'}` } };
+    }
+
+    if (what === 'appeal') {
+      const done = await decide(env, await readSettings(env), me.user, can(who), Number(sent.appeal), sent.accept === true, reason);
+      const name = (await namesOf(env, [done.user])).get(done.user)!;
+      return { text: read({ content: done.text }, names.set(done.user, name)), log: { area, feature: 'Appeals', field: `${sent.accept === true ? 'Accepted' : 'Denied'} the one of ${name}` } };
     }
 
     if (!isId(sent.user)) throw new Problem('Choose a member first.');

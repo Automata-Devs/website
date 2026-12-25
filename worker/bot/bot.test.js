@@ -11,6 +11,7 @@ import { readServer, readSettings, saveSettings, writeStored } from '../settings
 import { database } from '../stand-in.js';
 import { runJobs, tick } from './index.ts';
 import { levelOf, needed } from './levels.ts';
+import { send as sendAppeal } from './appeals.ts';
 import { postApplication } from './applications.ts';
 import { commandsFor, parts } from './parts.ts';
 import { postPanel } from './panels.ts';
@@ -178,7 +179,7 @@ test('settings: welcome switches on the event Discord needs, and says so when it
   refuse = () => null;
   assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
   assert.equal(flags & (1 << 15), 1 << 15);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 << 1);
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, (1 << 1) | (1 << 2)); // moderation is on by default
 });
 
 test('server settings change only what is different, and AutoMod follows its form', async () => {
@@ -254,6 +255,44 @@ test('the third warning gives a timeout', async () => {
   assert.equal(rows('cases').length, 4);
   await click(`case-delete:${ANN}:0`, { who: MOD, permissions: ALL, values: ['1'] });
   assert.equal(rows('cases').length, 3);
+});
+
+test('what staff do with Discord’s own buttons becomes a case with who did it, and what the bot did doesn’t', async () => {
+  await logged(MOD, 20, ANN, [], { reason: 'spam' }); await logged(MOD, 22, ANN); await logged(BOT, 22, ANN); await logged(MOD, 25, ANN);
+  await logged(MOD, 24, BOB, [change('communication_disabled_until', null, '2030-01-01T00:00:00Z')]);
+  await logged(MOD, 24, BOB, [change('communication_disabled_until', '2030-01-01T00:00:00Z', null)]);
+  await logged(MOD, 24, BOB, [change('nick', 'a', 'b')]);
+  assert.deepEqual(rows('cases').map((c) => [c.kind, c.user_id, c.moderator_id, c.reason]), [['kick', ANN, MOD, 'spam'], ['ban', ANN, MOD, null], ['timeout', BOB, MOD, null], ['untimeout', BOB, MOD, null]]);
+  assert.equal(rows('cases')[2].until, Date.parse('2030-01-01'));
+});
+
+test('an appeal in Discord: the DM names who did it, only the right staff decide, and an accepted warning stops counting', async () => {
+  const mod = { who: MOD, permissions: String(1n << 40n) };
+  for (const reason of ['one', '*'.repeat(400)]) await command('warn', { user: ANN, reason }, mod);
+  const dm = JSON.stringify(calls[calls.findIndex((c) => c.path === '/users/@me/channels') + 1].body);
+  assert.match(dm, /By\\nuser4/);
+  assert.match(dm, /https:\/\/site\.test\/appeals/);
+  assert.equal(await sendAppeal(env, ANN, { id: 1, text: '*'.repeat(1500) }), undefined);
+  assert.equal(await sendAppeal(env, ANN, { id: 2, text: '*'.repeat(1500) }), undefined);
+  const posts = sent(`/channels/${STAFF}/messages`);
+  posts.forEach((p) => valid(p.body));
+  assert.match(JSON.stringify(posts[0].body), /appeal:yes:1/);
+  assert.match(result(await click('appeal:yes:1', { who: BOB })), /need the permission/);
+  assert.match(result(await click('appeal:yes:1', { who: ANN, permissions: ALL })), /your own appeal/);
+  valid((await click('appeal:yes:1', mod)).data);
+  assert.match(result(await submit('appeal:yes:1', { answer: '*'.repeat(1000) }, mod)), /accepted.*no longer counts/);
+  assert.match(result(await submit('appeal:no:1', { answer: '' }, mod)), /already decided/);
+  const edited = calls.findLast((c) => c.method === 'PATCH' && c.path.startsWith(`/channels/${STAFF}/messages/`)).body;
+  valid(edited);
+  assert.doesNotMatch(JSON.stringify(edited), /custom_id/);
+  // Two of these three still count, so there is no automatic timeout
+  assert.match(result(await command('warn', { user: ANN, reason: 'three' }, mod)), /warning 2 in 30 days/);
+  assert.deepEqual(rows('cases').map((c) => c.kind), ['warn', 'warn', 'warn']);
+  const list = (await command('cases', { user: ANN }, { who: MOD, permissions: ALL })).data;
+  valid(list);
+  assert.match(JSON.stringify(list), /taken back after an appeal/);
+  await click(`case-delete:${ANN}:0`, { who: MOD, permissions: ALL, values: ['2'] });
+  assert.deepEqual(rows('appeals').map((a) => a.case_id), [1]);
 });
 
 test('a ticket: one open ticket each, only for its member and staff', async () => {
@@ -508,7 +547,7 @@ test('every 15 minutes: commands and icons go to Discord only when they change',
   await settings('levels', { on: true });
   await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 2);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 << 9);
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, (1 << 9) | (1 << 2));
 });
 
 test('old data goes away, as the privacy policy says', async () => {

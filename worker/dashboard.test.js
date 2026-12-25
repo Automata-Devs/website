@@ -68,7 +68,7 @@ test('only the owner and administrators get in until they let other roles in', a
     assert.equal(response.status, 403, name);
     assert.deepEqual(await response.json(), { error: 'access', name });
   }
-  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'members', 'analytics', 'website', 'bot', 'server', 'access'], name);
+  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'appeals', 'members', 'analytics', 'website', 'bot', 'server', 'access'], name);
 });
 
 test('a role opens only its own part, and nobody can let themselves in further', async () => {

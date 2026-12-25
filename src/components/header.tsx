@@ -26,6 +26,7 @@ export function Header() {
             <MenuLink href="/" icon="home">Home</MenuLink>
             <MenuLink href="/about" icon="code">About</MenuLink>
             <MenuLink href="/join" icon="welcome">Join us</MenuLink>
+            <MenuLink href="/appeals" icon="gavel">Appeals</MenuLink>
           </MenuGroup>
           {listed.length > 0 && (
             <MenuGroup title="Projects">

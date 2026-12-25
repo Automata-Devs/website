@@ -15,6 +15,7 @@ import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from 
 import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
+import { AppealsPage } from "./appeals";
 import { Numbers, post, Status, when, type Note } from "./ask";
 import { ApplicationsPage, MembersPage } from "./people";
 import { channelsOf, Select, Setting } from "./setting";
@@ -23,6 +24,7 @@ type View = "overview" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "How the server is doing, and what staff changed." },
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
+  appeals: { label: "Appeals", icon: "gavel", about: "Who thinks a warning, timeout, kick or ban was wrong." },
   members: { label: "Members", icon: "people", about: "Everyone in the server, and who is staff." },
   analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
   website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
@@ -236,6 +238,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
             <Overview data={data} />
           </>
         ) : view === "applications" ? <ApplicationsPage server={data.server} />
+        : view === "appeals" ? <AppealsPage />
         : view === "members" ? <MembersPage server={data.server} />
         : view === "analytics" ? <AnalyticsPage />
         : (

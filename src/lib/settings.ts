@@ -78,6 +78,7 @@ export const features = [
     fields: [
       on(true),
       { id: "channel", type: "channel", label: "Case channel", hint: "Every action is posted here. Leave empty to only save it.", default: "" },
+      { id: "appeals", type: "channel", label: "Appeal channel", hint: "Appeals are decided here. Keep it private. Leave empty for the staff channel.", default: "" },
       { id: "dm", type: "toggle", label: "Tell members why in a DM", default: true },
       { id: "warnings", type: "number", label: "Warnings before an automatic timeout", hint: "Counts the last 30 days. 0 is never.", default: 3, min: 0, max: 20 },
       { id: "minutes", type: "number", label: "Length of that timeout in minutes", default: 60, min: 1, max: 40320 },
