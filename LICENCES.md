@@ -10,6 +10,7 @@ What the website uses that we did not make, checked on 25 December 2026. The ful
 | shadcn/ui | the button and accordion in `src/components/ui/` started from its code | MIT | Copyright (c) 2023 shadcn. |
 | caniuse-lite, baseline-browser-mapping | build only | CC-BY-4.0, Apache-2.0 | Not sent to visitors. |
 | Discord, GitHub, Instagram, X and YouTube logos | `src/lib/icons.ts`, from simple-icons | CC0-1.0 for the files | The logos are trademarks. CC0 does not cover that. See below. |
+| Channel icons in the # list | `src/lib/icons.ts`, from Discord's developer documentation (voice, forum) and @skyra/discord-components-core (text) | MIT | Copyright (c) 2016 Discord. The announcement and stage icons are drawn like Discord's. |
 | Other icons, the logo, the share image | `src/lib/icons.ts`, `src/components/logo.tsx`, `src/app/` | Ours | |
 | Keykeep and Refract screenshots | `src/assets/projects/` | Ours | They show small logos and names of other services, as the apps do. |
 | Team Chat and Cogwright previews | `src/components/demos/` | Ours, written by hand | They imitate how Discord and Roblox Studio look. No files of theirs are used. |

@@ -53,7 +53,7 @@ const send = async (path, user, body) => {
   return call(path, { method: 'POST', cookie: await pass(user), body: text, headers: { origin: site, 'content-length': String(text.length) } });
 };
 
-test('members of the server get names without ids, and only the channels they see in Discord', async () => {
+test('members of the server get names, and only the channels they see in Discord', async () => {
   assert.equal((await call('/mentions')).status, 401);
   const names = async (user) => (await (await call('/mentions', { cookie: await pass(user) })).json()).map((m) => m.sign + m.name);
   const members = ['@owner', '@ann.b', '@d3v_c'], open = ['#general', '#general-help'];
@@ -61,11 +61,22 @@ test('members of the server get names without ids, and only the channels they se
   assert.deepEqual(await names(HELPER), [...members, ...open, '#staff']);
   assert.deepEqual(await names(OWNER), [...members, ...open, '#staff', '#Ann only']);
   const cookie = await pass(HELPER);
-  assert.doesNotMatch(await (await call('/mentions', { cookie })).text(), /\d{15}/);
+  const list = await (await call('/mentions', { cookie })).json();
+  assert.doesNotMatch(JSON.stringify(list.filter((m) => m.sign === '#')), /\d{15}/);
   const [name, roles] = people[HELPER];
   delete people[HELPER];
   assert.equal((await call('/mentions', { cookie })).status, 403);
   people[HELPER] = [name, roles];
+});
+
+test('pictures come from Discord, and nothing else can be fetched', async () => {
+  const urls = [];
+  mock.method(globalThis, 'fetch', async (url) => { urls.push(url); return new Response('image', { headers: { 'content-type': 'image/png' } }); });
+  const hash = 'a_' + '0'.repeat(32);
+  for (const path of [`${ANN}/3`, `${ANN}/${hash}`]) assert.equal((await call(`/mentions/picture/${path}`)).status, 200);
+  assert.deepEqual(urls, ['https://cdn.discordapp.com/embed/avatars/3.png', `https://cdn.discordapp.com/avatars/${ANN}/${hash}.webp?size=64`]);
+  for (const path of [`${ANN}/7`, `${ANN}/..%2f..%2fx`, 'x/3', `${ANN}/${hash}/x`]) assert.equal((await call(`/mentions/picture/${path}`)).status, 404);
+  assert.equal(urls.length, 2);
 });
 
 test('names become mentions, and other uses of the signs stay', async () => {
@@ -81,6 +92,28 @@ test('names become mentions, and other uses of the signs stay', async () => {
   asked = [];
   assert.equal((await linker(env, member(ANN), 'Hi'))('Hi'), 'Hi');
   assert.equal(asked.length, 0);
+});
+
+test('channels are in the order of Discord, and names that differ in capitals stay apart', async () => {
+  const before = channels.splice(0);
+  channels.push(
+    { id: id(31), name: 'General', type: 2, position: 0, parent_id: id(41) },
+    { id: id(32), name: 'chat', type: 0, position: 1, parent_id: id(40) },
+    { id: id(33), name: 'general', type: 0, position: 3, parent_id: id(41) },
+    { id: id(34), name: 'rules', type: 0, position: 5 },
+    { id: id(40), name: 'Second', type: 4, position: 2 },
+    { id: id(41), name: 'First', type: 4, position: 1 },
+  );
+  try {
+    const list = await (await call('/mentions', { cookie: await pass(ANN) })).json();
+    assert.deepEqual(list.filter((m) => m.sign === '#').map(({ name, group, kind }) => [name, group, kind]), [['rules', undefined, 'text'], ['general', 'First', 'text'], ['General', 'First', 'voice'], ['chat', 'Second', 'text']]);
+    const link = await linker(env, member(ANN), '#');
+    assert.equal(link('#general #General #GENERAL'), `<#${id(33)}> <#${id(31)}> <#${id(33)}>`);
+    const { server } = await (await call('/dashboard/settings', { cookie: await pass(OWNER) })).json();
+    assert.deepEqual(server.channels.map((c) => c.name), ['rules', 'general', 'General', 'chat']);
+  } finally {
+    channels.splice(0, Infinity, ...before);
+  }
 });
 
 test('mentions are shown as names again, except for what this member can’t see', async () => {

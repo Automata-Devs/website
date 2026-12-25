@@ -1,11 +1,14 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icon";
 import { load, useMentions } from "@/components/mentions";
 import { box } from "@/components/ui/field";
 import type { Mention } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
+
+const kinds = { text: "Text", voice: "Voice", forum: "Forum", news: "Announcement", stage: "Stage" };
 
 /** The "@" or "#" someone is typing: where it starts, and what comes after it. */
 function typing(field: HTMLTextAreaElement) {
@@ -14,10 +17,11 @@ function typing(field: HTMLTextAreaElement) {
   return found && { at: found.index!, sign: found[1], word: found[2].toLowerCase() };
 }
 
-/** Names that start with the word come first. */
+/** Members whose name starts with the word come first. Channels stay in the order of Discord. */
 function search(all: Mention[], sign: string, word: string) {
   const places = (m: Mention) => [m.name, m.shown ?? ""].map((name) => name.toLowerCase().indexOf(word)).filter((at) => at >= 0);
-  return all.filter((m) => m.sign === sign && places(m).length).sort((a, b) => Number(places(a)[0] > 0) - Number(places(b)[0] > 0)).slice(0, 8);
+  const fits = all.filter((m) => m.sign === sign && places(m).length);
+  return sign === "#" ? fits : fits.sort((a, b) => Number(places(a)[0] > 0) - Number(places(b)[0] > 0)).slice(0, 8);
 }
 
 // shortcut: older Safari on iPhones puts 3px beside the text of a textarea, remove when nobody uses a Safari from before field-sizing
@@ -58,8 +62,9 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
     const all = await load();
     // The text can have changed while the list was loading.
     const now = field.current && document.activeElement === field.current && typing(field.current);
-    setFound(now ? search(all, now.sign, now.word) : []);
-    setActive(0);
+    const next = now ? search(all, now.sign, now.word) : [];
+    setFound(next);
+    setActive(Math.max(0, next.findIndex((m) => now && m.name.toLowerCase().startsWith(now.word))));
   };
 
   const pick = ({ sign, name }: Mention) => {
@@ -101,13 +106,19 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
           <Popover.Positioner anchor={field} align="start" sideOffset={12} collisionPadding={16} className="z-50 w-(--anchor-width) max-w-96 outline-none">
             <Popover.Popup role="listbox" id={id} aria-label="Mention" initialFocus={false} finalFocus={false} className="max-h-[min(20.5rem,var(--available-height))] overflow-y-auto overscroll-contain rounded-panel border-2 border-foreground bg-background p-2 text-foreground outline-none">
               {found.map((m, i) => (
-                // Pressing must not take the focus from the text.
-                <div key={i} id={`${id}-${i}`} role="option" aria-selected={i === active} ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
-                  onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => setActive(i)} onClick={() => pick(m)}
-                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-4 py-2 select-none aria-selected:bg-foreground aria-selected:text-background">
-                  <span className="min-w-0 truncate font-bold">{m.sign}{m.name}</span>
-                  {m.shown && m.shown !== m.name && <span className="min-w-0 truncate">{m.shown}</span>}
-                </div>
+                <Fragment key={i}>
+                  {m.group && m.group !== found[i - 1]?.group && <p role="presentation" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} className="truncate px-4 pt-3 pb-1 text-base text-muted-foreground">{m.group}</p>}
+                  {/* Pressing must not take the focus from the text. */}
+                  <div id={`${id}-${i}`} role="option" aria-selected={i === active} ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+                    onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => setActive(i)} onClick={() => pick(m)}
+                    className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-4 py-2 select-none aria-selected:bg-foreground aria-selected:text-background">
+                    {/* The channel's icon stands in for the "#". A picture that doesn't load leaves an empty circle. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- Small already, and Next.js can't resize on a static site. */}
+                    {m.kind ? <Icon name={`channel-${m.kind}`} label={`${kinds[m.kind]} channel`} className="size-6" /> : <span className="size-8 shrink-0 overflow-hidden rounded-full bg-border"><img src={m.picture} alt="" className="size-full" /></span>}
+                    <span className="min-w-0 truncate font-bold">{m.name}</span>
+                    {m.shown && m.shown !== m.name && <span className="min-w-0 truncate">{m.shown}</span>}
+                  </div>
+                </Fragment>
               ))}
             </Popover.Popup>
           </Popover.Positioner>
