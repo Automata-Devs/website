@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { beforeEach, mock, test } from 'node:test';
+import { access } from '../../src/lib/dashboard.ts';
 import { addDays, dayName, daysProblem, kinds, lasts, reach, today } from '../../src/lib/leave.ts';
 import { roles } from '../../src/lib/roles.ts';
 import { defaults, features } from '../../src/lib/settings.ts';
@@ -51,6 +52,7 @@ beforeEach(async () => {
     if (no) return Response.json({ code: 1 }, { status: no });
     if (method === 'GET') {
       if (path === `/guilds/${G}`) return Response.json(guild);
+      if (path === `/guilds/${G}/members`) return Response.json(Object.entries(members).map(([user, roles]) => ({ user: { id: user, username: 'x', bot: user === BOT }, roles })));
       if (path === `/guilds/${G}/channels`) return Response.json([]);
       if (path === '/applications/@me') return Response.json({ flags });
       if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
@@ -82,9 +84,9 @@ async function send(body) {
 }
 const base = (who, permissions) => ({ id: '1', token: 'tok', guild_id: G, channel: { id: CHANNEL, type: 0 }, member: { user: { id: who, username: `user${who.slice(-1)}` }, roles: members[who] ?? [], permissions, joined_at: '2026-01-01T00:00:00Z' } });
 const resolved = (...who) => ({ users: Object.fromEntries(who.map((u) => [u, { id: u, username: 'x' }])), members: Object.fromEntries(who.filter((u) => members[u]).map((u) => [u, { roles: members[u], permissions: '0', joined_at: '2026-01-01T00:00:00Z' }])) });
-const command = (name, options = {}, { who = ANN, permissions = '0', sub, type = 2 } = {}) => {
+const command = (name, options = {}, { who = ANN, permissions = '0', sub, group, type = 2 } = {}) => {
   const list = Object.entries(options).map(([key, value]) => ({ name: key, type: 3, value }));
-  return send({ ...base(who, permissions), type, data: { name, type: 1, options: sub ? [{ type: 1, name: sub, options: list }] : list, resolved: resolved(...Object.values(options).filter((v) => members[v])) } });
+  return send({ ...base(who, permissions), type, data: { name, type: 1, options: group ? [{ type: 2, name: group, options: [{ type: 1, name: sub, options: list }] }] : sub ? [{ type: 1, name: sub, options: list }] : list, resolved: resolved(...Object.values(options).filter((v) => members[v])) } });
 };
 const click = (custom_id, { who = ANN, permissions = '0', values, message = { id: '9', channel_id: CHANNEL, components: [], embeds: [], content: '' } } = {}) => send({ ...base(who, permissions), type: 3, data: { custom_id, values }, message });
 const submit = (custom_id, fields, { who = ANN, permissions = '0', message } = {}) => send({ ...base(who, permissions), type: 5, message, data: { custom_id, components: Object.entries(fields).map(([key, value]) => ({ type: 18, component: { custom_id: key, ...(Array.isArray(value) ? { values: value } : { value }) } })) } });
@@ -995,4 +997,62 @@ test('/purge deletes as many messages as asked, also of one person far back, and
   assert.equal(calls.filter((c) => c.method === 'DELETE' || c.path.endsWith('bulk-delete')).length, before);
   assert.equal(rows('dashboard_log').length, 3);
   assert.equal(commandsFor(await readSettings(env)).find((c) => c.name === 'purge').default_member_permissions, String(1n << 13n));
+});
+
+test('/role add gives a role to one member, by the rules of Discord', async () => {
+  const add = (options, who = MOD, permissions = String(1n << 28n)) => command('role', options, { who, permissions, group: 'add', sub: 'user' });
+  const gave = () => calls.filter((c) => c.method === 'PUT').map((c) => c.path);
+  const moderator = guild.roles.find((r) => r.id === ROLE.staff);
+  // Manage Roles in only this channel is something else
+  assert.match(result(await add({ user: ANN, role: ROLE.low })), /in the whole server/);
+  moderator.permissions = String((1n << 40n) | (1n << 28n));
+  assert.match(result(await add({ user: ANN, role: ROLE.low })), /now has/);
+  assert.deepEqual(gave(), [`/guilds/${G}/members/${ANN}/roles/${ROLE.low}`]);
+  assert.match(rows('dashboard_log')[0].fields, /Gave News, x/);
+
+  assert.match(result(await add({ user: ANN, role: ROLE.staff })), /below your own highest/);
+  assert.match(result(await add({ user: ANN, role: ROLE.high }, OWNER, ALL)), /above my own role/);
+  guild.roles[1].permissions = String(1n << 2n);
+  assert.match(result(await add({ user: ANN, role: ROLE.low })), /staff permissions that you don’t have/);
+  members[ANN] = [ROLE.low];
+  assert.match(result(await add({ user: ANN, role: ROLE.low }, OWNER, ALL)), /already has/);
+  assert.match(result(await add({ user: id(99), role: ROLE.low }, OWNER, ALL)), /aren’t in this server/);
+  assert.match(result(await add({ user: ANN, role: ROLE.low }, ANN, '0')), /can’t use this/);
+  assert.equal(gave().length, 1);
+});
+
+test('/role add all asks first, skips bots and who has it, and goes on later when Discord wants a break', async () => {
+  const boss = { who: OWNER, permissions: ALL };
+  const ask = (role) => command('role', { role }, { ...boss, group: 'add', sub: 'all' });
+  const gave = () => calls.filter((c) => c.method === 'PUT').map((c) => c.path.match(/members\/(\d+)/)[1]);
+  members[MOD] = [ROLE.staff, ROLE.low];
+
+  // Roles that open the server or the dashboard, and roles that can moderate, never go to everyone
+  assert.match(result(await ask(ROLE.staff)), /staff permissions/);
+  await settings('welcome', { roles: [ROLE.low] });
+  assert.match(result(await ask(ROLE.low)), /passed the bot check/);
+  await settings('welcome', { roles: [] });
+  await writeStored(env, 'access', { ...defaults(access), leave: [ROLE.low] }, { id: OWNER });
+  assert.match(result(await ask(ROLE.low)), /staff role on the dashboard/);
+  await writeStored(env, 'access', defaults(access), { id: OWNER });
+
+  const asked = result(await ask(ROLE.low));
+  assert.match(asked, /Give it to 3 members/);
+  assert.deepEqual(gave(), []);
+  const go = asked.match(/role-all:\d+/)[0];
+  assert.match(result(await click(go, { who: ANN, permissions: ALL })), /too old/);
+
+  // Discord stops at Bob, who is the last one
+  refuse = (method, path) => (method === 'PUT' && path.includes(BOB) ? 429 : null);
+  assert.match(result(await click(go, boss)), /2 members got .* and 1 more/);
+  assert.deepEqual(gave(), [OWNER, ANN]);
+  members[OWNER] = members[ANN] = [ROLE.low];
+  assert.match(result(await click(go, boss)), /too old/);
+
+  refuse = () => null;
+  await runJobs(env);
+  assert.deepEqual(gave(), [OWNER, ANN, BOB]);
+  assert.match(JSON.stringify(calls.at(-1).body), /\*\*News\*\* to 3 members/);
+  assert.equal(rows('jobs').length, 0);
+  assert.equal(rows('dashboard_log').filter((r) => r.fields.includes('Gave News to everyone')).length, 1);
 });
