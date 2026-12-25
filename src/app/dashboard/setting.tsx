@@ -141,4 +141,4 @@ export const Setting = (props: Parameters<typeof Control>[0]) => (
   </div>
 );
 
-export { Select, channelsOf };
+export { Select, channelsOf, rolesOf };

@@ -2,7 +2,9 @@ import { features, type Feature } from "./settings.ts";
 import { website, type OwnFeature, type Site, type Values } from "./website.ts";
 
 export type AnyFeature = Feature | OwnFeature;
-export type Area = AnyFeature["area"];
+/** The parts of the dashboard that show people and numbers instead of settings. */
+export const places = ["applications", "members", "analytics"] as const;
+export type Area = AnyFeature["area"] | (typeof places)[number];
 
 /** Who can open the dashboard. Only administrators of the server can change this. */
 export const access = {
@@ -11,6 +13,10 @@ export const access = {
     { id: "website", type: "roles", label: "Website", hint: "These roles can change the website.", default: [] },
     { id: "bot", type: "roles", label: "Bot", hint: "These roles can change what the bot does.", default: [] },
     { id: "server", type: "roles", label: "Server", hint: "These roles can change our Discord server through the bot.", default: [] },
+    { id: "applications", type: "roles", label: "Applications", hint: "These roles can read staff applications, with the personal answers. Deciding also needs Manage Server in Discord.", default: [] },
+    { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
+    { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
+    { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff. When empty, everyone with a role that can moderate or manage the server.", default: [] },
   ],
 } as const satisfies OwnFeature;
 
@@ -55,3 +61,29 @@ export type Dashboard = {
   open: number;
   log: LogEntry[];
 };
+
+/** What someone can do with members, which is what their roles in Discord allow. */
+export type Can = Record<"decide" | "approve" | "roles" | "timeout" | "kick" | "ban" | "fire", boolean>;
+
+export type Person = { id: string; name: string; shown?: string; bot: boolean; joined: string; roles: string[]; staff: boolean; timeout?: string };
+/** What GET /dashboard/members answers. */
+export type Members = { members: Person[]; can: Can; /** Roles this person can give and take. */ give: string[] };
+
+export type Case = { id: number; kind: string; reason: string | null; by: string; until: number | null; at: number };
+
+export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null };
+/** What GET /dashboard/applications answers. */
+export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
+export type Answers = { answers: { name: string; value: string }[] | null };
+
+export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
+/** What GET /dashboard/analytics answers. Oldest day first. */
+export type Analytics = { members: number; online: number; staff: number | null; days: Day[]; since: string | null; decisions: Record<string, number>; cases: Record<string, number>; tickets: Record<string, number> };
+
+/** What POST /dashboard/act takes. */
+export type Action =
+  | { do: "approve"; application: string; role: string; reason?: string }
+  | { do: "deny"; application: string; again: boolean; reason?: string }
+  | { do: "warn" | "timeout" | "untimeout" | "kick" | "ban"; user: string; minutes?: number; reason?: string }
+  | { do: "give" | "take"; user: string; role: string }
+  | { do: "fire"; user: string; role?: string; again: boolean; reason?: string };

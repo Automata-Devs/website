@@ -4,11 +4,11 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import type { IconName } from "@/lib/icons";
-import { useSite } from "@/lib/live";
+import { useDashboardOpen, useSite } from "@/lib/live";
 import { projects } from "@/lib/site";
 import type { Site } from "@/lib/website";
 
-const groups = ({ links, projects: { shown } }: Site): { title: string; links: { name: string; href: string; icon?: IconName }[] }[] => [
+const groups = ({ links, projects: { shown } }: Site, staff: boolean): { title: string; links: { name: string; href: string; icon?: IconName }[] }[] => [
   { title: "Projects", links: projects.filter((p) => shown.includes(p.slug)).map((p) => ({ name: p.name, href: `/projects/${p.slug}` })) },
   {
     title: "Organization",
@@ -17,7 +17,7 @@ const groups = ({ links, projects: { shown } }: Site): { title: string; links: {
       { name: "Join us", href: "/join" },
       { name: "Impressum", href: "/impressum" },
       { name: "Privacy", href: "/privacy" },
-      { name: "Staff dashboard", href: "/dashboard" },
+      ...(staff ? [{ name: "Staff dashboard", href: "/dashboard" }] : []),
     ],
   },
   {
@@ -35,13 +35,14 @@ const groups = ({ links, projects: { shown } }: Site): { title: string; links: {
 
 export function Footer() {
   const site = useSite();
+  const staff = useDashboardOpen();
   return (
     // On a short page it fills the rest of a tall screen.
     <footer className="ink grow">
       <div className="page py-16">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
           <Logo className="w-16 max-md:col-span-2" />
-          {groups(site).map(({ title, links }) => (
+          {groups(site, staff).map(({ title, links }) => (
             <nav key={title} aria-label={title}>
               <h2 className="text-body">{title}</h2>
               <ul className="mt-2">

@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
-import { useSite } from "@/lib/live";
+import { useDashboardOpen, useSite } from "@/lib/live";
 import { projects } from "@/lib/site";
 
 export function Header() {
+  const staff = useDashboardOpen();
   const { shown } = useSite().projects;
   const listed = projects.filter((p) => shown.includes(p.slug));
   return (
@@ -30,6 +31,7 @@ export function Header() {
           <MenuGroup title="Staff">
             <MenuLink href="/roles" icon="roles">Staff roles</MenuLink>
             <MenuLink href="/staff" icon="apply">Staff application</MenuLink>
+            {staff && <MenuLink href="/dashboard" icon="lock">Staff dashboard</MenuLink>}
           </MenuGroup>
           <MenuGroup beside>
             <MenuLink href="/impressum">Impressum</MenuLink>

@@ -1,9 +1,11 @@
 import { canApply, readAnswers } from '../src/lib/application.ts';
+import { places } from '../src/lib/dashboard.ts';
 import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
-import { dashboard, readSite } from './dashboard.js';
+import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
 import { readSettings } from './settings.ts';
+import { countMembers, countVisit } from './team.ts';
 
 export { Presence } from './bot/presence.ts';
 
@@ -165,11 +167,15 @@ async function respond(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
-  if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && url.pathname === '/dashboard/post')) return dashboard(request, env, await session(request, env));
+  if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
+  if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {
     if (['/login', '/callback', '/apply'].includes(url.pathname) && !(await env.SIGNIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) return problem('busy');
-    if (url.pathname === '/site.json') return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
+    if (url.pathname === '/site.json') {
+      ctx.waitUntil(countVisit(env).catch((error) => console.error('visit', error)));
+      return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
+    }
     if (url.pathname === '/staff/me') return await status(request, env);
     // Another website can't sign anyone out.
     if (url.pathname === '/logout') return redirect(url.searchParams.get('to') === 'dashboard' ? DASHBOARD : START, request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
@@ -194,7 +200,8 @@ async function respond(request, env, ctx) {
 const handler = {
   // Every minute: what is due, such as reminders. Every 15 minutes: keeps the bot online and its commands up to date.
   async scheduled(event, env) {
-    await (event.cron === '* * * * *' ? runJobs(env) : tick(env));
+    if (event.cron === '* * * * *') return runJobs(env);
+    await Promise.all([tick(env), countMembers(env).catch((error) => console.error('members', error))]);
   },
   async fetch(request, env, ctx) {
     const answer = await respond(request, env, ctx);

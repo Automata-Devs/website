@@ -41,7 +41,7 @@ async function above(env: Env, role: Role) {
 }
 
 /** Runs /fire and returns the private answer for the person who used it. */
-async function fire(use: Use): Promise<Component> {
+export async function fire(use: Use): Promise<Component> {
   const { env, values, picked: { users = {}, members = {}, roles = {} } } = use;
   const id = String(values.user), given = values.role as string | undefined, target = `<@${id}>`;
   if (id === use.user.id) throw new Problem('You can’t fire yourself.');
@@ -107,32 +107,47 @@ async function decide(use: Use, action: 'approve' | 'deny'): Promise<Answer> {
   const role = roleId ? use.picked.roles?.[roleId] : undefined;
   if (action === 'approve') {
     if (!role) return no('Choose a role first.');
-    const why = locked(env, role) ?? ((await above(env, role)) ? 'it’s above my own role. Move my role above it in Server Settings > Roles, or choose another role' : undefined);
+    const why = await cannotGive(env, role);
     if (why) return no(`I can’t give **${role.name}**, because ${why}.`);
   }
   // [value]: forms that were opened before the last update still answer with a list
   const status = action === 'approve' ? 'approved' : [use.values.again].flat()[0] === 'no' ? 'blacklisted' : 'denied';
-  const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id').bind(status, use.user.id, role?.name ?? null, role ? roleId! : null, id).first<{ user_id: string }>();
-  if (!row) return no('Someone already decided on this application.');
+  const done = await settle(env, id, { status, role, reason, by: use.user });
+  if (!done) return no('Someone already decided on this application.');
+  const note = (content: string) => fetch(`${API}/webhooks/${env.DISCORD_CLIENT_ID}/${event.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(words(content, [], { flags: EPHEMERAL })) });
+  use.later(done.finish().then((problems) => Promise.all(problems.map(note))));
+  return { type: 7, data: { ...done.message, embeds: event.message!.embeds } };
+}
 
+export type Decision = { status: 'approved' | 'denied' | 'blacklisted'; role?: Role; reason?: string; by: { id: string; username: string } };
+
+/** Why the bot can't give this role to someone who is approved. */
+export const cannotGive = async (env: Env, role: Role) =>
+  locked(env, role) ?? ((await above(env, role)) ? 'it’s above my own role. Move my role above it in Server Settings > Roles, or choose another role' : undefined);
+
+/** Decides on an application, once. finish() gives the role, tells the applicant and answers with what went wrong. */
+export async function settle(env: Env, id: string, { status, role, reason, by }: Decision) {
+  const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id').bind(status, by.id, role?.name ?? null, role?.id ?? null, id).first<{ user_id: string }>();
+  if (!row) return null;
   const text = {
     approved: `Good news! Your application to the **Automata Devs** staff team was **approved**. Your role is **${role?.name}**. The team will contact you with the next steps.`,
     denied: `Your application to the **Automata Devs** staff team wasn’t accepted this time. It’s not the end of the world! You can improve your answers and apply again: ${env.ORIGIN}${START}`,
     blacklisted: 'Your application to the **Automata Devs** staff team was **denied**, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.',
   }[status] + (reason ? `\n\n**Reason:** ${reason}` : '')
     + (role ? `\n\n${guide(role.name) ? guideText(guide(role.name)!) : `What each role does: <${env.ORIGIN}/roles>`}` : '');
-  const note = (content: string) => fetch(`${API}/webhooks/${env.DISCORD_CLIENT_ID}/${event.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(words(content, [], { flags: EPHEMERAL })) });
-  use.later((async () => {
+  const finish = async () => {
+    const problems: string[] = [];
     if (role) {
-      await giveRole(env, row.user_id, roleId!, `Staff application approved by ${use.user.username}`).catch(async (error) => {
+      await giveRole(env, row.user_id, role.id, `Staff application approved by ${by.username}`).catch((error) => {
         console.error(error);
-        await note(`I couldn’t give <@${row.user_id}> the role <@&${roleId}>. Please give it by hand. I need the Manage Roles permission, and my own role must be above that role in the server settings.`);
+        problems.push(`I couldn’t give <@${row.user_id}> the role <@&${role.id}>. Please give it by hand. I need the Manage Roles permission, and my own role must be above that role in the server settings.`);
       });
     }
-    if (!(await dm(env, row.user_id, words(text)).catch(() => null))) await note(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
-  })());
-  const outcome = { approved: `**approved** as <@&${roleId}>`, denied: '**denied**', blacklisted: '**denied and blacklisted**' }[status];
-  return { type: 7, data: words(`Application from <@${row.user_id}> ${outcome} by <@${use.user.id}>${reason ? `\n**Reason:** ${reason}` : ''}`, status === 'blacklisted' ? unblockRow(id) : [], { embeds: event.message!.embeds }) };
+    if (!(await dm(env, row.user_id, words(text)).catch(() => null))) problems.push(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
+    return problems;
+  };
+  const outcome = { approved: `**approved** as <@&${role?.id}>`, denied: '**denied**', blacklisted: '**denied and blacklisted**' }[status];
+  return { finish, message: words(`Application from <@${row.user_id}> ${outcome} by <@${by.id}>${reason ? `\n**Reason:** ${reason}` : ''}`, status === 'blacklisted' ? unblockRow(id) : []) };
 }
 
 export const applications: Part = {

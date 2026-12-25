@@ -34,7 +34,8 @@ async function allowed(use: Use, target: string) {
   return { outranked: rank(guild, me.roles) <= theirs, admin: !!(BigInt(member.permissions ?? 0) & permission.admin) };
 }
 
-async function act(use: Use, kind: Kind, target: string, reason: string | null, length?: number, wipe = 0): Promise<Component> {
+/** Warns, times out, kicks or bans someone. The answer is what the person who did it reads. */
+export async function act(use: Use, kind: Kind, target: string, reason: string | null, length?: number, wipe = 0): Promise<Component> {
   const { env, settings } = use;
   const found = kind === 'unban' ? undefined : await allowed(use, target);
   if (!found && !['ban', 'unban'].includes(kind)) throw new Problem('They aren’t in this server.');
