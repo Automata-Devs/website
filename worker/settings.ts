@@ -43,7 +43,7 @@ const WORDS = 'Automata Devs: blocked words';
 const INVITES = 'Automata Devs: invites';
 const LINKS = 'Automata Devs: scam links';
 const SECRETS = 'Automata Devs: leaked secrets';
-/** Discord reads these as Rust does, at most 10 per rule and 260 characters each. */
+/** Discord reads these as Rust does, at most 10 per rule and 260 characters each. \w also means letters of other alphabets there, and repeating it is too big for Discord. */
 export const patterns = {
   links: [
     // discordnitro.com, but not discord.gift or discordapp.com
@@ -53,8 +53,8 @@ export const patterns = {
     '(?i)\\[[^\\]\\n]*(?:https?://|discord\\.(?:com|gg|gift)|steamcommunity\\.com|roblox\\.com)[^\\]\\n]*\\]\\(<?https?://',
   ],
   secrets: [
-    '\\b[MNO][\\w-]{23,27}\\.[\\w-]{6}\\.[\\w-]{27,40}',
-    '(?i)discord(?:app)?\\.com/api/(?:v\\d+/)?webhooks/\\d+/[\\w-]{30,}',
+    '\\b[MNO][A-Za-z0-9_-]{23,27}\\.[A-Za-z0-9_-]{6}\\.[A-Za-z0-9_-]{27}',
+    '(?i)discord(?:app)?\\.com/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]{30}',
     '\\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|AKIA[0-9A-Z]{16}\\b)',
     '-----BEGIN [A-Z ]*PRIVATE KEY-----',
   ],
