@@ -31,11 +31,14 @@ const Missing = ({ id, show, children }: { id: string; show: boolean; children: 
   <p id={`${id}-missing`} className="mt-3 flex items-center gap-2 font-bold empty:hidden">{show && <><Icon name="error" />{children}</>}</p>
 );
 
+/** Marks what has to be answered. Screen readers hear "required" from the field itself. */
+const Required = () => <span aria-hidden className="text-required"> *</span>;
+
 /** One question: the words on the left, the answer on the right. */
 const Row = ({ id, ask, hint, optional, group, children }: Pick<Question, "id" | "ask" | "hint" | "optional"> & { group?: boolean; children: React.ReactNode }) => (
-  <div className="grid gap-x-16 gap-y-4 border-t py-8 md:grid-cols-2" {...(group && { role: "radiogroup", "aria-labelledby": `${id}-ask`, "aria-describedby": `${id}-missing` })}>
+  <div className="grid gap-x-16 gap-y-4 border-t py-8 md:grid-cols-2" {...(group && { role: "radiogroup", "aria-required": !optional, "aria-labelledby": `${id}-ask`, "aria-describedby": `${id}-missing` })}>
     <div className="max-w-[34ch]">
-      {group ? <p id={`${id}-ask`} className="text-item font-bold">{ask}</p> : <label htmlFor={id} className="block text-item font-bold">{ask}</label>}
+      {group ? <p id={`${id}-ask`} className="text-item font-bold">{ask}{!optional && <Required />}</p> : <label htmlFor={id} className="block text-item font-bold">{ask}{!optional && <Required />}</label>}
       {(hint || optional) && <p id={`${id}-hint`} className="mt-1 text-muted-foreground">{[hint, optional && "You can skip this one."].filter(Boolean).join(" ")}</p>}
     </div>
     <div className="min-w-0">{children}</div>
@@ -56,7 +59,8 @@ const Pills = ({ id, options, picked }: { id: string; options: string[]; picked?
 const RolePicker = ({ picked }: { picked?: string }) => {
   const open = useSite().applications.roles;
   return (
-    <div role="radiogroup" aria-labelledby="page-2" aria-describedby="role-missing">
+    <div role="radiogroup" aria-required aria-labelledby="role-ask" aria-describedby="role-missing">
+      <p id="role-ask" className="border-t py-5 text-item font-bold">{questions.role[0].ask}<Required /></p>
       {roles.filter((r) => open.includes(r.name)).map((r) => (
         <label key={r.name} className="relative flex cursor-pointer items-center gap-5 border-t py-5">
           <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
@@ -95,7 +99,8 @@ const Progress = ({ page }: { page: number }) => (
 /** One page of the form. The others stay in the document, so the form always holds every answer. */
 const Page = ({ number, page, children }: { number: number; page: number; children: React.ReactNode }) => (
   <section data-page={number} hidden={number !== page} aria-labelledby={`page-${number}`}>
-    <h1 id={`page-${number}`} tabIndex={-1} className="mb-6 text-name outline-none md:mb-8">{pages[number - 1]}</h1>
+    <h1 id={`page-${number}`} tabIndex={-1} className="text-name outline-none">{pages[number - 1]}</h1>
+    <p className="mt-3 mb-6 text-muted-foreground md:mb-8">Everything with a red<Required /><span className="sr-only"> star</span> is required.</p>
     <div className="border-b">{children}</div>
   </section>
 );
@@ -220,7 +225,7 @@ function Form({ name }: { name: string }) {
                 <label className="relative flex min-h-11 cursor-pointer items-start gap-4 font-bold">
                   <input type="checkbox" name={id} value="yes" required defaultChecked={Boolean(draft[id])} aria-invalid={missing.includes(id) || undefined} aria-describedby={`${id}-missing`} className={cover} />
                   <Tick />
-                  <span>{text}</span>
+                  <span>{text}<Required /></span>
                 </label>
                 {id === "rules" && <SiteLink to="rules" target="_blank" rel="noreferrer" className="text-link ml-11">Read the server rules</SiteLink>}
                 <Missing id={id} show={missing.includes(id)}>Tick this box to go on.</Missing>
