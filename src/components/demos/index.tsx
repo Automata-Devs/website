@@ -1,6 +1,5 @@
 "use client";
 
-import { SampleCard } from "@/components/big-list";
 import type { Project } from "@/lib/site";
 import { CogwrightDemo } from "./cogwright";
 import { KeykeepDemo } from "./keykeep";
@@ -17,5 +16,9 @@ const demos = {
 /** What each project really looks like. Runs in the page and sends nothing anywhere. */
 export function Demo({ slug }: { slug: Project["slug"] }) {
   const Current = demos[slug];
-  return <SampleCard><Current /></SampleCard>;
+  return (
+    <section aria-label="Preview" className="rounded-panel bg-card px-4 py-8 md:py-16">
+      <Current />
+    </section>
+  );
 }

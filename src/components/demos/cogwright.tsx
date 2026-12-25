@@ -89,7 +89,7 @@ export function CogwrightDemo() {
   const { name, Reply } = commands[picked];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto w-full max-w-2xl flex flex-col gap-6">
       <div role="group" aria-label="Try a command" className="flex flex-wrap gap-2">
         {commands.map((c, i) => (
           <Button key={c.name} variant={i === picked ? "default" : "outline"} aria-pressed={i === picked} onClick={() => setPicked(i)}>
@@ -99,9 +99,9 @@ export function CogwrightDemo() {
       </div>
       <div
         aria-live="polite"
-        className="min-h-80 rounded-2xl bg-[#313338] p-4 font-[gg_sans,Noto_Sans,Helvetica_Neue,Helvetica,Arial,sans-serif] text-base leading-snug text-[#dbdee1]"
+        className="min-h-80 rounded-panel bg-[#313338] p-4 font-[gg_sans,Noto_Sans,Helvetica_Neue,Helvetica,Arial,sans-serif] text-base leading-snug text-[#dbdee1]"
       >
-        <div key={name} className="fade-up">
+        <div key={name}>
           {/* A role panel is posted as its own message, not as a reply. */}
           {name !== "role-panel" && (
             <p className="mb-1 flex items-center gap-1.5 pl-13 text-sm text-[#b5bac1]">

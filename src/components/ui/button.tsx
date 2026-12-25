@@ -3,18 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full text-center font-semibold transition-[background-size,color,scale] duration-500 ease-glide hover:scale-103 active:scale-97 active:duration-150 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-button text-center font-semibold transition-[background-color,border-color,color,translate] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "bg-foreground text-background",
-        // The fill comes up from the bottom edge.
-        outline:
-          "border-2 border-foreground bg-linear-to-t from-foreground to-foreground bg-size-[100%_0%] bg-bottom bg-no-repeat bg-origin-border hover:bg-size-[100%_100%] hover:text-background",
+        default: "bg-foreground text-background hover:bg-foreground/85",
+        outline: "border border-foreground hover:bg-card",
       },
       size: {
-        default: "px-5 py-2 text-base",
-        lg: "px-8 py-4 text-lg md:text-xl",
+        default: "px-4 py-2 text-base",
+        lg: "min-h-12 px-6 py-3",
       },
     },
     defaultVariants: { variant: "default", size: "default" },
