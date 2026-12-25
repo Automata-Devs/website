@@ -3,10 +3,9 @@ import { permission } from '../discord.ts';
 import { readSettings, saveSettings } from '../settings.ts';
 import { form, Problem, slow, whisper, type Handler, type Part, type Use } from './kit.ts';
 import { postPanel, type Panel } from './panels.ts';
-import { button, card, cut, emoji, emojiNames, emojiOf, input, label, line, plain, row, text, type Component, type Input } from './ui.ts';
+import { button, card, cut, emoji, icon, input, label, line, plain, row, text, type Component, type Input } from './ui.ts';
 
 type Values = Record<string, Value>;
-type Emoji = (typeof emojiNames)[number];
 const PER_FORM = 5;
 const mine: Feature[] = features.filter((f) => f.area === 'bot');
 const find = (id: string) => {
@@ -14,7 +13,6 @@ const find = (id: string) => {
   if (!feature) throw new Problem('This setting no longer exists.');
   return feature;
 };
-const iconOf = (f: Feature) => (emojiNames.includes(emojiOf(f.icon)) ? emojiOf(f.icon) : 'bot') as Emoji;
 /** Tables don't fit in a Discord form, so those are only on the dashboard. The "on" switch has its own button. */
 const editable = (f: Feature) => f.fields.filter((field) => field.type !== 'rows' && field.id !== 'on');
 
@@ -34,23 +32,23 @@ function shown(field: Field, value: Value): string {
   }
 }
 
-const picker = (current?: string): Component => row({ type: 3, custom_id: 'settings', placeholder: 'Choose a feature', options: mine.map((f) => ({ label: f.name, value: f.id, description: cut(f.about, 100), default: f.id === current, ...emoji(iconOf(f)) })) });
+const picker = (current?: string): Component => row({ type: 3, custom_id: 'settings', placeholder: 'Choose a feature', options: mine.map((f) => ({ label: f.name, value: f.id, description: cut(f.about, 100), default: f.id === current, ...emoji(f.icon) })) });
 
 function overview(use: Use): Component {
   const state = mine.filter((f) => f.fields[0].id === 'on').map((f) => ({ name: f.name, on: (use.settings as unknown as Record<string, { on: boolean }>)[f.id].on }));
   const names = (on: boolean) => state.filter((f) => f.on === on).map((f) => f.name).join(', ') || 'nothing';
-  return card('style', 'Settings', `**On** ${names(true)}\n**Off** ${names(false)}`, [picker()]);
+  return card('style', 'Settings', `${icon('check')}**On** ${names(true)}\n${icon('close')}**Off** ${names(false)}`, [picker()]);
 }
 
 function page(f: Feature, values: Values): Component {
   const fields = editable(f);
   const forms = Math.ceil(fields.length / PER_FORM);
   const lines = f.fields.filter((field) => field.id !== 'on').map((field) => `**${field.label}**\n${shown(field, values[field.id])}`);
-  return card(iconOf(f), f.name, f.about, [
+  return card(f.icon, f.name, f.about, [
     line(), ...(lines.length ? [text(cut(lines.join('\n'), 3000))] : []),
-    row(...('on' in values ? [button(`settings-on:${f.id}:${values.on ? 0 : 1}`, values.on ? 'Switch off' : 'Switch on', values.on ? 'plain' : 'good')] : []),
-      ...Array.from({ length: forms }, (_, i) => button(`settings-edit:${f.id}:${i}`, forms > 1 ? `Change, part ${i + 1}` : 'Change', 'main')),
-      ...(f.id === 'tickets' || f.id === 'rolemenu' ? [button(`panel:${f.id}`, 'Post it in this channel')] : [])),
+    row(...('on' in values ? [button(`settings-on:${f.id}:${values.on ? 0 : 1}`, values.on ? 'Switch off' : 'Switch on', values.on ? 'plain' : 'good', values.on ? 'close' : 'check')] : []),
+      ...Array.from({ length: forms }, (_, i) => button(`settings-edit:${f.id}:${i}`, forms > 1 ? `Change, part ${i + 1}` : 'Change', 'main', 'edit')),
+      ...(f.id === 'tickets' || f.id === 'rolemenu' ? [button(`panel:${f.id}`, 'Post it in this channel', 'plain', 'promote')] : [])),
     picker(f.id),
   ]);
 }

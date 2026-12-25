@@ -1,7 +1,8 @@
+import type { IconName } from '../../src/lib/icons.ts';
 import { projects, site } from '../../src/lib/site.ts';
 import { guildOf, type Member } from '../discord.ts';
 import { say, slow, update, whisper, type Command, type Part, type Use } from './kit.ts';
-import { born, card, cut, emoji, emojiOf, icon, line, linkButton, row, text, when, type Component } from './ui.ts';
+import { born, card, cut, emoji, icon, line, linkButton, row, text, when, type Component } from './ui.ts';
 import { commandsFor } from './parts.ts';
 
 const avatar = (user: { id: string; avatar?: string | null }) => user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.webp?size=256` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
@@ -9,38 +10,38 @@ const avatar = (user: { id: string; avatar?: string | null }) => user.avatar ? `
 function overview(): Component {
   return card('code', 'What we make', site.description, [
     line(),
-    text(projects.map((p) => `${icon(emojiOf(p.slug))}**${p.name}**  ·  ${p.kind}\n-# ${p.summary}`).join('\n\n')),
-    row({ type: 3, custom_id: 'project', placeholder: 'Look at a project', options: projects.map((p) => ({ label: p.name, value: p.slug, description: p.kind, ...emoji(emojiOf(p.slug)) })) }),
-    row(linkButton(site.url, 'Website', 'link'), linkButton(site.github, 'GitHub', 'github')),
+    text(projects.map((p) => `${icon(p.slug)}**${p.name}**  ·  ${p.kind}\n-# ${p.summary}`).join('\n\n')),
+    row({ type: 3, custom_id: 'project', placeholder: 'Look at a project', options: projects.map((p) => ({ label: p.name, value: p.slug, description: p.kind, ...emoji(p.slug) })) }),
+    row(linkButton(site.url, 'Website', 'home'), linkButton(site.github, 'GitHub', 'github')),
   ]);
 }
 
 function project(slug: string): Component {
   const p = projects.find((one) => one.slug === slug)!;
-  return card(emojiOf(p.slug), p.name, `${p.summary}\n-# ${p.status}`, [
+  return card(p.slug, p.name, `${p.summary}\n-# ${p.status}`, [
     line(),
-    text(p.features.map((f) => `**${f.title}**\n${f.text}`).join('\n\n')),
-    row(...(p.get ? [linkButton(p.get.href, p.get.label)] : []), linkButton(`${site.url}/projects/${p.slug}`, 'More about it', 'link'), linkButton(p.source, 'Source code', 'github')),
+    text(p.features.map((f) => `${icon(f.icon)}**${f.title}**\n${f.text}`).join('\n\n')),
+    row(...(p.get ? [linkButton(p.get.href, p.get.label, p.get.icon)] : []), linkButton(`${site.url}/projects/${p.slug}`, 'More about it', 'link'), linkButton(p.source, 'Source code', 'github')),
   ]);
 }
 
-const groups: [string, string[]][] = [
-  ['For everyone', ['projects', 'links', 'faq', 'server', 'user', 'help']],
-  ['Join in', ['suggest', 'poll', 'rank', 'leaderboard', 'roles', 'remind', 'reminders']],
-  ['Moderation', ['warn', 'timeout', 'kick', 'ban', 'unban', 'clear', 'slowmode', 'cases']],
-  ['Staff', ['announce', 'giveaway', 'fire', 'panel', 'settings']],
+const groups: [string, Record<string, IconName>][] = [
+  ['For everyone', { projects: 'code', links: 'link', faq: 'question', server: 'home', user: 'people', help: 'bot' }],
+  ['Join in', { suggest: 'idea', poll: 'poll', rank: 'levels', leaderboard: 'trophy', roles: 'roles', remind: 'clock', reminders: 'pending' }],
+  ['Moderation', { warn: 'error', timeout: 'clock', kick: 'logout', ban: 'blocked', unban: 'check', clear: 'trash', slowmode: 'pending', cases: 'gavel' }],
+  ['Staff', { announce: 'promote', giveaway: 'gift', fire: 'close', panel: 'point', settings: 'style' }],
 ];
 
 function help(use: Use): Component {
   const commands = commandsFor(use.settings).filter((c) => !c.type || c.type === 1).filter((c) => !c.default_member_permissions || use.can(BigInt(c.default_member_permissions)));
   const shown = groups.map(([title, names]) => {
-    const lines = names.flatMap((name) => commands.filter((c) => c.name === name).map((c) => `\`/${c.name}\`  ${c.description}`));
+    const lines = Object.entries(names).flatMap(([name, look]) => commands.filter((c) => c.name === name).map((c) => `${icon(look)}\`/${c.name}\`  ${c.description}`));
     return lines.length ? `**${title}**\n${lines.join('\n')}` : '';
   }).filter(Boolean);
   const reports = use.settings.reports.on && use.settings.reports.channel;
   return card('bot', 'What I can do', 'You only see what you can use.', [line(), text(shown.join('\n\n')),
     ...(reports ? [text('-# To report a message, press and hold it or right-click it, then choose Apps and Report message.')] : []),
-    row(linkButton(site.url, 'Website', 'link'))]);
+    row(linkButton(site.url, 'Website', 'home'), linkButton(site.discord, 'Invite a friend', 'discord'))]);
 }
 
 async function person(use: Use, id: string): Promise<Component> {
@@ -50,8 +51,8 @@ async function person(use: Use, id: string): Promise<Component> {
   const roles = member?.roles.map((r) => `<@&${r}>`) ?? [];
   return card(user.bot ? 'bot' : 'roles', user.global_name ? cut(user.global_name, 32).replace(/[*_~`|]/g, '\\$&') : user.username, `<@${id}>  ·  \`${user.username}\``, [
     line(),
-    text([`**On Discord since** ${when(created, 'D')} (${when(created)})`, member ? `**In this server since** ${when(Date.parse(member.joined_at), 'D')} (${when(Date.parse(member.joined_at))})` : 'Not in this server',
-      ...(roles.length ? [`**Roles** ${roles.slice(0, 20).join(' ')}${roles.length > 20 ? ` and ${roles.length - 20} more` : ''}`] : [])].join('\n')),
+    text([`${icon('discord')}**On Discord since** ${when(created, 'D')} (${when(created)})`, member ? `${icon('home')}**In this server since** ${when(Date.parse(member.joined_at), 'D')} (${when(Date.parse(member.joined_at))})` : `${icon('close')}Not in this server`,
+      ...(roles.length ? [`${icon('roles')}**Roles** ${roles.slice(0, 20).join(' ')}${roles.length > 20 ? ` and ${roles.length - 20} more` : ''}`] : [])].join('\n')),
   ], avatar(user));
 }
 
@@ -59,15 +60,15 @@ const commands: Command[] = [
   { name: 'help', description: 'See what the bot can do', run: (use) => whisper(help(use)) },
   { name: 'projects', description: 'See what Automata Devs makes', run: () => say(overview()) },
   { name: 'links', description: 'Our website and social media', run: () => say(card('link', 'Find us here', undefined, [row(
-    linkButton(site.url, 'Website'), linkButton(site.github, 'GitHub', 'github'), ...site.socials.slice(0, 3).map((s) => linkButton(s.href, s.name)),
-  )])) },
+    linkButton(site.url, 'Website', 'home'), linkButton(site.discord, 'Discord', 'discord'), linkButton(site.github, 'GitHub', 'github'),
+  ), row(...site.socials.slice(0, 5).map((s) => linkButton(s.href, s.name, s.icon)))])) },
   { name: 'server', description: 'Facts about this server', run: (use) => slow(use, async () => {
     const guild = await guildOf(use.env, true);
     const created = born(guild.id);
-    return card('event', guild.name, guild.description ?? site.description, [line(), text([
-      `**Members** ${guild.approximate_member_count?.toLocaleString('en') ?? 'unknown'}, ${guild.approximate_presence_count?.toLocaleString('en') ?? 'unknown'} online`,
-      `**Started** ${when(created, 'D')}`, `**Owner** <@${guild.owner_id}>`, `**Boosts** ${guild.premium_subscription_count ?? 0}`,
-    ].join('\n')), row(linkButton(site.discord, 'Invite a friend', 'welcome'), linkButton(site.rules, 'Rules', 'shield'))],
+    return card('home', guild.name, guild.description ?? site.description, [line(), text([
+      `${icon('people')}**Members** ${guild.approximate_member_count?.toLocaleString('en') ?? 'unknown'}, ${guild.approximate_presence_count?.toLocaleString('en') ?? 'unknown'} online`,
+      `${icon('event')}**Started** ${when(created, 'D')}`, `${icon('crown')}**Owner** <@${guild.owner_id}>`, `${icon('fast')}**Boosts** ${guild.premium_subscription_count ?? 0}`,
+    ].join('\n')), row(linkButton(site.discord, 'Invite a friend', 'discord'), linkButton(site.rules, 'Rules', 'shield'))],
     guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.webp?size=256` : undefined);
   }, 'public') },
   { name: 'user', description: 'Facts about a member', options: [{ type: 6, name: 'user', description: 'Who? Leave empty for yourself' }], run: async (use) => whisper(await person(use, String(use.values.user ?? use.user.id))) },
@@ -89,7 +90,7 @@ export const faq: Part = {
       const found = answers.find((a) => a.question.toLowerCase() === asked) ?? answers.find((a) => a.question.toLowerCase().includes(asked));
       if (!found) return whisper(card('error', 'I don’t know that one', 'Pick a question from the list while you type.'));
       const target = use.values.for as string | undefined;
-      return say(card('language', found.question, `${found.answer}${target ? `\n-# For <@${target}>` : ''}`), target ? { users: [target] } : {});
+      return say(card('question', found.question, `${found.answer}${target ? `\n-# For <@${target}>` : ''}`), target ? { users: [target] } : {});
     },
   }],
 };

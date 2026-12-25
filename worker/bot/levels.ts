@@ -1,6 +1,6 @@
 import { giveRole, unsafe, type Member, type User } from '../discord.ts';
 import { post, update, say, whisper, type Dispatch, type Part, type Use } from './kit.ts';
-import { button, card, line, message, row, text, type Component } from './ui.ts';
+import { button, card, icon, line, message, row, text, type Component } from './ui.ts';
 
 const MINUTE = 60e3;
 /** XP needed in total for a level: 100, 300, 600, 1,000 and so on. */
@@ -26,7 +26,7 @@ async function earn({ env, settings: { levels: s } }: Dispatch, m: Message) {
     await giveRole(env, m.author.id, role, `Reached level ${level}`).then(() => given.push(role)).catch((error) => console.error('level reward', error));
   }
   const channel = { here: m.channel_id, channel: s.channel, nowhere: '' }[s.say];
-  if (channel) await post(env, channel, message(card('levels', `Level ${level}`, `<@${m.author.id}> is on a roll.${given.length ? `\nNew role: ${given.map((r) => `<@&${r}>`).join(' ')}` : ''}`)));
+  if (channel) await post(env, channel, message(card('levels', `Level ${level}`, `<@${m.author.id}> is on a roll.${given.length ? `\n${icon('roles')}New role: ${given.map((r) => `<@&${r}>`).join(' ')}` : ''}`)));
 }
 
 async function rankCard(use: Use, id: string): Promise<Component> {
@@ -37,16 +37,16 @@ async function rankCard(use: Use, id: string): Promise<Component> {
   const done = Math.floor(((row.xp - from) / (to - from)) * 12);
   const next = use.settings.levels.rewards.filter((r) => r.level > level).sort((a, b) => a.level - b.level)[0];
   return card('levels', `Level ${level}`, `<@${id}> is number **${row.place}** in the server.`, [
-    line(), text(`${'▰'.repeat(done)}${'▱'.repeat(12 - done)}\n**${(row.xp - from).toLocaleString('en')}** of ${(to - from).toLocaleString('en')} XP to level ${level + 1}${next ? `\n-# Next role at level ${next.level}: <@&${next.role}>` : ''}`),
+    line(), text(`${'▰'.repeat(done)}${'▱'.repeat(12 - done)}\n**${(row.xp - from).toLocaleString('en')}** of ${(to - from).toLocaleString('en')} XP to level ${level + 1}${next ? `\n-# ${icon('roles')}Next role at level ${next.level}: <@&${next.role}>` : ''}`),
   ]);
 }
 
 const PAGE = 10;
 async function board(use: Use, page: number): Promise<Component> {
   const { results } = await use.env.DB.prepare('SELECT user_id, xp FROM levels ORDER BY xp DESC, user_id LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE).all<{ user_id: string; xp: number }>();
-  const lines = results.slice(0, PAGE).map((r, i) => `**${page * PAGE + i + 1}**  <@${r.user_id}>  ·  level ${levelOf(r.xp)}  ·  ${r.xp.toLocaleString('en')} XP`);
-  return card('levels', 'Leaderboard', '', [text(lines.join('\n') || 'Nobody here yet. Say something in chat!'),
-    ...(page || results.length > PAGE ? [row(button(`board:${page - 1}`, 'Higher', 'plain', undefined, !page), button(`board:${page + 1}`, 'Lower', 'plain', undefined, results.length <= PAGE))] : [])]);
+  const lines = results.slice(0, PAGE).map((r, i) => `${!page && i < 3 ? icon('trophy') : ''}**${page * PAGE + i + 1}**  <@${r.user_id}>  ·  level ${levelOf(r.xp)}  ·  ${r.xp.toLocaleString('en')} XP`);
+  return card('trophy', 'Leaderboard', '', [text(lines.join('\n') || 'Nobody here yet. Say something in chat!'),
+    ...(page || results.length > PAGE ? [row(button(`board:${page - 1}`, 'Higher', 'plain', 'back', !page), button(`board:${page + 1}`, 'Lower', 'plain', 'arrow', results.length <= PAGE))] : [])]);
 }
 
 export const levels: Part = {

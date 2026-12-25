@@ -1,7 +1,7 @@
 import { permission } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { edit, plan, post, Problem, slow, update, whisper, type Part, type Use } from './kit.ts';
-import { button, card, duration, DURATION, line, message, plain, row, text, when, type Component } from './ui.ts';
+import { button, card, duration, DURATION, icon, line, message, plain, row, text, when, type Component } from './ui.ts';
 
 type Giveaway = { id: number; prize: string; winners: number; ends_at: number; host_id: string; channel_id: string; message_id: string | null; status: string; won_by: string };
 
@@ -12,10 +12,10 @@ async function face(env: Env, g: Giveaway): Promise<Component> {
   const n = await entries(env, g.id);
   const won = JSON.parse(g.won_by) as string[];
   const ended = g.status !== 'open';
-  return card('event', plain(g.prize), ended ? `Ended ${when(g.ends_at)}` : `Ends ${when(g.ends_at)}, on ${when(g.ends_at, 'f')}`, [
+  return card('gift', plain(g.prize), ended ? `${icon('clock')}Ended ${when(g.ends_at)}` : `${icon('clock')}Ends ${when(g.ends_at)}, on ${when(g.ends_at, 'f')}`, [
     line(),
-    text(`${ended ? `**Won by** ${names(won) || 'nobody, because nobody joined'}` : `**Winners** ${g.winners}`}\n**Host** <@${g.host_id}>`),
-    row(button(`join:${g.id}`, ended ? `${n} joined` : `Join, ${n} so far`, 'main', 'event', ended)),
+    text(`${ended ? `${icon('trophy')}**Won by** ${names(won) || 'nobody, because nobody joined'}` : `${icon('trophy')}**Winners** ${g.winners}`}\n${icon('crown')}**Host** <@${g.host_id}>`),
+    row(button(`join:${g.id}`, ended ? `${n} joined` : `Join, ${n} so far`, 'main', 'gift', ended)),
   ]);
 }
 
@@ -42,7 +42,7 @@ async function end(env: Env, id: number) {
   if (!g) return null;
   await env.DB.prepare("DELETE FROM jobs WHERE kind = 'giveaway' AND json_extract(data, '$.id') = ?").bind(id).run();
   if (g.message_id) await edit(env, g.channel_id, g.message_id, message(await face(env, g))).catch((error) => console.error('giveaway card', error));
-  await post(env, g.channel_id, message(card('event', won.length ? 'We have a winner' : 'Giveaway over', won.length ? `Congratulations ${names(won)}! You won **${plain(g.prize)}**.\n${address(env, g)}` : `Nobody joined the giveaway for **${plain(g.prize)}**.`), { users: won }));
+  await post(env, g.channel_id, message(card(won.length ? 'trophy' : 'gift', won.length ? 'We have a winner' : 'Giveaway over', won.length ? `Congratulations ${names(won)}! You won **${plain(g.prize)}**.\n${address(env, g)}` : `Nobody joined the giveaway for **${plain(g.prize)}**.`), { users: won }));
   return g;
 }
 
@@ -95,7 +95,7 @@ export const giveaways: Part = {
       if (!won.length) throw new Problem('Everyone who joined has already won.');
       const now = (await env.DB.prepare('UPDATE giveaways SET won_by = ? WHERE id = ? RETURNING *').bind(JSON.stringify([...before, ...won]), id).first<Giveaway>())!;
       if (g.message_id) await edit(env, g.channel_id, g.message_id, message(await face(env, now))).catch((error) => console.error('giveaway card', error));
-      await post(env, g.channel_id, message(card('event', 'One more winner', `Congratulations ${names(won)}! You won **${plain(g.prize)}**.\n${address(env, g)}`), { users: won }));
+      await post(env, g.channel_id, message(card('trophy', 'One more winner', `Congratulations ${names(won)}! You won **${plain(g.prize)}**.\n${address(env, g)}`), { users: won }));
       return card('check', 'Another winner is chosen');
     }),
   }],
@@ -106,7 +106,7 @@ export const giveaways: Part = {
       const joined = await use.env.DB.prepare("INSERT INTO giveaway_entries (giveaway_id, user_id) SELECT id, ?2 FROM giveaways WHERE id = ?1 AND status = 'open' AND ends_at > ?3 ON CONFLICT DO NOTHING").bind(id, use.user.id, Date.now()).run();
       const g = await use.env.DB.prepare('SELECT * FROM giveaways WHERE id = ?').bind(id).first<Giveaway>();
       if (!g || g.status !== 'open' || g.ends_at <= Date.now()) return whisper(card('error', 'This giveaway is over'));
-      if (!joined.meta.changes) return whisper(card('event', 'You already joined', 'Good luck!', [row(button(`leave:${id}`, 'Leave the giveaway'))]));
+      if (!joined.meta.changes) return whisper(card('gift', 'You already joined', 'Good luck!', [row(button(`leave:${id}`, 'Leave the giveaway', 'plain', 'logout'))]));
       return update(await face(use.env, g));
     },
     leave: async (use) => {

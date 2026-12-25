@@ -11,7 +11,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Framework  | [Next.js 16](https://nextjs.org) with React 19 and TypeScript                                       |
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [Base UI](https://base-ui.com)                                            |
 | Animation  | Plain CSS, in `src/app/globals.css`                                                                  |
-| Icons      | Our own set of 36 plus platform logos, in `src/lib/icons.ts`                           |
+| Icons      | Our own set of 48 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
 | Font       | [Bricolage Grotesque](https://fontsource.org/fonts/bricolage-grotesque), served from the site itself |
 
@@ -67,7 +67,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 - **Settings:** `src/lib/settings.ts` lists every setting with its default. `/settings` in Discord and the staff dashboard both draw their forms from it, and `worker/settings.ts` checks and saves. Add a field there and it shows up in both.
 - **Commands** are given to Discord by the bot itself, within 15 minutes after a deploy and right after a settings change. Commands of a feature that is off disappear.
 - **Database:** `worker/schema.ts` creates missing tables by itself. Only add to it.
-- **Look:** cards from `worker/bot/ui.ts`. Their icons are the website's icons as emojis of the bot. For a new one, add it to `emojiNames` and run `node scripts/bot-icons.mjs`; the bot uploads it. To redraw one, also remove the old emoji on the Emojis page of the Discord Developer Portal and the row `emojis` from the table `bot_state`.
+- **Look:** cards from `worker/bot/ui.ts`. Every icon of the website is also an emoji of the bot: cream with an ink edge and no background, and the official social logos in white. After adding or changing an icon, run `node scripts/bot-icons.mjs`; the bot uploads new ones. After a redraw, also raise `VERSION` in `worker/bot/ui.ts`.
 - **Permissions the bot needs:** View Channels, Send Messages, Manage Messages, Read Message History, Create Private Threads, Create Public Threads, Send Messages in Threads, Manage Threads, Manage Channels, Manage Roles, Manage Server, Kick Members, Ban Members, Timeout Members, View Audit Log and Mention Everyone. Its role must be above every role it gives. It never needs Administrator.
 - **Events:** the connection in `presence.ts` only asks Discord for what switched-on features use. Welcome messages need the Server Members Intent, which the bot tries to switch on itself.
 
@@ -111,7 +111,7 @@ Projects use their own icons, redrawn from their repositories in one colour with
 <Icon name="github" label="Our GitHub" />             // on its own, so screen readers need a label
 ```
 
-To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` type, in `/icons.svg` and ready to use. Only add an icon that a page uses. The rules:
+To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` type, in `/icons.svg` and ready to use. Only add an icon that a page or the bot uses. The rules:
 
 - **Grid:** 24 by 24. Stay about 2 units from the edge. Round and pointed shapes may go to 1, so they look as large as square ones.
 - **Solid:** filled shapes only, no outlines. One path, one colour (`currentColor`), holes cut with the even-odd rule.

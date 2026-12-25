@@ -1,3 +1,4 @@
+import type { IconName } from '../../src/lib/icons.ts';
 import { giveRole, guildOf, unsafe, type User } from '../discord.ts';
 import { post, type Dispatch, type Part } from './kit.ts';
 import { born, card, message, plain, quote, when, type Component } from './ui.ts';
@@ -72,6 +73,7 @@ function entryText(e: Entry): [string, string] | undefined {
   return [group, [words, about(e.target_id), typeof name === 'string' ? `**${plain(name)}**` : '', ...(e.action_type === 25 ? [':', ...list('$add', '+'), ...list('$remove', '−')] : [])].filter(Boolean).join(' ').replace(' :', ':')];
 }
 
+const groups: Record<string, [IconName, string]> = { moderation: ['gavel', 'Moderation'], roles: ['roles', 'Roles'], channels: ['messages', 'Channels'], server: ['home', 'Server'] };
 const tell = ({ env, settings }: Dispatch, body: Component) => post(env, settings.log.channel, message(body));
 
 export const log: Part = {
@@ -83,13 +85,13 @@ export const log: Part = {
       if (e.user_id === where.env.DISCORD_CLIENT_ID) return;
       const found = entryText(e);
       if (!found || !where.settings.log.events.includes(found[0])) return;
-      await tell(where, card(found[0] === 'moderation' ? 'gavel' : found[0] === 'roles' ? 'roles' : 'code', { moderation: 'Moderation', roles: 'Roles', channels: 'Channels', server: 'Server' }[found[0]]!, `${user(e.user_id)} ${found[1]}.${e.reason ? `\n${quote(e.reason)}` : ''}`));
+      await tell(where, card(...groups[found[0]], `${user(e.user_id)} ${found[1]}.${e.reason ? `\n${quote(e.reason)}` : ''}`));
     },
     GUILD_MEMBER_ADD: async (where, m: Joined) => {
       if (where.settings.log.events.includes('members')) await tell(where, card('welcome', 'Joined', `${user(m.user.id)}  ·  \`${m.user.username}\`\nOn Discord since ${when(born(m.user.id), 'D')}\n-# ${m.user.id}`));
     },
     GUILD_MEMBER_REMOVE: async (where, m: Joined) => {
-      if (where.settings.log.events.includes('members')) await tell(where, card('welcome', 'Left', `${user(m.user.id)}  ·  \`${m.user.username}\`\n-# ${m.user.id}`));
+      if (where.settings.log.events.includes('members')) await tell(where, card('logout', 'Left', `${user(m.user.id)}  ·  \`${m.user.username}\`\n-# ${m.user.id}`));
     },
   },
 };

@@ -50,7 +50,7 @@ export const announcements: Part = {
       const d: Draft = { channel: use.args[0], title: String(use.values.title).trim(), body: String(use.values.text).trim(), ping: use.values.ping === true, ...(link && { link }), ...(file && { image: { url: file.url, type } }) };
       const id = await draft(use.env, use.user.id, d);
       const { role } = use.settings.announcements;
-      return [face(d), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away'))];
+      return [face(d), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away', 'plain', 'trash'))];
     }),
     'announce-post': (use) => slow(use, async () => {
       if (!use.can(permission.server)) throw new Problem('That needs the Manage Server permission.');
@@ -60,7 +60,7 @@ export const announcements: Part = {
     }),
     'announce-drop': async (use) => {
       await takeDraft(use.env, use.user.id, use.args[0]).catch(() => {});
-      return { type: 7, data: message(card('check', 'Thrown away')) };
+      return { type: 7, data: message(card('trash', 'Thrown away')) };
     },
   },
 };
