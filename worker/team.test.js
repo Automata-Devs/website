@@ -167,6 +167,9 @@ test('applications: the answers come from the staff channel, and a decision ther
   const { applications } = await see('helper', 'applications');
   assert.deepEqual(applications.map((a) => a.name).sort(), ['ann', 'boss']);
   assert.deepEqual((await see('helper', 'applications?id=a')).answers, [{ name: 'Role', value: 'Moderator' }]);
+  assert.deepEqual((await see('helper', 'applications?id=a')).files, []);
+  posts.find((p) => p.id === post).attachments = [{ id: '1', filename: 'cv.pdf', size: 5, url: 'https://cdn.discordapp.com/cv.pdf?ex=1' }];
+  assert.deepEqual((await see('helper', 'applications?id=a')).files, [{ name: 'cv.pdf', size: 5, url: 'https://cdn.discordapp.com/cv.pdf?ex=1' }]);
   assert.equal((await act('helper', { do: 'deny', application: 'a', again: true })).status, 403);
   assert.match((await act('owner', { do: 'approve', application: 'a' })).error, /Choose a role/);
   assert.match((await act('owner', { do: 'approve', application: 'a', role: ROLE.high })).error, /above my own role/);
@@ -174,6 +177,7 @@ test('applications: the answers come from the staff channel, and a decision ther
   assert.ok(did('PUT', `/members/${WHO.ann}/roles/${ROLE.mod}`));
   const edited = calls.find((c) => c.method === 'PATCH' && c.path.endsWith(`/messages/${post}`));
   assert.deepEqual(edited.body.components, []);
+  assert.ok(!('attachments' in edited.body)); // Discord would remove the files
   assert.equal(edited.body.embeds[0].title, 'ann');
   assert.match((await act('owner', { do: 'deny', application: 'a', again: true })).error, /already decided/);
   assert.equal((await act('owner', { do: 'deny', application: 'b', again: false })).text, 'Denied, and they can’t apply again.');

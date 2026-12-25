@@ -55,7 +55,7 @@ export const terms = [
   "Keep staff chats, reports and members’ personal information private, even after you leave.",
   "Use staff permissions only for staff work. Never share your account.",
   "You can step down at any time. We can remove a staff role at any time.",
-  "We use your answers only to review your application. The privacy policy says who can see them, and how to get a copy or have them deleted.",
+  "We use your answers and files only to review your application. The privacy policy says who can see them, and how to get a copy or have them deleted.",
 ];
 
 const asked: Question[] = [...questions.role, ...questions.you, ...questions.experience];
@@ -71,6 +71,21 @@ export function readAnswers(sent: unknown): { role: string; fields: { name: stri
     if (short) fields.push({ name: short, value });
   }
   return agreements.every(({ id }) => answers[id]) ? { role: String(answers.role), fields } : null;
+}
+
+/** What someone can add at the end. The size is for all files together: Discord takes 10 MB per file. */
+export const uploads = { count: 3, bytes: 10_000_000, types: { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" } as Record<string, string> };
+export const extension = (name: string) => /\.([a-z]+)$/i.exec(name)?.[1].toLowerCase() ?? "";
+
+/** Such as "1.2 MB". */
+export const fileSize = (bytes: number) => (bytes < 1e5 ? `${Math.ceil(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+
+/** Why these files can't be sent, or undefined when they can. worker/uploads.ts also looks inside them. */
+export function filesProblem(files: { name: string; size: number }[]) {
+  if (files.length > uploads.count) return `You can add up to ${uploads.count} files.`;
+  if (files.some(({ name }) => !Object.hasOwn(uploads.types, extension(name)))) return "Only PDF, Word (.docx), PNG and JPG files work.";
+  if (files.some(({ size }) => !size)) return "One of these files is empty.";
+  if (files.reduce((sum, { size }) => sum + size, 0) > uploads.bytes) return "That’s too big. All files together can be up to 10 MB.";
 }
 
 /** Someone with an open application or a place on the team can't apply. After a no, they can try again. */

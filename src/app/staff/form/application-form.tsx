@@ -8,7 +8,7 @@ import { Icon } from "@/components/icon";
 import { Opening } from "@/components/opening";
 import { SubmitNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { agreements, canApply, maxAnswer, questions, terms, type Question } from "@/lib/application";
+import { agreements, canApply, fileSize, filesProblem, maxAnswer, questions, terms, uploads, type Question } from "@/lib/application";
 import { roles } from "@/lib/roles";
 import { cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
@@ -23,6 +23,7 @@ const problems: Record<string, React.ReactNode> = {
   signin: <>Your sign-in has ended. <a href="/login" className="underline underline-offset-4">Sign in again</a>, your answers stay here.</>,
   join: <>You’re not in our Discord server. <SiteLink to="discord" target="_blank" rel="noreferrer" className="underline underline-offset-4">Join it</SiteLink>, then send again.</>,
   answers: "Some answers are missing or not valid. Go back through the pages and send it again.",
+  files: "We can’t take one of your files. Use a PDF, Word (.docx), PNG or JPG that opens normally, or remove it.",
   closed: "We’re not taking applications for this role right now. Your answers are still here, so you can choose another role or try again later.",
   busy: "That was too many tries in a short time. Your answers are still here, so wait a minute and try again.",
   check: "We don’t know yet that you’re not a bot. Finish the check above, then send it again.",
@@ -80,6 +81,36 @@ const RolePicker = ({ picked }: { picked?: string }) => {
   );
 };
 
+/** CVs and other documents. The browser can't keep them, so they go away on a reload. */
+function Files({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  const [wrong, setWrong] = useState<string>();
+  const add = (more: File[]) => {
+    const all = [...files, ...more];
+    const problem = filesProblem(all);
+    setWrong(problem);
+    if (!problem) onChange(all);
+  };
+  return (
+    <>
+      <span className="relative inline-flex">
+        {/* No name, because the draft holds only text. Empty after each choice, so the same file can be chosen again. */}
+        <input id="files" type="file" multiple accept={Object.keys(uploads.types).map((t) => `.${t}`).join()} aria-describedby="files-hint files-wrong" onChange={(e) => { add([...e.target.files ?? []]); e.target.value = ""; }} className={cover} />
+        <span aria-hidden className={`${buttonVariants({ variant: "outline" })} ${ring}`}>{files.length ? "Add another file" : "Choose files"}</span>
+      </span>
+      <ul className="mt-4 grid gap-2 empty:hidden">
+        {files.map((file, i) => (
+          <li key={i} className="flex items-center gap-4">
+            <span className="min-w-0 truncate">{file.name}</span>
+            <span className="shrink-0 text-muted-foreground">{fileSize(file.size)}</span>
+            <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setWrong(undefined); onChange(files.filter((f) => f !== file)); }} className="text-link cursor-pointer">Remove</button>
+          </li>
+        ))}
+      </ul>
+      <p id="files-wrong" role="status" className="mt-3 flex items-center gap-2 font-bold empty:hidden">{wrong && <><Icon name="error" />{wrong}</>}</p>
+    </>
+  );
+}
+
 const pages = ["About you", "Your role", "Your experience", "Last check"];
 
 /** How far someone is: a bar per page, with their names where there is room. */
@@ -120,6 +151,7 @@ function Form({ name }: { name: string }) {
   const [tooYoung, setTooYoung] = useState(draft.age === "No");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [files, setFiles] = useState<File[]>([]);
   const [token, setToken] = useState<string>();
   const [tries, setTries] = useState(0);
   const [checked, setChecked] = useState<{ page: number; missing: string[] }>();
@@ -164,11 +196,10 @@ function Form({ name }: { name: string }) {
     if (!token) return setProblem("check");
     setSending(true);
     setProblem(undefined);
-    const error = await fetch("/submit", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...Object.fromEntries(new FormData(e.currentTarget)), check: token }),
-    }).then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
+    const body = new FormData();
+    body.append("answers", JSON.stringify({ ...Object.fromEntries(new FormData(e.currentTarget)), check: token }));
+    files.forEach((file) => body.append("files", file));
+    const error = await fetch("/submit", { method: "POST", body }).then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
     if (error && error !== "applied") {
       setProblem(Object.hasOwn(problems, error) ? error : "failed");
       setTries((n) => n + 1);
@@ -221,6 +252,9 @@ function Form({ name }: { name: string }) {
       </Page>
 
       <Page number={4} page={page}>
+        <Row id="files" ask="Do you want to add your CV or other documents?" hint={`Up to ${uploads.count} files and 10 MB together: PDF, Word (.docx), PNG or JPG. Leave out your home address and ID documents.`} optional>
+          <Files files={files} onChange={setFiles} />
+        </Row>
         <div className="grid gap-x-16 gap-y-8 border-t py-8 md:grid-cols-2">
           <div>
             <h2 className="text-item">Staff terms and conditions</h2>

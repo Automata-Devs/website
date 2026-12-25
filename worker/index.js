@@ -1,4 +1,4 @@
-import { canApply, readAnswers } from '../src/lib/application.ts';
+import { canApply, readAnswers, uploads } from '../src/lib/application.ts';
 import { maxAppeal } from '../src/lib/appeals.ts';
 import { places } from '../src/lib/dashboard.ts';
 import { mine, send } from './bot/appeals.ts';
@@ -9,6 +9,7 @@ import { headers as security } from './headers.js';
 import { linker, mentions, named } from './mentions.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit } from './team.ts';
+import { readFiles } from './uploads.ts';
 
 export { Presence } from './bot/presence.ts';
 
@@ -153,15 +154,17 @@ async function human(env, token) {
 }
 
 // What every form has in common: who sends it, that it is a person, how often and how much. Who it is comes from the session, never from the form.
-async function read(request, env) {
+async function read(request, env, withFiles = false) {
   const { origin } = new URL(request.url);
   if (request.headers.get('origin') !== origin) return json({ error: 'failed' }, 403);
   const me = await session(request, env);
   if (!me) return json({ error: 'signin' }, 401);
   if (!(await env.SUBMIT_LIMIT.limit({ key: me.id })).success) return json({ error: 'busy' }, 429);
   // The longest possible application is about 5,000 characters, which always fits in 32 KB. An appeal is shorter.
-  if (!(Number(request.headers.get('content-length') ?? NaN) <= 32768)) return json({ error: 'answers' }, 413);
-  const sent = await request.json().catch(() => null);
+  // Files come in a form, next to the same JSON.
+  const form = withFiles && request.headers.get('content-type')?.startsWith('multipart/form-data');
+  if (!(Number(request.headers.get('content-length') ?? NaN) <= 32768 + (form ? uploads.bytes : 0))) return json({ error: form ? 'files' : 'answers' }, 413);
+  const sent = await (form ? request.formData().then((f) => ({ ...JSON.parse(f.get('answers')), files: f.getAll('files') })) : request.json()).catch(() => null);
   if (!(await human(env, Object(sent).check))) return json({ error: 'check' }, 403);
   return { me, sent };
 }
@@ -183,11 +186,13 @@ async function appeal(request, env) {
 
 // Takes an application from the form page.
 async function submit(request, env, ctx) {
-  const got = await read(request, env);
+  const got = await read(request, env, true);
   if (got instanceof Response) return got;
   const { me, sent } = got;
   const answers = readAnswers(sent);
   if (!answers) return json({ error: 'answers' }, 400);
+  const files = await readFiles(sent.files);
+  if (!files) return json({ error: 'files' }, 400);
   const { applications } = await readSettings(env);
   if (!applications.on || !applications.roles.includes(answers.role)) return json({ error: 'closed' }, 403);
   const member = await lookup(env, me.id);
@@ -206,7 +211,7 @@ async function submit(request, env, ctx) {
 
   let thank;
   try {
-    thank = await postApplication(env, applications.channel, id, user, answers.role, fields);
+    thank = await postApplication(env, applications.channel, id, user, answers.role, fields, files);
   } catch (error) {
     // The team never saw it, so they must be able to send it again
     await env.DB.prepare('DELETE FROM applications WHERE id = ?').bind(id).run();

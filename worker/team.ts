@@ -15,7 +15,7 @@ import { readSettings } from './settings.ts';
 /** Who is asking, as worker/dashboard.js found them in Discord just now. */
 export type Asker = { guild: Guild; member: Member; staffRoles: string[] };
 type Embed = { title?: string; description?: string; fields?: { name: string; value: string }[] };
-type Posted = { id: string; author: User; embeds?: Embed[] };
+type Posted = { id: string; author: User; embeds?: Embed[]; attachments?: { filename: string; size: number; url: string }[] };
 
 const DAY = 86400e3;
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -85,12 +85,16 @@ async function postOf(env: Env, id: string) {
   });
   // It is posted right away. A later message of the same person belongs to another try
   const post = found.reverse().find((m) => born(m.id) < at + 60e3 && m.author.id === env.DISCORD_CLIENT_ID && m.embeds?.some((e) => e.description === `User ID: ${row.user_id}`));
-  return post && { channel, id: post.id, embeds: post.embeds! };
+  return post && { channel, id: post.id, embeds: post.embeds!, files: post.attachments ?? [] };
 }
 
 export async function answersOf(env: Env, who: Asker, id: string): Promise<Answers> {
   const post = await postOf(env, id);
-  return named(env, who.member, { answers: post?.embeds[0].fields ?? null });
+  return named(env, who.member, {
+    answers: post?.embeds[0].fields ?? null,
+    // Discord makes new addresses each time, which stop working after about a day
+    files: post?.files.map(({ filename, size, url }) => ({ name: filename, size, url })) ?? [],
+  });
 }
 
 /** The bot's answers are written for Discord. This is what they say. */

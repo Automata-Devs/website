@@ -1,6 +1,6 @@
 import type { IconName } from '../../src/lib/icons.ts';
 import { guide, parts } from '../../src/lib/roles.ts';
-import { API, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeRole, type Role } from '../discord.ts';
+import { API, discord, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeRole, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
 import { loadEmojis } from './sync.ts';
@@ -25,14 +25,18 @@ function aboutRole(env: Env, before: string, name: string): Component[] {
 const no = (why: string) => show(card('error', 'That didn’t work', why));
 const unblockRow = (id: string) => [{ type: 1, components: [{ type: 2, style: 2, label: 'Remove from blacklist', custom_id: `unblock:${id}`, ...emoji('check') }] }];
 
-/** Posts a new application in the staff channel. The answers are only there, never in the database. */
-export async function postApplication(env: Env, channel: string, id: string, user: { id: string; username: string }, role: string, fields: object[]) {
+/** Posts a new application in the staff channel. The answers and files are only there, never in the database, so deleting the message deletes them. */
+export async function postApplication(env: Env, channel: string, id: string, user: { id: string; username: string }, role: string, fields: object[], files: File[] = []) {
   // Without icons it still has to arrive
   await loadEmojis(env).catch((error) => console.error('icons', error));
-  await post(env, channel, words(`${icon('apply')}New staff application from <@${user.id}>`, [{ type: 1, components: [
+  const body = words(`${icon('apply')}New staff application from <@${user.id}>`, [{ type: 1, components: [
     { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}`, ...emoji('check') },
     { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}`, ...emoji('close') },
-  ] }], { embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields }] }));
+  ] }], { embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields }] });
+  const data = new FormData();
+  data.append('payload_json', JSON.stringify({ ...body, attachments: files.map(({ name }, id) => ({ id, filename: name })) }));
+  files.forEach((file, i) => data.append(`files[${i}]`, file));
+  await discord(env, 'POST', `/channels/${channel}/messages`, files.length ? data : body);
   return () => dm(env, user.id, message(card('apply', 'We’ve received your application', `Thanks for applying to ${TEAM}! I’ll message you here when there’s a decision.`, aboutRole(env, 'You applied for', guide(role)!.name))));
 }
 
