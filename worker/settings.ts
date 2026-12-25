@@ -3,7 +3,7 @@ import { site } from '../src/lib/site.ts';
 import { discord, DiscordError, guildOf, unsafe, type Guild } from './discord.ts';
 import type { Env } from './env.ts';
 import { ready } from './schema.ts';
-import { membersIntent, refresh } from './bot/sync.ts';
+import { contentIntent, membersIntent, refresh } from './bot/sync.ts';
 
 type Values = Record<string, Value>;
 type Person = { id: string; name?: string };
@@ -135,6 +135,7 @@ export async function saveSettings(env: Env, id: string, sent: unknown, user: Pe
     }
     const joins = (id === 'welcome' && as<'welcome'>().on) || (id === 'log' && as<'log'>().on && as<'log'>().events.includes('members'));
     if (joins && !(await membersIntent(env, true))) return { error: 'Discord doesn’t tell the bot who joins yet. Switch on Server Members Intent on the Bot page of the Discord Developer Portal, then save again.' };
+    if (id === 'tickets' && as<'tickets'>().on && as<'tickets'>().ai && !(await contentIntent(env))) return { error: 'Discord doesn’t let the bot read messages yet. Switch on Message Content Intent on the Bot page of the Discord Developer Portal, then save again.' };
   } catch (error) {
     return { error: explain(error) };
   }

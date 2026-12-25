@@ -93,13 +93,14 @@ export const features = [
     ],
   },
   {
-    id: "tickets", area: "bot", name: "Tickets", about: "Private conversations between a member and staff.", icon: "messages",
+    id: "tickets", area: "bot", name: "Tickets", about: "Private conversations between a member and the bot. An AI answers, and staff join when it can’t help.", icon: "messages",
     fields: [
       on(false),
-      { id: "roles", type: "roles", label: "Roles that answer tickets", hint: "They are added to every ticket.", default: [], max: 5 },
-      { id: "channel", type: "channel", label: "Ticket log", hint: "Says who opened and closed a ticket. Leave empty for none.", default: "" },
+      { id: "roles", type: "roles", label: "Roles that answer tickets", hint: "They are told when a ticket needs a person. Who takes it is added to the ticket.", default: [], max: 5 },
+      { id: "ai", type: "toggle", label: "Let the AI answer first", hint: "It knows our projects, the website and the questions of the FAQ. When off, staff are told about every new ticket.", default: true },
+      { id: "channel", type: "channel", label: "Ticket channel", hint: "Staff take tickets here, and see who opened and closed one. Leave empty to only call them in the staff channel.", default: "" },
       { id: "title", type: "text", label: "Title of the panel", default: "Need a hand?", max: 100 },
-      { id: "text", type: "long", label: "Text of the panel", default: "Open a ticket and only you and our staff can read it.", max: 1000, mentions: true },
+      { id: "text", type: "long", label: "Text of the panel", default: "Open a ticket that only you and our bot can read. An AI answers first, and someone from our staff joins if it can’t help.", max: 1000, mentions: true },
       { id: "topics", type: "list", label: "Topics", hint: "What members choose from.", default: ["Question", "Bug in a project", "Partnership", "Something else"], max: 25, length: 80 },
     ],
   },

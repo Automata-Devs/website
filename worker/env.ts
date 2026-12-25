@@ -1,6 +1,7 @@
-import type { D1Database, DurableObjectNamespace, Fetcher } from '@cloudflare/workers-types';
+import type { Ai, D1Database, DurableObjectNamespace, Fetcher } from '@cloudflare/workers-types';
 
 export type Env = {
+  AI: Ai;
   DB: D1Database;
   ASSETS: Fetcher;
   PRESENCE: DurableObjectNamespace;
