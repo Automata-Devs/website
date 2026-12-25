@@ -4,6 +4,7 @@ import { siteDefaults } from '../src/lib/website.ts';
 import { sentence } from './bot/kit.ts';
 import { postPanel } from './bot/panels.ts';
 import { discord, guildOf, memberOf, permission } from './discord.ts';
+import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
 import { analytics, answersOf, applications, casesOf, members, perform } from './team.ts';
@@ -51,7 +52,7 @@ export async function mayOpen(env, me) {
 
 async function show(_, env, me) {
   await ready(env);
-  const { error, status, guild, user, areas } = await enter(env, me);
+  const { error, status, guild, user, areas, asker } = await enter(env, me);
   if (error) return json({ error, name: me?.name ?? null }, status);
   const [channels, values, bot, server, open, log] = await Promise.all([
     discord(env, 'GET', `/guilds/${env.GUILD_ID}/channels`),
@@ -71,7 +72,7 @@ async function show(_, env, me) {
       roles: guild.roles.filter((r) => r.id !== env.GUILD_ID && !r.managed).sort((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name })),
       channels: channels.sort((a, b) => a.position - b.position).map(({ id, name, type }) => ({ id, name, type })),
     },
-    values: Object.fromEntries(Object.entries({ ...values, ...bot, ...live }).filter(([id]) => visible.includes(id))),
+    values: await named(env, asker.member, Object.fromEntries(Object.entries({ ...values, ...bot, ...live }).filter(([id]) => visible.includes(id)))),
     serverError,
     open: open.open,
     log: log.results.filter(({ area }) => areas.includes(area)).slice(0, 20).map((row) => ({ ...row, fields: JSON.parse(row.fields) })),
@@ -80,7 +81,7 @@ async function show(_, env, me) {
 
 // The people and the numbers, each only for who may see that part.
 const pages = {
-  applications: (env, asker, params) => (params.has('id') ? answersOf(env, params.get('id')) : applications(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0))),
+  applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0))),
   members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : members(env, asker)),
   analytics: (env, asker) => analytics(env, asker),
 };
@@ -124,10 +125,10 @@ async function change(request, env, me) {
   if (new URL(request.url).pathname === '/dashboard/act') return handle(env, sent, me);
   const feature = all.find(({ id }) => id === sent?.feature);
   if (!feature) return json({ error: 'This setting doesn’t exist.' }, 400);
-  const { error, status, guild, user, areas } = await enter(env, me);
+  const { error, status, guild, user, areas, asker } = await enter(env, me);
   if (error) return json({ error }, status);
   if (!areas.includes(feature.area)) return json({ error: 'access' }, 403);
-  return new URL(request.url).pathname === '/dashboard/post' ? post(env, feature, sent.channel) : save(env, feature, Object(sent.values), guild, user);
+  return new URL(request.url).pathname === '/dashboard/post' ? post(env, feature, sent.channel) : save(env, feature, Object(sent.values), guild, user, asker.member);
 }
 
 // Puts the ticket button or the role menu in a channel.
@@ -140,7 +141,16 @@ async function post(env, feature, channel) {
   return posted.error ? json(posted, 400) : json(posted);
 }
 
-async function save(env, feature, sent, guild, user) {
+// Only fields that end up in a Discord message have mentions.
+const withMentions = (fields, values, link) => Object.fromEntries(Object.entries(Object(values)).map(([id, value]) => {
+  const field = fields.find((f) => f.id === id);
+  if (field?.mentions && typeof value === 'string') return [id, link(value)];
+  return [id, field?.type === 'rows' && Array.isArray(value) ? value.map((row) => withMentions(field.columns, row, link)) : value];
+}));
+
+async function save(env, feature, typed, guild, user, member) {
+  const mentions = JSON.stringify(feature.fields).includes('"mentions"');
+  const sent = mentions ? withMentions(feature.fields, typed, await linker(env, member, typed)) : typed;
   const fields = feature.fields.filter(({ id }) => Object.hasOwn(sent, id));
   if (!fields.length) return json({ error: 'There is nothing to save.' }, 400);
   const mine = own.includes(feature);
@@ -158,7 +168,7 @@ async function save(env, feature, sent, guild, user) {
   if (saved?.error) return json({ error: saved.error }, 400);
   // The change is made by now, so a problem with the log must not look like a failed save.
   await log(env, user, feature.area, feature.id, fields.map(({ id }) => id));
-  return json({ values });
+  return json({ values: await named(env, member, values).catch(() => values) });
 }
 
 /** The dashboard's addresses: /dashboard/settings, /dashboard/post, /dashboard/act and one for each of the pages above. */
