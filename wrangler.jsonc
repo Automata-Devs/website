@@ -22,6 +22,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "automata-devs-apply", "database_id": "2783c75d-2c2d-4713-b6c4-f5b07a43d05d" }
   ],
+  // Answers tickets. Costs money above 10,000 neurons a day, so worker/bot/tickets.ts has a limit.
+  "ai": { "binding": "AI" },
   // Per minute and per Cloudflare location. Signing in counts per IP address, sending an application or appeal and saving on the dashboard per person.
   "ratelimits": [
     { "name": "SIGNIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },

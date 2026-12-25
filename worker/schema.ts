@@ -20,6 +20,10 @@ const tables = [
   'CREATE INDEX IF NOT EXISTS levels_xp ON levels (xp)',
   "CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, thread_id TEXT, claimed_by TEXT, status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS tickets_open ON tickets (user_id) WHERE status = 'open'",
+  // Each answer of the AI, and that staff were called. Without what was said: that is only in Discord.
+  'CREATE TABLE IF NOT EXISTS ticket_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS ticket_steps_at ON ticket_steps (at)',
+  "CREATE UNIQUE INDEX IF NOT EXISTS ticket_steps_staff ON ticket_steps (ticket_id) WHERE kind = 'staff'",
   "CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reason TEXT, decided_by TEXT, at INTEGER NOT NULL)",
   'CREATE TABLE IF NOT EXISTS votes (suggestion_id INTEGER NOT NULL, user_id TEXT NOT NULL, vote INTEGER NOT NULL, PRIMARY KEY (suggestion_id, user_id))',
   "CREATE TABLE IF NOT EXISTS giveaways (id INTEGER PRIMARY KEY AUTOINCREMENT, prize TEXT NOT NULL, winners INTEGER NOT NULL, ends_at INTEGER NOT NULL, host_id TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT, status TEXT NOT NULL DEFAULT 'open', won_by TEXT NOT NULL DEFAULT '[]')",

@@ -101,6 +101,7 @@ async function tidy(env: Env) {
     env.DB.prepare('DELETE FROM appeals WHERE case_id NOT IN (SELECT id FROM cases)'),
     old('DELETE FROM levels WHERE at < ?', 365),
     old("DELETE FROM tickets WHERE at < ? AND status = 'closed'", 90),
+    env.DB.prepare('DELETE FROM ticket_steps WHERE ticket_id NOT IN (SELECT id FROM tickets)'),
     old("DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE status = 'ended' AND ends_at < ?)", 30),
     old("DELETE FROM giveaways WHERE status = 'ended' AND ends_at < ?", 30),
   ]);

@@ -77,6 +77,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 - **Database:** `worker/schema.ts` creates missing tables by itself. Only add to it.
 - **Look:** cards from `worker/bot/ui.ts`. Every icon of the website is also an emoji of the bot: cream with an ink edge and no background, and the official social logos in white. After adding or changing an icon, run `node scripts/bot-icons.mjs`; the bot uploads new ones. After a redraw, also raise `VERSION` in `worker/bot/ui.ts`.
 - **Permissions the bot needs:** View Channels, Send Messages, Manage Messages, Read Message History, Create Private Threads, Create Public Threads, Send Messages in Threads, Manage Threads, Manage Channels, Manage Roles, Manage Server, Kick Members, Ban Members, Timeout Members, View Audit Log and Mention Everyone. Its role must be above every role it gives. It never needs Administrator.
+- **Tickets:** `worker/bot/tickets.ts` opens a private thread for the member and takes Manage Threads away in that channel, because that permission shows every private thread. `worker/bot/assistant.ts` holds what the AI (Cloudflare Workers AI) knows and its rules. It has no tools: it answers, or staff are called. Limits per ticket and per day are at the top of `tickets.ts`. The AI needs the Message Content Intent, which the bot tries to switch on itself.
 - **Events:** the connection in `presence.ts` only asks Discord for what switched-on features use. Welcome messages need the Server Members Intent, which the bot tries to switch on itself.
 
 ## Security headers

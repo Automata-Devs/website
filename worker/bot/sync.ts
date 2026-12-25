@@ -5,22 +5,27 @@ import { Problem } from './kit.ts';
 import { commandsFor } from './parts.ts';
 import { emojiNames, setEmojis, uploadName } from './ui.ts';
 
-const intent = { members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10 };
-// The app may ask who joins and leaves: approved by Discord, or switched on for a small bot.
-const MEMBERS = (1 << 14) | (1 << 15);
+const intent = { members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15 };
+// What the app may ask for: approved by Discord, or (the last one) switched on for a small bot.
+const MEMBERS = [1 << 14, 1 << 15], CONTENT = [1 << 18, 1 << 19];
 
-/** Whether Discord tells the bot who joins and leaves. With `ask`, tries to switch that on. */
-export async function membersIntent(env: Env, ask = false): Promise<boolean> {
+async function allowed(env: Env, [approved, small]: number[], ask: boolean): Promise<boolean> {
+  const either = approved | small;
   const { flags = 0 } = await discord<{ flags?: number }>(env, 'GET', '/applications/@me');
-  if (flags & MEMBERS || !ask) return !!(flags & MEMBERS);
+  if (flags & either || !ask) return !!(flags & either);
   try {
-    const changed = await discord<{ flags?: number }>(env, 'PATCH', '/applications/@me', { flags: flags | (1 << 15) });
-    return !!((changed.flags ?? 0) & MEMBERS);
+    const changed = await discord<{ flags?: number }>(env, 'PATCH', '/applications/@me', { flags: flags | small });
+    return !!((changed.flags ?? 0) & either);
   } catch (error) {
     if (error instanceof DiscordError) return false;
     throw error;
   }
 }
+
+/** Whether Discord tells the bot who joins and leaves. With `ask`, tries to switch that on. */
+export const membersIntent = (env: Env, ask = false) => allowed(env, MEMBERS, ask);
+/** Whether the bot can read what members write. Tickets need it for the AI. Tries to switch it on. */
+export const contentIntent = (env: Env) => allowed(env, CONTENT, true);
 
 /** Everyone in the server. The first time, this switches on that Discord lets the bot see them. */
 export async function everyone(env: Env): Promise<Member[]> {
@@ -36,8 +41,10 @@ export async function everyone(env: Env): Promise<Member[]> {
 /** What the connection to Discord needs: only the events that switched-on features use, and the bot's status. */
 export async function connection(env: Env, s: Settings) {
   const members = s.welcome.on || (s.log.on && s.log.events.includes('members'));
-  const intents = (s.levels.on ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on || s.moderation.on ? intent.moderation : 0)
+  const reads = s.tickets.on && s.tickets.ai;
+  const intents = (s.levels.on || reads ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on || s.moderation.on ? intent.moderation : 0)
     // Discord ends the connection when it isn't allowed, so check first
+    | (reads && (await contentIntent(env)) ? intent.content : 0)
     | (members && (await membersIntent(env)) ? intent.members : 0);
   const { text, presence: status } = s.profile;
   return { intents, presence: { since: null, activities: text ? [{ name: 'Custom Status', type: 4, state: text }] : [], status, afk: false } };
