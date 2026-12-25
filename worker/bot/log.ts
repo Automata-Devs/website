@@ -4,7 +4,7 @@ import { edit, plan, post, type Dispatch, type Part } from './kit.ts';
 import type { Joined } from './members.ts';
 import { born, card, cut, icon, message, plain, quote, text, when, type Component } from './ui.ts';
 
-type Entry = { action_type: number; user_id: string | null; target_id: string | null; reason?: string; options?: { id?: string; type?: string }; changes?: { key: string; new_value?: unknown; old_value?: unknown }[] };
+export type Entry = { action_type: number; user_id: string | null; target_id: string | null; reason?: string; options?: { id?: string; type?: string }; changes?: { key: string; new_value?: unknown; old_value?: unknown }[] };
 type Kind = 'make' | 'change' | 'delete' | 'once';
 const user = (id: string | null) => (id ? `<@${id}>` : 'Someone'), role = (id: string | null) => `<@&${id}>`, channel = (id: string | null) => `<#${id}>`, none = () => '';
 /** Someone who may be gone, whose name Discord then no longer shows. */

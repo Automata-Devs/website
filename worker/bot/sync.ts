@@ -24,7 +24,7 @@ export async function membersIntent(env: Env, ask = false): Promise<boolean> {
 /** What the connection to Discord needs: only the events that switched-on features use, and the bot's status. */
 export async function connection(env: Env, s: Settings) {
   const members = s.welcome.on || (s.log.on && s.log.events.includes('members'));
-  const intents = (s.levels.on ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on ? intent.moderation : 0)
+  const intents = (s.levels.on ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on || s.moderation.on ? intent.moderation : 0)
     // Discord ends the connection when it isn't allowed, so check first
     | (members && (await membersIntent(env)) ? intent.members : 0);
   const { text, presence: status } = s.profile;

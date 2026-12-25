@@ -1,5 +1,6 @@
 import { canApply, readAnswers } from '../src/lib/application.ts';
 import { places } from '../src/lib/dashboard.ts';
+import { mine, send } from './bot/appeals.ts';
 import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { dashboard, mayOpen, readSite } from './dashboard.js';
@@ -14,6 +15,7 @@ const API = 'https://discord.com/api/v10';
 const START = '/staff';
 const FORM = '/staff/form';
 const DASHBOARD = '/dashboard';
+const APPEALS = '/appeals';
 const COOKIE = '__Host-apply';
 // How long someone stays signed in, in seconds. The privacy policy names it too.
 const STAY = 30 * 86400;
@@ -78,10 +80,12 @@ async function login(url, env) {
   });
 }
 
+// Only these pages can show what went wrong.
+const pageOf = (to) => ([DASHBOARD, APPEALS].includes(to) ? to : START);
+
 async function callback(url, request, env) {
   const [state, verifier, to] = cookie(request, COOKIE).split('.');
-  // Only the dashboard and the start page can show what went wrong.
-  const page = to === DASHBOARD ? DASHBOARD : START;
+  const page = pageOf(to);
   const code = url.searchParams.get('code');
   if (!code || !verifier || state !== url.searchParams.get('state')) return problem('cancelled', page);
 
@@ -98,8 +102,11 @@ async function callback(url, request, env) {
     console.error('user lookup', who.status);
     return problem('signin', page);
   }
-  const member = await lookup(env, (await who.json()).id);
+  const account = await who.json();
+  const member = await lookup(env, account.id);
   if (to === 'form') return enter(request, env, member);
+  // Someone who was banned or kicked must be able to appeal. Everything else still checks that they are in the server.
+  if (member.status === 404 && to === APPEALS) return redirect(to, meCookie(await signSession(env, account)));
   if (!member.ok) return problem(member.status === 404 ? 'join' : 'membership', page);
   // Everyone in the server can sign in. What they can open is checked in worker/dashboard.js.
   return redirect(to, meCookie(await signSession(env, (await member.json()).user)));
@@ -132,16 +139,32 @@ async function enter(request, env, member) {
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-// Takes an application from the form page. Who sends it comes from the session and Discord, never from the form.
-async function submit(request, env, ctx) {
+// What every form has in common: who sends it, how often and how much. Who it is comes from the session, never from the form.
+async function read(request, env) {
   const { origin } = new URL(request.url);
   if (request.headers.get('origin') !== origin) return json({ error: 'failed' }, 403);
   const me = await session(request, env);
   if (!me) return json({ error: 'signin' }, 401);
   if (!(await env.SUBMIT_LIMIT.limit({ key: me.id })).success) return json({ error: 'busy' }, 429);
-  // The longest possible application is about 5,000 characters, which always fits in 32 KB.
+  // The longest possible application is about 5,000 characters, which always fits in 32 KB. An appeal is shorter.
   if (!(Number(request.headers.get('content-length') ?? NaN) <= 32768)) return json({ error: 'answers' }, 413);
-  const answers = readAnswers(await request.json().catch(() => null));
+  return { me, sent: await request.json().catch(() => null) };
+}
+
+// Takes an appeal from /appeals.
+async function appeal(request, env) {
+  const got = await read(request, env);
+  if (got instanceof Response) return got;
+  const error = await send(env, got.me.id, got.sent);
+  return error ? json({ error }, error === 'answers' ? 400 : 409) : json({ ok: true });
+}
+
+// Takes an application from the form page.
+async function submit(request, env, ctx) {
+  const got = await read(request, env);
+  if (got instanceof Response) return got;
+  const { me, sent } = got;
+  const answers = readAnswers(sent);
   if (!answers) return json({ error: 'answers' }, 400);
   const { applications } = await readSettings(env);
   if (!applications.on || !applications.roles.includes(answers.role)) return json({ error: 'closed' }, 403);
@@ -171,18 +194,23 @@ const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
-  if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
+  const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal }[url.pathname];
+  if (take) return take(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {
-    if (['/login', '/callback', '/apply'].includes(url.pathname) && !(await env.SIGNIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) return problem('busy');
+    if (['/login', '/callback', '/apply'].includes(url.pathname) && !(await env.SIGNIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) return problem('busy', pageOf(goBack(url) ?? cookie(request, COOKIE).split('.')[2]));
     if (url.pathname === '/site.json') {
       ctx.waitUntil(countVisit(env).catch((error) => console.error('visit', error)));
       return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
     }
     if (url.pathname === '/staff/me') return await status(request, env);
+    if (url.pathname === '/appeals/me') {
+      const me = await session(request, env);
+      return json(me ? await mine(env, me) : { name: null, cases: [] });
+    }
     // Another website can't sign anyone out.
     if (url.pathname === '/logout') return redirect(goBack(url) ?? START, request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
     if (url.pathname === '/apply') return await apply(request, env);
@@ -196,7 +224,7 @@ async function respond(request, env, ctx) {
     }
   } catch (error) {
     console.error(error);
-    return url.pathname === '/staff/me' ? json({ error: 'Something went wrong' }, 500) : problem('ours');
+    return ['/staff/me', '/appeals/me'].includes(url.pathname) ? json({ error: 'Something went wrong' }, 500) : problem('ours');
   }
   // Files of the website are served before this code runs, so this address is on neither side.
   const notFound = await env.ASSETS.fetch(new URL('/404', url));

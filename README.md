@@ -30,10 +30,11 @@ npm test        # the staff application and the bot
 
 ## Hosting
 
-Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds three things:
+Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds four things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/access`, `/dashboard/post`, `/dashboard/act`, `/dashboard/applications`, `/dashboard/members`, `/dashboard/analytics`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
+- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/access`, `/dashboard/post`, `/dashboard/act`, `/dashboard/applications`, `/dashboard/appeals`, `/dashboard/members`, `/dashboard/analytics`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/appeals/me`, `/appeals/send`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
+- **Appeals:** `/appeals` is a normal page that asks the Worker for the cases of the signed-in person. It is the only page where people outside the server can sign in, so someone who was banned can use it. `worker/bot/appeals.ts` does the rest, for the website, the dashboard and the buttons in Discord.
 - **The Discord bot:** `worker/bot/`, see below.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.

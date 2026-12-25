@@ -97,6 +97,7 @@ async function tidy(env: Env) {
   const old = (sql: string, days: number) => env.DB.prepare(sql).bind(now - days * DAY);
   await env.DB.batch([
     old('DELETE FROM cases WHERE at < ? AND NOT (kind = \'ban\' AND until > unixepoch() * 1000)', 365),
+    env.DB.prepare('DELETE FROM appeals WHERE case_id NOT IN (SELECT id FROM cases)'),
     old('DELETE FROM levels WHERE at < ?', 365),
     old("DELETE FROM tickets WHERE at < ? AND status = 'closed'", 90),
     old("DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE status = 'ended' AND ends_at < ?)", 30),

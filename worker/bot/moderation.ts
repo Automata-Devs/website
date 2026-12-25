@@ -3,11 +3,13 @@ import type { Settings } from '../../src/lib/settings.ts';
 import { site } from '../../src/lib/site.ts';
 import { discord, DiscordError, guildOf, memberOf, permission, rank } from '../discord.ts';
 import type { Env } from '../env.ts';
+import type { Entry } from './log.ts';
 import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
 import { because, born, button, card, cut, duration, DURATION, emoji, icon, line, linkButton, message, plain, quote, row, text, when, type Component } from './ui.ts';
 
-type Kind = 'warn' | 'timeout' | 'untimeout' | 'kick' | 'ban' | 'unban';
-type Case = { id: number; user_id: string; kind: Kind; reason: string | null; moderator_id: string; until: number | null; at: number };
+export type Kind = 'warn' | 'timeout' | 'untimeout' | 'kick' | 'ban' | 'unban';
+/** A ban that was found later can have an empty moderator_id and 0 as its time, when Discord no longer knows them. */
+export type Case = { id: number; user_id: string; kind: Kind; reason: string | null; moderator_id: string; until: number | null; at: number };
 const said: Record<Kind, string> = { warn: 'warned', timeout: 'timed out', untimeout: 'no longer timed out', kick: 'kicked', ban: 'banned', unban: 'unbanned' };
 const looks: Record<Kind, IconName> = { warn: 'error', timeout: 'clock', untimeout: 'check', kick: 'logout', ban: 'blocked', unban: 'check' };
 /** What the member reads about it. The bot can't reach someone who isn't in the server, so an unban has none. */
@@ -22,26 +24,31 @@ const MONTH = 30 * 86400e3;
 const reasonOption = { type: 3, name: 'reason', description: 'Why? The member can see this', max_length: 400 };
 const userOption = { type: 6, name: 'user', description: 'Who?', required: true };
 
-const caseText = (c: Case) => `${icon(looks[c.kind])}**#${c.id}**  ${said[c.kind][0].toUpperCase()}${said[c.kind].slice(1)}${c.until ? ` until ${when(c.until, 'f')}` : ''}  ·  ${when(c.at)} by <@${c.moderator_id}>${c.reason ? `\n${quote(cut(c.reason, 200))}` : ''}`;
+/** What happened, when and who did it. */
+export const byline = (c: Pick<Case, 'kind' | 'until' | 'at' | 'moderator_id'>) => `${icon(looks[c.kind])}${said[c.kind][0].toUpperCase()}${said[c.kind].slice(1)}${c.until ? ` until ${when(c.until, 'f')}` : ''}  ·  ${c.at ? when(c.at) : 'some time ago'} by ${c.moderator_id ? `<@${c.moderator_id}>` : 'someone Discord no longer knows'}`;
+const appealed: Record<string, string> = { open: '  ·  appeal open', accepted: '  ·  **taken back after an appeal**', denied: '  ·  appeal denied' };
+const caseText = (c: Case & { appeal: string | null }) => `**#${c.id}**  ${byline(c)}${appealed[c.appeal ?? ''] ?? ''}${c.reason ? `\n${quote(cut(c.reason, 200))}` : ''}`;
 
 /** Saves a case and shows it to staff. */
-async function record(env: Env, s: Settings, c: Omit<Case, 'id' | 'at'>): Promise<Case> {
+export async function record(env: Env, s: Settings, c: Omit<Case, 'id' | 'at'>): Promise<Case> {
   const saved = (await env.DB.prepare('INSERT INTO cases (user_id, kind, reason, moderator_id, until, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *').bind(c.user_id, c.kind, c.reason, c.moderator_id, c.until, Date.now()).first<Case>())!;
   if (s.moderation.channel) await post(env, s.moderation.channel, message(card(looks[c.kind], `Case ${saved.id}`, `<@${c.user_id}> was **${said[c.kind]}** by <@${c.moderator_id}>${c.until ? ` until ${when(c.until, 'f')}` : ''}${c.reason ? `\n${quote(c.reason)}` : ''}\n-# ${c.user_id}`))).catch((error) => console.error('case channel', error));
   return saved;
 }
 
-/** Tells the member, if the settings say so. */
-async function tell({ env, settings, picked }: Use, kind: Exclude<Kind, 'unban'>, target: string, reason: string | null, until: number | null) {
+/** Tells the member, if the settings say so. `by` is a name and not a mention, because Discord shows no names of a server someone isn't in anymore. */
+async function tell({ env, settings, picked }: Use, kind: Exclude<Kind, 'unban'>, target: string, reason: string | null, until: number | null, by: string) {
   if (!settings.moderation.dm || picked.users?.[target]?.bot) return null;
   const [title, about] = news[kind];
   const ends = until ? `${when(until, 'f')} (${when(until)})` : kind === 'ban' && 'Never';
   return dm(env, target, message(card(looks[kind], title, about, [
-    ...(ends || reason ? [line()] : []),
+    line(),
+    text(`-# By\n${plain(by)}`),
     ...(ends ? [text(`-# Ends\n${ends}`)] : []),
     ...because(reason),
-    // The rules are a channel, which only members can open
-    ...(kind === 'warn' || kind === 'timeout' ? [row(linkButton(site.rules, 'Read the rules', 'shield'))] : []),
+    ...(kind === 'untimeout' ? [] : [row(linkButton(`${env.ORIGIN}/appeals`, 'Appeal', 'gavel'),
+      // The rules are a channel, which only members can open
+      ...(kind === 'warn' || kind === 'timeout' ? [linkButton(site.rules, 'Read the rules', 'shield')] : []))]),
   ]))).catch(() => null);
 }
 
@@ -71,7 +78,7 @@ export async function act(use: Use, kind: Kind, target: string, reason: string |
   const audit = `${use.user.username}: ${reason ?? 'no reason'}`;
 
   // Before a kick or ban, because afterwards the bot can't reach them anymore
-  const told = found && kind !== 'unban' ? await tell(use, kind, target, reason, until) : null;
+  const told = found && kind !== 'unban' ? await tell(use, kind, target, reason, until, use.user.username) : null;
   try {
     if (kind === 'timeout' || kind === 'untimeout') await discord(env, 'PATCH', `${base}/members/${target}`, { communication_disabled_until: until && new Date(until).toISOString() }, audit);
     if (kind === 'kick') await discord(env, 'DELETE', `${base}/members/${target}`, undefined, audit);
@@ -96,7 +103,7 @@ export async function act(use: Use, kind: Kind, target: string, reason: string |
 /** Enough warnings in 30 days become a timeout. */
 async function escalate(use: Use, target: string, immune: boolean) {
   const { env, settings: { moderation }, settings } = use;
-  const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND kind = 'warn' AND at > ?").bind(target, Date.now() - MONTH).first<{ n: number }>())!;
+  const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND kind = 'warn' AND at > ? AND id NOT IN (SELECT case_id FROM appeals WHERE status = 'accepted')").bind(target, Date.now() - MONTH).first<{ n: number }>())!;
   const count = `\nThat’s warning ${n} in 30 days.`;
   if (!moderation.warnings || n % moderation.warnings || immune) return count;
   const until = Date.now() + moderation.minutes * 60e3;
@@ -107,14 +114,14 @@ async function escalate(use: Use, target: string, immune: boolean) {
     return `${count} I couldn’t give the automatic timeout.`;
   }
   const reason = `${n} warnings in 30 days`;
-  await tell(use, 'timeout', target, reason, until);
+  await tell(use, 'timeout', target, reason, until, 'Our bot, automatically');
   await record(env, settings, { user_id: target, kind: 'timeout', reason, moderator_id: env.DISCORD_CLIENT_ID, until });
   return `${count} They also got a timeout until ${when(until, 'f')}.`;
 }
 
 const PAGE = 5;
 async function history(use: Use, target: string, page = 0): Promise<Component> {
-  const { results } = await use.env.DB.prepare('SELECT * FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?').bind(target, PAGE + 1, page * PAGE).all<Case>();
+  const { results } = await use.env.DB.prepare('SELECT *, (SELECT status FROM appeals WHERE case_id = cases.id) AS appeal FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?').bind(target, PAGE + 1, page * PAGE).all<Case & { appeal: string | null }>();
   if (!results.length && !page) return card('check', 'A clean record', `<@${target}> has no cases.`);
   const shown = results.slice(0, PAGE);
   return card('gavel', 'Cases', `<@${target}>  ·  page ${page + 1}`, [line(), text(shown.map(caseText).join('\n\n') || 'Nothing here.'),
@@ -175,8 +182,21 @@ export const moderation: Part = {
       if (!use.can(permission.server)) return whisper(card('lock', 'You can’t delete cases', 'That needs the Manage Server permission.'));
       const [target, page] = use.args;
       const gone = await use.env.DB.prepare('DELETE FROM cases WHERE id = ? AND user_id = ? RETURNING *').bind(Number(use.event.data.values![0]), target).first<Case>();
+      if (gone) await use.env.DB.prepare('DELETE FROM appeals WHERE case_id = ?').bind(gone.id).run();
       if (gone && use.settings.moderation.channel) use.later(post(use.env, use.settings.moderation.channel, message(card('trash', `Case ${gone.id} was deleted`, `<@${use.user.id}> deleted it. <@${target}> was ${said[gone.kind]}${gone.reason ? ` for: ${plain(gone.reason)}` : ''}.`))).catch((error) => console.error(error)));
       return { type: 7, data: message(await history(use, target, Number(page) || 0)) };
+    },
+  },
+  events: {
+    // What staff do with Discord's own buttons becomes a case too. The bot's own actions already are one
+    GUILD_AUDIT_LOG_ENTRY_CREATE: async ({ env, settings }, e: Entry) => {
+      if (!e.user_id || !e.target_id || e.user_id === env.DISCORD_CLIENT_ID) return;
+      const timeout = e.action_type === 24 && e.changes?.find((c) => c.key === 'communication_disabled_until');
+      const until = timeout && timeout.new_value ? Date.parse(String(timeout.new_value)) : null;
+      const kind = timeout ? (until ? 'timeout' : 'untimeout') : ({ 20: 'kick', 22: 'ban', 23: 'unban' } as const)[e.action_type];
+      if (!kind) return;
+      if (kind === 'ban' || kind === 'unban') await env.DB.prepare("DELETE FROM jobs WHERE kind = 'unban' AND user_id = ?").bind(e.target_id).run();
+      await record(env, settings, { user_id: e.target_id, kind, reason: e.reason ?? null, moderator_id: e.user_id, until });
     },
   },
   jobs: {

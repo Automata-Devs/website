@@ -57,6 +57,10 @@ export async function membersOf(env: Env): Promise<Member[]> {
 }
 export const memberOf = (env: Env, id: string) => discord<Member>(env, 'GET', `/guilds/${env.GUILD_ID}/members/${id}`);
 
+/** The usernames of these people. The database only has their ids. */
+export const namesOf = async (env: Env, ids: (string | null)[]) => new Map(await Promise.all([...new Set(ids)].filter((id): id is string => !!id).map(async (id) =>
+  [id, id === env.DISCORD_CLIENT_ID ? 'our bot' : (await discord<User>(env, 'GET', `/users/${id}`).catch(() => null))?.username ?? `User ${id}`] as const)));
+
 /** What someone may do in the whole server. The owner may do everything. */
 export const powers = (guild: Guild, user: string, roles: string[]) =>
   (guild.owner_id === user ? 1n << 3n : guild.roles.filter((r) => r.id === guild.id || roles.includes(r.id)).reduce((sum, r) => sum | BigInt(r.permissions), 0n));
