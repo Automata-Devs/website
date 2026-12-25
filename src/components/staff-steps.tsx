@@ -6,6 +6,7 @@ import { useState } from "react";
 import { BigList, SampleCard, type BigItem } from "@/components/big-list";
 import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
+import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { roles } from "@/lib/roles";
 import { site } from "@/lib/site";
@@ -71,7 +72,7 @@ const steps: BigItem[] = [
     id: "sign-in", title: "Sign in", icon: "discord", label: "With Discord",
     text: "We only read your username, your user ID and your membership in our server. We can’t post or see your messages.",
     // The worker answers /login, so it needs a full page load.
-    action: <a href="/login" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Continue with Discord</a>,
+    action: <><a href="/login" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Continue with Discord</a><SignInNote /></>,
     sample: <AccessSample />,
   },
   {

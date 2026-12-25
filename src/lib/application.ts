@@ -55,7 +55,7 @@ export const terms = [
   "Keep staff chats, reports and members’ personal information private, even after you leave.",
   "Use staff permissions only for staff work. Never share your account.",
   "You can step down at any time. We can remove a staff role at any time.",
-  "We use your answers only to review your application. Only the Automata Devs team can see them. Ask us on Discord if you want them deleted.",
+  "We use your answers only to review your application. The privacy policy says who can see them, and how to get a copy or have them deleted.",
 ];
 
 const asked: Question[] = [...questions.role, ...questions.you, ...questions.experience];

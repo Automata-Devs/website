@@ -28,6 +28,8 @@ export function Footer() {
           <ul className="mt-2">
             <li><Link className={link} href="/about">About</Link></li>
             <li><Link className={link} href="/join">Join us</Link></li>
+            <li><Link className={link} href="/impressum">Impressum</Link></li>
+            <li><Link className={link} href="/privacy">Privacy</Link></li>
           </ul>
         </nav>
         <nav aria-label="Elsewhere">

@@ -21,7 +21,7 @@ export const StaffPage = ({ title, icon, figure, text, actions, children }: {
       {figure}
       {icon && !figure && (
         <div className="md:drift md:absolute md:top-1/2 md:right-[8%] md:w-[30%] md:-translate-y-1/2">
-          <Icon name={icon} className="fade-up block aspect-square w-1/2 [--i:3] md:w-full" />
+          <Icon name={icon} className="fade-up block aspect-square w-2/5 [--i:3] md:w-full" />
         </div>
       )}
       <div className="relative flex flex-col items-start gap-7">

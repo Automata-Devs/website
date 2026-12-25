@@ -15,9 +15,10 @@ export function StaffWanted({ logo }: { logo?: boolean }) {
         <h2 className="relative text-hero leading-[0.86] md:text-hero-wide">
           <Lines>{["Discord", "staff", "wanted"]}</Lines>
         </h2>
-        <p className="fade-up relative mt-8 text-lead font-semibold [--i:4]">Help run a game and software dev community.</p>
-        <div className="fade-up relative mt-8 [--i:5]">
-          <Link href="/join" className={buttonVariants({ size: "lg" })}>Join the team<Icon name="arrow" /></Link>
+        <p className="fade-up relative mt-8 text-lead font-semibold [--i:4]">Help run a game and software dev community.<br />Volunteer role, unpaid.</p>
+        <div className="fade-up relative mt-8 flex flex-wrap gap-3 [--i:5]">
+          <Link href="/staff" className={buttonVariants({ size: "lg" })}>Apply for staff<Icon name="arrow" /></Link>
+          <Link href="/roles" className={buttonVariants({ size: "lg", variant: "outline" })}>See the roles</Link>
         </div>
       </Seen>
     </Band>
