@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "@/components/icon";
@@ -20,7 +20,7 @@ type Draft = Record<string, string>;
 const problems: Record<string, React.ReactNode> = {
   signin: <>Your sign-in has ended. <a href="/login" className="underline underline-offset-4">Sign in again</a>, your answers stay here.</>,
   join: <>You’re not in our Discord server. <SiteLink to="discord" target="_blank" rel="noreferrer" className="underline underline-offset-4">Join it</SiteLink>, then send again.</>,
-  answers: "Some answers are missing or not valid. Check the form and send it again.",
+  answers: "Some answers are missing or not valid. Go back through the pages and send it again.",
   closed: "We’re not taking applications for this role right now. Your answers are still here, so you can choose another role or try again later.",
   busy: "That was too many tries in a short time. Your answers are still here, so wait a minute and try again.",
   failed: "We couldn’t send your application. Your answers are still here, so wait a moment and try again.",
@@ -56,7 +56,7 @@ const Pills = ({ id, options, picked }: { id: string; options: string[]; picked?
 const RolePicker = ({ picked }: { picked?: string }) => {
   const open = useSite().applications.roles;
   return (
-    <div role="radiogroup" aria-labelledby="role-title" aria-describedby="role-missing">
+    <div role="radiogroup" aria-labelledby="page-2" aria-describedby="role-missing">
       {roles.filter((r) => open.includes(r.name)).map((r) => (
         <label key={r.name} className="relative flex cursor-pointer items-center gap-5 border-t py-5">
           <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
@@ -73,47 +73,84 @@ const RolePicker = ({ picked }: { picked?: string }) => {
   );
 };
 
-const Part = ({ id, title, number, children }: { id?: string; title: string; number: number; children: React.ReactNode }) => (
-  <section>
-    <div className="mb-6 flex items-baseline justify-between gap-4 md:mb-8">
-      <h2 id={id} className="text-section">{title}</h2>
-      <p className="shrink-0 text-muted-foreground">Part {number} of 4</p>
+const pages = ["About you", "Your role", "Your experience", "Last check"];
+
+/** How far someone is: a bar per page, with their names where there is room. */
+const Progress = ({ page }: { page: number }) => (
+  <div role="progressbar" aria-label="Your application" aria-valuemin={1} aria-valuemax={pages.length} aria-valuenow={page} aria-valuetext={`Page ${page} of ${pages.length}, ${pages[page - 1]}`}>
+    <p className="mb-3 font-bold">Page {page} of {pages.length}</p>
+    <div className="grid grid-cols-4 gap-2 md:gap-3">
+      {pages.map((title, i) => (
+        <div key={title} className={i < page ? undefined : "text-muted-foreground"}>
+          <div className="h-2 overflow-hidden rounded-full bg-border">
+            <div className={`h-full origin-left rounded-full bg-foreground transition-[scale] duration-300 ease-glide ${i < page ? "" : "scale-x-0"}`} />
+          </div>
+          <p className={`mt-2 hidden md:block ${i === page - 1 ? "font-bold" : ""}`}>{title}</p>
+        </div>
+      ))}
     </div>
+  </div>
+);
+
+/** One page of the form. The others stay in the document, so the form always holds every answer. */
+const Page = ({ number, page, children }: { number: number; page: number; children: React.ReactNode }) => (
+  <section data-page={number} hidden={number !== page} aria-labelledby={`page-${number}`}>
+    <h1 id={`page-${number}`} tabIndex={-1} className="mb-6 text-name outline-none md:mb-8">{pages[number - 1]}</h1>
     <div className="border-b">{children}</div>
   </section>
 );
 
-const unanswered = (form: HTMLFormElement) => [...form.querySelectorAll<HTMLInputElement>("input:invalid, select:invalid, textarea:invalid")];
+const unanswered = (within: Element) => [...within.querySelectorAll<HTMLInputElement>("input:invalid, select:invalid, textarea:invalid")];
 
 function Form({ name }: { name: string }) {
   const router = useRouter();
+  // In the address, so the browser's back button and a reload work. 0 is the start.
+  const at = useSearchParams().get("page");
+  const page = pages.findIndex((_, i) => at === `${i + 1}`) + 1;
   const key = `application:${name}`;
   const [draft] = useState<Draft>(() => JSON.parse(sessionStorage.getItem(key) ?? "{}"));
   const [tooYoung, setTooYoung] = useState(draft.age === "No");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const [missing, setMissing] = useState<string[]>([]);
+  const [checked, setChecked] = useState<{ page: number; missing: string[] }>();
+  const missing = checked?.page === page ? checked.missing : [];
   const [chosenZone, setChosenZone] = useState(draft.zone ?? "");
   const form = useRef<HTMLFormElement>(null);
+  const shown = useRef(page);
+
+  const go = (to: number) => window.history.pushState(null, "", to ? `?page=${to}` : location.pathname);
+
+  // A new page starts at its top, for the eyes and for screen readers.
+  useEffect(() => {
+    if (shown.current === page) return;
+    shown.current = page;
+    window.scrollTo(0, 0);
+    document.getElementById(`page-${page}`)?.focus({ preventScroll: true });
+  }, [page]);
 
   // Opening the rules can make a phone drop this tab, so the answers are kept until they are sent.
   const save = (form: HTMLFormElement) => {
     const answers = Object.fromEntries(new FormData(form)) as Draft;
     sessionStorage.setItem(key, JSON.stringify(answers));
     setTooYoung(answers.age === "No");
-    if (missing.length) setMissing(unanswered(form).map(({ name }) => name));
+    if (missing.length) check(page);
   };
 
-  // Runs for every question without an answer. Ours stay on the page, the browser's own messages show one at a time and go away.
-  const complain = (e: React.InvalidEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fields = unanswered(e.currentTarget);
-    setMissing([...new Set(fields.map(({ name }) => name))]); // A radio group has one field per choice.
-    if (fields[0] === (e.target as Element)) fields[0].focus();
+  // Our own notes stay on the page, the browser's messages show one at a time and go away.
+  const check = (number: number) => {
+    const fields = unanswered(form.current!.querySelector(`[data-page="${number}"]`)!);
+    setChecked({ page: number, missing: [...new Set(fields.map(({ name }) => name))] }); // A radio group has one field per choice.
+    return fields;
   };
 
   const send = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const [field] = check(page);
+    if (field) return field.focus();
+    if (page < pages.length) return go(page + 1);
+    // Someone can open the last page by its address, or a role can close in the meantime.
+    const skipped = pages.findIndex((_, i) => check(i + 1).length) + 1;
+    if (skipped) return go(skipped);
     setSending(true);
     setProblem(undefined);
     const error = await fetch("/submit", {
@@ -132,8 +169,12 @@ function Form({ name }: { name: string }) {
   const [age, zone, hours] = questions.you;
   const describe = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
   return (
-    <form ref={form} id="questions" onSubmit={send} onChange={(e) => save(e.currentTarget)} onInvalidCapture={complain} className="grid grid-cols-1 gap-(--section)">
-      <Part title="About you" number={1}>
+    <>
+    {!page && <Start name={name} onStart={() => go(1)} />}
+    <form ref={form} hidden={!page} noValidate onSubmit={send} onChange={(e) => save(e.currentTarget)} className="grid grid-cols-1 gap-10 md:gap-14">
+      <Progress page={page || 1} />
+
+      <Page number={1} page={page}>
         <Row {...age} group>
           <Pills id="age" options={age.options} picked={draft.age} />
           <p role="status" className="mt-4 font-bold empty:hidden">{tooYoung && "Sorry, you must be old enough to use Discord to join the staff team."}</p>
@@ -149,14 +190,14 @@ function Form({ name }: { name: string }) {
           <Pills id="hours" options={hours.options} picked={draft.hours} />
           <Missing id="hours" show={missing.includes("hours")}>Choose how many hours.</Missing>
         </Row>
-      </Part>
+      </Page>
 
-      <Part title="Your role" id="role-title" number={2}>
+      <Page number={2} page={page}>
         <RolePicker picked={draft.role} />
         <div className="not-has-[svg]:hidden pb-5"><Missing id="role" show={missing.includes("role")}>Choose a role.</Missing></div>
-      </Part>
+      </Page>
 
-      <Part title="Your experience" number={3}>
+      <Page number={3} page={page}>
         {(questions.experience as Question[]).map((q) => (
           <Row key={q.id} {...q}>
             <textarea id={q.id} name={q.id} required={!q.optional} maxLength={maxAnswer} defaultValue={draft[q.id]} aria-invalid={missing.includes(q.id) || undefined}
@@ -165,12 +206,12 @@ function Form({ name }: { name: string }) {
             {!q.optional && <Missing id={q.id} show={missing.includes(q.id)}>Write an answer.</Missing>}
           </Row>
         ))}
-      </Part>
+      </Page>
 
-      <Part title="Last check" number={4}>
+      <Page number={4} page={page}>
         <div className="grid gap-x-16 gap-y-8 border-t py-8 md:grid-cols-2">
           <div>
-            <h3 className="text-item">Staff terms and conditions</h3>
+            <h2 className="text-item">Staff terms and conditions</h2>
             <ol className="prose mt-4 list-decimal space-y-2 pl-6">{terms.map((t) => <li key={t}>{t}</li>)}</ol>
           </div>
           <div className="flex flex-col items-start gap-5">
@@ -186,16 +227,32 @@ function Form({ name }: { name: string }) {
               </div>
             ))}
             <SubmitNote />
-            <Button type="submit" size="lg" disabled={sending || tooYoung}>{sending ? "Sending…" : "Send application"}</Button>
-            <p role="alert" className="prose font-bold empty:hidden">
-              {problem ? problems[problem] : missing.length > 0 && `${missing.length === 1 ? "One answer is" : `${missing.length} answers are`} still missing. Look for the notes in the form.`}
-            </p>
           </div>
         </div>
-      </Part>
+      </Page>
+
+      <div>
+        <p role="alert" className="prose mb-6 font-bold empty:hidden">
+          {problem && page === pages.length ? problems[problem] : missing.length > 0 && `${missing.length === 1 ? "One answer is" : `${missing.length} answers are`} still missing. Look for the notes on this page.`}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="outline" size="lg" disabled={sending} onClick={() => go(page - 1)}>Back</Button>
+          <Button type="submit" size="lg" disabled={sending || tooYoung}>{page < pages.length ? "Next" : sending ? "Sending…" : "Send application"}</Button>
+        </div>
+      </div>
     </form>
+    </>
   );
 }
+
+const Start = ({ name, onStart }: { name?: string; onStart?: () => void }) => (
+  <Opening
+    title={["Your turn"]}
+    icon="apply"
+    text={<><p>{name ? `You’re applying as ${name}.` : "One moment."} It’s {pages.length} short pages and takes about 5 minutes.</p><p>Never share passwords, login codes or your home address here.</p></>}
+    actions={<Button size="lg" disabled={!onStart} onClick={onStart}>Start</Button>}
+  />
+);
 
 /** The application form. Only for people who are signed in and can apply: the start page explains the rest. */
 export function ApplicationForm() {
@@ -212,13 +269,7 @@ export function ApplicationForm() {
 
   return (
     <div aria-busy={!name} className="page sections">
-      <Opening
-        title={["Your turn"]}
-        icon="apply"
-        text={<><p>{name ? `You’re applying as ${name}.` : "One moment."} It takes about 5 minutes.</p><p>Never share passwords, login codes or your home address here.</p></>}
-        actions={<a href="#questions" className={buttonVariants({ size: "lg" })}>Start</a>}
-      />
-      {name && <Form name={name} />}
+      {name ? <Form name={name} /> : <Start />}
     </div>
   );
 }
