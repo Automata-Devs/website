@@ -10,8 +10,7 @@ const inline = (html, tag) => [...new Set([...html.matchAll(new RegExp(`<${tag}(
 const policy = (html) => [
   "default-src 'self'",
   `script-src 'self' ${inline(html, "script").join(" ")}`,
-  // The hash of nothing: Motion adds an empty style tag and fills it from a script, which is allowed.
-  `style-src 'self' ${hash("")} ${inline(html, "style").join(" ")}`,
+  `style-src 'self' ${inline(html, "style").join(" ")}`,
   "style-src-attr 'unsafe-inline'",
 ].join("; ");
 

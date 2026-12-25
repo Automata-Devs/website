@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { Ending } from "@/components/ending";
+import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
+import { Opening } from "@/components/opening";
 import { OpeningLogo } from "@/components/opening-logo";
+import { StaffWanted } from "@/components/staff-wanted";
 import { buttonVariants } from "@/components/ui/button";
 import { projects, site } from "@/lib/site";
 
@@ -22,25 +24,18 @@ export default function Home() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organization) }} />
       <div className="page sections">
-        <section className="grid grid-cols-1 items-center gap-8 md:grid-cols-2 md:gap-16">
-          <h1 className="text-page md:self-end">
-            {["Bots,", "plugins,", "mods"].map((line, i) => (
-              <span key={line} className="open-line">
-                <span style={{ "--i": i } as React.CSSProperties}>{line} </span>
-              </span>
-            ))}
-          </h1>
-          <OpeningLogo className="w-1/2 md:row-span-2 md:w-full" />
-          <div className="md:self-start">
-            <p className="max-w-[31ch] text-item text-pretty">
-              We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+        <Opening
+          animate
+          title={["Bots,", "plugins,", "mods"]}
+          figure={<OpeningLogo className="w-1/2 md:row-span-2 md:w-full" />}
+          text={<p>We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.</p>}
+          actions={
+            <>
               <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects</Link>
-              <a href={site.discord} className={buttonVariants({ size: "lg", variant: "outline" })}>Join our Discord</a>
-            </div>
-          </div>
-        </section>
+              <a href={site.discord} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="discord" />Join our Discord</a>
+            </>
+          }
+        />
 
         <section id="projects">
           <h2 className="text-section">Projects</h2>
@@ -59,9 +54,9 @@ export default function Home() {
                   </Link>
                 </h3>
                 <div className="max-md:col-span-2">
-                  <p className="font-bold">{p.kind}</p>
+                  <p className="flex items-center gap-2 font-bold"><Icon name={p.slug} className="size-6" />{p.kind}</p>
                   {/* The first sentence. The rest is on the page of the project. */}
-                  <p className="prose">{p.summary.split(/(?<=\.) /)[0]}</p>
+                  <p className="prose mt-1">{p.summary.split(/(?<=\.) /)[0]}</p>
                 </div>
                 <Star className="star-turn size-8 max-md:col-start-2 max-md:row-start-1 md:size-10" />
               </li>
@@ -70,13 +65,7 @@ export default function Home() {
         </section>
       </div>
 
-      <Ending>
-        <div>
-          <h2 className="text-name">Discord staff wanted</h2>
-          <p className="mt-4 text-item">Help run a game and software dev community. Volunteer role, unpaid.</p>
-        </div>
-        <Link href="/staff" className={buttonVariants({ size: "lg" })}>Apply for staff</Link>
-      </Ending>
+      <StaffWanted />
     </>
   );
 }

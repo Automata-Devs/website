@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
+import type { IconName } from "@/lib/icons";
 import { projects, site } from "@/lib/site";
 
-const groups = [
+const groups: { title: string; links: { name: string; href: string; icon?: IconName }[] }[] = [
   { title: "Projects", links: projects.map((p) => ({ name: p.name, href: `/projects/${p.slug}` })) },
   {
     title: "Organization",
@@ -16,10 +18,10 @@ const groups = [
   {
     title: "Find us",
     links: [
-      { name: "Discord", href: site.discord },
-      { name: "GitHub", href: site.github },
+      { icon: "discord", name: "Discord", href: site.discord },
+      { icon: "github", name: "GitHub", href: site.github },
       ...site.socials,
-      { name: "Email", href: `mailto:${site.email}` },
+      { icon: "mail", name: "Email", href: `mailto:${site.email}` },
     ],
   },
 ];
@@ -35,9 +37,9 @@ export function Footer() {
             <nav key={title} aria-label={title}>
               <h2 className="text-body">{title}</h2>
               <ul className="mt-2">
-                {links.map(({ name, href }) => (
+                {links.map(({ name, href, icon }) => (
                   <li key={name}>
-                    <Link href={href} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">{name}</Link>
+                    <Link href={href} className="inline-flex min-h-11 items-center gap-2.5 underline-offset-4 hover:underline">{icon && <Icon name={icon} />}{name}</Link>
                   </li>
                 ))}
               </ul>

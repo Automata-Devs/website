@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { Band } from "@/components/band";
-import { Icon } from "@/components/icon";
-import { Lines } from "@/components/lines";
+import { Ending } from "@/components/ending";
+import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
+import { RoleGuide } from "@/components/role-guide";
 import { RoleList } from "@/components/role-list";
-import { Seen } from "@/components/seen";
-import { RoleGuide, StaffPage } from "@/components/staff-page";
 import { buttonVariants } from "@/components/ui/button";
 import { everyone } from "@/lib/roles";
 
@@ -15,26 +13,31 @@ export const metadata: Metadata = {
 };
 
 // The worker answers /apply, so it needs a full page load.
-const Apply = () => <><a href="/apply" className={buttonVariants({ size: "lg" })}><Icon name="apply" />Start application</a><SignInNote /></>;
+const Apply = () => <a href="/apply" className={buttonVariants({ size: "lg" })}>Start application</a>;
 
 export default function Roles() {
   return (
     <>
-      <StaffPage
-        title={["What each", "role does"]}
-        icon="roles"
-        text={<p>Pick the role that fits you best. You can apply for one role at a time.</p>}
-        actions={<Apply />}
-      >
-        <section className="shell pt-12 pb-24 md:pb-36"><h2 className="sr-only">Roles</h2><RoleList /></section>
-      </StaffPage>
-      <Band>
-        <Seen className="shell py-24 md:py-36">
-          <h2 className="mb-12 text-title leading-[0.9] md:mb-20"><Lines>{["For every role"]}</Lines></h2>
-          <RoleGuide guide={everyone} />
-          <div className="fade-up mt-14 flex flex-wrap gap-3 [--i:4]"><Apply /></div>
-        </Seen>
-      </Band>
+      <div className="page sections">
+        <Opening
+          title={["What each", "role does"]}
+          icon="roles"
+          text={<p>Pick the role that fits you best. You can apply for one role at a time.</p>}
+          actions={<><Apply /><SignInNote /></>}
+        />
+        <section><h2 className="text-section">Roles</h2><RoleList /></section>
+        <section>
+          <h2 className="text-section">For every role</h2>
+          <div className="mt-6 border-t pt-6 md:mt-8"><RoleGuide guide={everyone} /></div>
+        </section>
+      </div>
+      <Ending>
+        <div>
+          <h2 className="text-name">Ready to apply?</h2>
+          <div className="mt-4"><SignInNote /></div>
+        </div>
+        <Apply />
+      </Ending>
     </>
   );
 }

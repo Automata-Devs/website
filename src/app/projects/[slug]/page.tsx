@@ -6,6 +6,7 @@ import { Demo } from "@/components/demos";
 import { Ending } from "@/components/ending";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
+import { Rows } from "@/components/rows";
 import { buttonVariants } from "@/components/ui/button";
 import { projects } from "@/lib/site";
 
@@ -44,7 +45,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
               <p className="prose mt-6 text-item">{project.summary}</p>
               <p className="prose mt-4">{project.status}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                {project.get && <a href={project.get.href} className={buttonVariants({ size: "lg" })}>{project.get.label}</a>}
+                {project.get && <a href={project.get.href} className={buttonVariants({ size: "lg" })}><Icon name={project.get.icon} />{project.get.label}</a>}
                 <a href={project.source} className={buttonVariants({ size: "lg", variant: project.get ? "outline" : "default" })}>View the code</a>
               </div>
             </div>
@@ -54,14 +55,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
 
         <section>
           <h2 className="text-section">What it does</h2>
-          <dl className="mt-6 border-b md:mt-8">
-            {project.features.map(({ title, text }) => (
-              <div key={title} className="grid gap-x-16 gap-y-1 border-t py-6 md:grid-cols-2">
-                <dt className="text-item font-bold">{title}</dt>
-                <dd className="prose">{text}</dd>
-              </div>
-            ))}
-          </dl>
+          <Rows items={project.features} />
         </section>
 
         <section>
