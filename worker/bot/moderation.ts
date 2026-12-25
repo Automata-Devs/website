@@ -1,7 +1,8 @@
 import type { IconName } from '../../src/lib/icons.ts';
 import type { Settings } from '../../src/lib/settings.ts';
 import { site } from '../../src/lib/site.ts';
-import { discord, DiscordError, guildOf, memberOf, permission, rank } from '../discord.ts';
+import { audit } from '../audit.ts';
+import { discord, DiscordError, guildOf, memberOf, namesOf, permission, rank } from '../discord.ts';
 import type { Env } from '../env.ts';
 import type { Entry } from './log.ts';
 import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
@@ -11,6 +12,8 @@ export type Kind = 'warn' | 'timeout' | 'untimeout' | 'kick' | 'ban' | 'unban';
 /** A ban that was found later can have an empty moderator_id and 0 as its time, when Discord no longer knows them. */
 export type Case = { id: number; user_id: string; kind: Kind; reason: string | null; moderator_id: string; until: number | null; at: number };
 const said: Record<Kind, string> = { warn: 'warned', timeout: 'timed out', untimeout: 'no longer timed out', kick: 'kicked', ban: 'banned', unban: 'unbanned' };
+/** For the audit log, with a name behind it. */
+export const did: Record<Kind, string> = { warn: 'Warned', timeout: 'Timed out', untimeout: 'Ended the timeout of', kick: 'Kicked', ban: 'Banned', unban: 'Unbanned' };
 const looks: Record<Kind, IconName> = { warn: 'error', timeout: 'clock', untimeout: 'check', kick: 'logout', ban: 'blocked', unban: 'check' };
 /** What the member reads about it. The bot can't reach someone who isn't in the server, so an unban has none. */
 const news: Record<Exclude<Kind, 'unban'>, [title: string, text: string]> = {
@@ -75,15 +78,15 @@ export async function act(use: Use, kind: Kind, target: string, reason: string |
   if (found?.admin && kind === 'timeout') throw new Problem('Discord doesn’t allow a timeout for administrators.');
   const until = length ? Date.now() + length : null;
   const base = `/guilds/${env.GUILD_ID}`;
-  const audit = `${use.user.username}: ${reason ?? 'no reason'}`;
+  const note = `${use.user.username}: ${reason ?? 'no reason'}`;
 
   // Before a kick or ban, because afterwards the bot can't reach them anymore
   const told = found && kind !== 'unban' ? await tell(use, kind, target, reason, until, use.user.username) : null;
   try {
-    if (kind === 'timeout' || kind === 'untimeout') await discord(env, 'PATCH', `${base}/members/${target}`, { communication_disabled_until: until && new Date(until).toISOString() }, audit);
-    if (kind === 'kick') await discord(env, 'DELETE', `${base}/members/${target}`, undefined, audit);
-    if (kind === 'ban') await discord(env, 'PUT', `${base}/bans/${target}`, { delete_message_seconds: wipe * 3600 }, audit);
-    if (kind === 'unban') await discord(env, 'DELETE', `${base}/bans/${target}`, undefined, audit);
+    if (kind === 'timeout' || kind === 'untimeout') await discord(env, 'PATCH', `${base}/members/${target}`, { communication_disabled_until: until && new Date(until).toISOString() }, note);
+    if (kind === 'kick') await discord(env, 'DELETE', `${base}/members/${target}`, undefined, note);
+    if (kind === 'ban') await discord(env, 'PUT', `${base}/bans/${target}`, { delete_message_seconds: wipe * 3600 }, note);
+    if (kind === 'unban') await discord(env, 'DELETE', `${base}/bans/${target}`, undefined, note);
   } catch (error) {
     // It didn't happen, so take the message back
     if (told) await discord(env, 'DELETE', `/channels/${told.channel_id}/messages/${told.id}`).catch(() => {});
@@ -148,17 +151,24 @@ function lengthOf(use: Use, max?: number) {
   return ms;
 }
 
+/** act() for a command, with a line in the audit log. */
+async function command(use: Use, kind: Kind, length?: number, wipe?: number) {
+  const answer = await act(use, kind, who(use), why(use), length, wipe);
+  await audit(use.env, use.user, 'members', 'Members', `${did[kind]} ${use.picked.users?.[who(use)]?.username ?? `User ${who(use)}`}`);
+  return answer;
+}
+
 const commands: Command[] = [
-  { name: 'warn', description: 'Warn a member', needs: permission.timeout, options: [userOption, { ...reasonOption, required: true }], run: (use) => slow(use, () => act(use, 'warn', who(use), why(use))) },
+  { name: 'warn', description: 'Warn a member', needs: permission.timeout, options: [userOption, { ...reasonOption, required: true }], run: (use) => slow(use, () => command(use, 'warn')) },
   { name: 'timeout', description: 'Stop a member from chatting for a while', needs: permission.timeout,
     options: [userOption, { type: 3, name: 'length', description: 'Such as 30m, 2h or 7d. Leave empty to end their timeout' }, reasonOption],
-    run: (use) => slow(use, async () => { const length = lengthOf(use, 28 * 86400e3); return act(use, length ? 'timeout' : 'untimeout', who(use), why(use), length); }) },
-  { name: 'kick', description: 'Remove a member. They can come back', needs: permission.kick, options: [userOption, reasonOption], run: (use) => slow(use, () => act(use, 'kick', who(use), why(use))) },
+    run: (use) => slow(use, async () => { const length = lengthOf(use, 28 * 86400e3); return command(use, length ? 'timeout' : 'untimeout', length); }) },
+  { name: 'kick', description: 'Remove a member. They can come back', needs: permission.kick, options: [userOption, reasonOption], run: (use) => slow(use, () => command(use, 'kick')) },
   { name: 'ban', description: 'Ban someone, for good or for a while', needs: permission.ban,
     options: [userOption, { type: 3, name: 'length', description: 'Such as 7d. Leave empty for good' }, reasonOption,
       { type: 4, name: 'delete_messages', description: 'Also delete their messages', choices: [{ name: 'From the last hour', value: 1 }, { name: 'From the last day', value: 24 }, { name: 'From the last 7 days', value: 168 }] }],
-    run: (use) => slow(use, async () => act(use, 'ban', who(use), why(use), lengthOf(use), Number(use.values.delete_messages ?? 0))) },
-  { name: 'unban', description: 'Lift a ban', needs: permission.ban, options: [{ type: 6, name: 'user', description: 'Who? Paste their user ID', required: true }, reasonOption], run: (use) => slow(use, () => act(use, 'unban', who(use), why(use))) },
+    run: (use) => slow(use, async () => command(use, 'ban', lengthOf(use), Number(use.values.delete_messages ?? 0))) },
+  { name: 'unban', description: 'Lift a ban', needs: permission.ban, options: [{ type: 6, name: 'user', description: 'Who? Paste their user ID', required: true }, reasonOption], run: (use) => slow(use, () => command(use, 'unban')) },
   { name: 'cases', description: 'See the cases of a member', needs: permission.timeout, options: [userOption], run: async (use) => whisper(await history(use, who(use))) },
   { name: 'Show cases', type: 2, needs: permission.timeout, run: async (use) => whisper(await history(use, use.event.data.target_id!)) },
   { name: 'clear', description: 'Delete the newest messages in this channel', needs: permission.messages,
@@ -169,9 +179,10 @@ const commands: Command[] = [
       const oldest = Date.now() - 14 * 86400e3 + 60e3;
       const ids = found.filter((m) => !m.pinned && (!use.values.user || m.author.id === use.values.user) && born(m.id) > oldest).map((m) => m.id);
       if (!ids.length) throw new Problem('There’s nothing I can delete. Pinned messages and messages of more than 14 days old stay.');
-      const audit = `/clear by ${use.user.username}`;
-      if (ids.length === 1) await discord(use.env, 'DELETE', `/channels/${use.channel}/messages/${ids[0]}`, undefined, audit);
-      else await discord(use.env, 'POST', `/channels/${use.channel}/messages/bulk-delete`, { messages: ids }, audit);
+      const reason = `/clear by ${use.user.username}`;
+      if (ids.length === 1) await discord(use.env, 'DELETE', `/channels/${use.channel}/messages/${ids[0]}`, undefined, reason);
+      else await discord(use.env, 'POST', `/channels/${use.channel}/messages/bulk-delete`, { messages: ids }, reason);
+      await audit(use.env, use.user, 'bot', 'moderation', `Deleted ${ids.length} message${ids.length === 1 ? '' : 's'} in <#${use.channel}>`);
       return card('trash', 'All clear', `I deleted ${ids.length} message${ids.length === 1 ? '' : 's'}. Pinned messages stay.`);
     }) },
   { name: 'slowmode', description: 'Limit how often members can write in this channel', needs: permission.channels,
@@ -179,6 +190,7 @@ const commands: Command[] = [
     run: (use) => slow(use, async () => {
       const seconds = Number(use.values.seconds);
       await discord(use.env, 'PATCH', `/channels/${use.channel}`, { rate_limit_per_user: seconds }, `/slowmode by ${use.user.username}`);
+      await audit(use.env, use.user, 'bot', 'moderation', `Set slowmode in <#${use.channel}> to ${seconds ? `${seconds} s` : 'off'}`);
       return card('clock', seconds ? 'Slowmode is on' : 'Slowmode is off', seconds ? `Members can send one message every ${seconds} seconds here.` : 'Members can write as often as they like here.');
     }) },
 ];
@@ -190,7 +202,8 @@ export const moderation: Part = {
     'case-delete': async (use) => {
       if (!use.can(permission.server)) return whisper(card('lock', 'You can’t delete cases', 'That needs the Manage Server permission.'));
       const [target, page] = use.args;
-      await forget(use, target, Number(use.event.data.values![0]));
+      const gone = await forget(use, target, Number(use.event.data.values![0]));
+      if (gone) use.later(namesOf(use.env, [target]).then((names) => audit(use.env, use.user, 'members', 'Members', `Deleted case ${gone.id} of ${names.get(target)}`)));
       return { type: 7, data: message(await history(use, target, Number(page) || 0)) };
     },
   },
@@ -204,6 +217,8 @@ export const moderation: Part = {
       if (!kind) return;
       if (kind === 'ban' || kind === 'unban') await env.DB.prepare("DELETE FROM jobs WHERE kind = 'unban' AND user_id = ?").bind(e.target_id).run();
       await record(env, settings, { user_id: e.target_id, kind, reason: e.reason ?? null, moderator_id: e.user_id, until });
+      const names = await namesOf(env, [e.user_id, e.target_id]);
+      await audit(env, { id: e.user_id, username: names.get(e.user_id)! }, 'members', 'Members', `${did[kind]} ${names.get(e.target_id)}`);
     },
   },
   jobs: {

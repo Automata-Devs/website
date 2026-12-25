@@ -17,6 +17,7 @@ import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
 import { AppealsPage } from "./appeals";
+import { AuditPage } from "./audit";
 import { Numbers, post, Status, when, type Note } from "./ask";
 import { blank, MessagesPage } from "./messages";
 import { ApplicationsPage, MembersPage } from "./people";
@@ -30,6 +31,7 @@ const views: Record<View, { label: string; icon: IconName; about: string }> = {
   members: { label: "Members", icon: "people", about: "Everyone in the server, who is staff, and who is banned. Open someone to moderate them." },
   messages: { label: "Messages", icon: "messages", about: "Post in the server as the bot." },
   analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
+  audit: { label: "Audit log", icon: "search", about: "What staff did on the dashboard and with the bot. Entries stay for 90 days." },
   website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
   bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
   server: { label: "Server", icon: "discord", about: "The settings of the Discord server itself." },
@@ -175,7 +177,7 @@ function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeat
   );
 }
 
-const Overview = ({ data: { server, open, log } }: { data: Data }) => (
+const Overview = ({ data: { server, open, log, areas } }: { data: Data }) => (
   <>
     <Numbers of={[["Members", server.members], ["Online now", server.online], ["Open applications", open]]} />
     <section>
@@ -193,6 +195,7 @@ const Overview = ({ data: { server, open, log } }: { data: Data }) => (
           })}
         </ul>
       ) : <p className="mt-4">Nothing has been changed here in the last 90 days.</p>}
+      {areas.includes("audit") && <a href="#audit" className={`${buttonVariants({ variant: "outline" })} mt-6`}>Open the audit log</a>}
     </section>
   </>
 );
@@ -246,6 +249,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
         : view === "members" ? <MembersPage server={data.server} />
         : view === "messages" ? <MessagesPage draft={message} setDraft={setMessage} />
         : view === "analytics" ? <AnalyticsPage />
+        : view === "audit" ? <AuditPage server={data.server} partOf={(area) => views[area].label} />
         : (
           <section key={view}>
             {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}

@@ -1,6 +1,7 @@
 import { access, all, own, panels, places, publicSite, siteFeatures, wrongFormat } from '../src/lib/dashboard.ts';
 import { check } from '../src/lib/settings.ts';
 import { siteDefaults } from '../src/lib/website.ts';
+import { audit, auditLog, changes, readable } from './audit.ts';
 import { sentence } from './bot/kit.ts';
 import { postPanel } from './bot/panels.ts';
 import { discord, guildOf, memberOf, permission } from './discord.ts';
@@ -61,7 +62,7 @@ async function show(_, env, me) {
     readSettings(env),
     areas.includes('server') ? readServer(env) : {},
     env.DB.prepare('SELECT count(*) AS open FROM applications WHERE decision IS NULL').first(),
-    env.DB.prepare('SELECT at, name, area, feature, fields FROM dashboard_log ORDER BY id DESC LIMIT 100').all(),
+    env.DB.prepare('SELECT at, name, area, feature, fields FROM dashboard_log WHERE area IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 20').bind(JSON.stringify(areas)).all(),
   ]);
   const { error: serverError, ...live } = server;
   const visible = all.filter(({ area }) => areas.includes(area)).map(({ id }) => id);
@@ -76,17 +77,19 @@ async function show(_, env, me) {
     values: await named(env, asker.member, Object.fromEntries(Object.entries({ ...values, ...bot, ...live }).filter(([id]) => visible.includes(id)))),
     serverError,
     open: open.open,
-    log: log.results.filter(({ area }) => areas.includes(area)).slice(0, 20).map((row) => ({ ...row, fields: JSON.parse(row.fields) })),
+    log: (await readable(env, asker.member, log.results)).map((entry) => ({ ...entry, fields: entry.fields.map((field) => (Array.isArray(field) ? field[0] : field)) })),
   });
 }
 
+const pageOf = (params) => Math.max(0, Number.parseInt(params.get('page'), 10) || 0);
 // The people and the numbers, each only for who may see that part.
 const pages = {
-  applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0))),
-  appeals: (env, asker, params) => appeals(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0)),
+  applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, pageOf(params))),
+  appeals: (env, asker, params) => appeals(env, asker, pageOf(params)),
   members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : params.has('banned') ? bansOf(env, asker) : members(env, asker)),
   messages: (env, asker) => messages(env, asker),
   analytics: (env, asker) => analytics(env, asker),
+  audit: (env, asker, params) => auditLog(env, asker.member, { page: pageOf(params), name: params.get('name') ?? '', area: params.get('area') ?? '' }),
 };
 async function look(request, env, me) {
   const { pathname, searchParams } = new URL(request.url);
@@ -102,19 +105,14 @@ async function look(request, env, me) {
   }
 }
 
-const log = (env, user, area, feature, fields) => env.DB.batch([
-  env.DB.prepare('INSERT INTO dashboard_log (user_id, name, area, feature, fields) VALUES (?, ?, ?, ?, ?)').bind(user.id, user.name, area, feature, JSON.stringify(fields)),
-  env.DB.prepare("DELETE FROM dashboard_log WHERE at < datetime('now', '-90 days')"),
-]).catch((failed) => console.error('dashboard log', failed));
-
 // Does something with a member or an application.
 async function handle(env, sent, me) {
   await ready(env);
-  const { error, status, user, areas, asker } = await enter(env, me);
+  const { error, status, areas, asker } = await enter(env, me);
   if (error) return json({ error }, status);
   const done = await perform(env, asker, Object(sent), areas);
   if (done.error) return json({ error: done.error }, done.status ?? 400);
-  await log(env, user, done.log.area, done.log.feature, [done.log.field]);
+  await audit(env, asker.member.user, done.log.area, done.log.feature, done.log.field);
   return json({ ok: true, text: done.text });
 }
 
@@ -122,12 +120,12 @@ async function handle(env, sent, me) {
 async function write(env, sent, me) {
   if (!sent) return json({ error: 'failed' }, 400);
   await ready(env);
-  const { error, status, user, areas, asker } = await enter(env, me);
+  const { error, status, areas, asker } = await enter(env, me);
   if (error) return json({ error }, status);
   if (!areas.includes('messages')) return json({ error: 'access' }, 403);
   const done = await postMessage(env, asker, sent);
   if (done.error) return json({ error: done.error }, 400);
-  await log(env, user, 'messages', 'Messages', [done.log]);
+  await audit(env, asker.member.user, 'messages', 'Messages', done.log);
   return json({ url: done.url });
 }
 
@@ -146,17 +144,19 @@ async function change(request, env, me) {
   const { error, status, guild, user, areas, asker } = await enter(env, me);
   if (error) return json({ error }, status);
   if (!areas.includes(feature.area)) return json({ error: 'access' }, 403);
-  return new URL(request.url).pathname === '/dashboard/post' ? post(env, feature, sent.channel) : save(env, feature, Object(sent.values), guild, user, asker.member);
+  return new URL(request.url).pathname === '/dashboard/post' ? post(env, feature, sent.channel, asker.member.user) : save(env, feature, Object(sent.values), guild, user, asker.member);
 }
 
 // Puts the ticket button or the role menu in a channel.
-async function post(env, feature, channel) {
+async function post(env, feature, channel, user) {
   if (!panels.includes(feature.id)) return json({ error: 'There is nothing to post for this.' }, 400);
   // The bot could write anywhere it is, so only channels of our own server count.
   const channels = await discord(env, 'GET', `/guilds/${env.GUILD_ID}/channels`);
   if (!channels.some(({ id }) => id === channel)) return json({ error: 'Choose a channel first.' }, 400);
   const posted = await postPanel(env, feature.id, channel);
-  return posted.error ? json(posted, 400) : json(posted);
+  if (posted.error) return json(posted, 400);
+  await audit(env, user, feature.area, feature.id, `Posted it in <#${channel}>`);
+  return json(posted);
 }
 
 // Only fields that end up in a Discord message have mentions.
@@ -184,8 +184,7 @@ async function save(env, feature, typed, guild, user, member) {
 
   const saved = mine ? await writeStored(env, feature.id, values, user) : await saveSettings(env, feature.id, values, user);
   if (saved?.error) return json({ error: saved.error }, 400);
-  // The change is made by now, so a problem with the log must not look like a failed save.
-  await log(env, user, feature.area, feature.id, fields.map(({ id }) => id));
+  await audit(env, member.user, feature.area, feature.id, ...changes(feature, current[feature.id], values));
   return json({ values: await named(env, member, values).catch(() => values) });
 }
 

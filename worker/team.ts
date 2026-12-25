@@ -3,7 +3,7 @@ import { type Action, type Analytics, type Answers, type Application, type Appli
 import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
-import { act, forget } from './bot/moderation.ts';
+import { act, did, forget } from './bot/moderation.ts';
 import { everyone, loadEmojis } from './bot/sync.ts';
 import { born, card, message } from './bot/ui.ts';
 import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
@@ -228,7 +228,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
     if (what === 'ban' && ![0, 1, 24, 168].includes(wipe)) throw new Problem('Choose which messages to delete.');
     if (what === 'warn' && !reason) throw new Problem('Write why you warn them. They read it.');
     const answer = what === 'fire' ? await fire(use) : await act(use, what, user.id, reason ?? null, ends ? minutes * 60e3 : undefined, wipe);
-    const done = { warn: 'Warned', timeout: 'Timed out', untimeout: 'Ended the timeout of', kick: 'Kicked', ban: 'Banned', unban: 'Unbanned', fire: 'Removed from staff:' }[what];
+    const done = what === 'fire' ? 'Removed from staff:' : did[what];
     return { text: read(answer, names), log: { area, feature: 'Members', field: `${done} ${user.username}` } };
   } catch (error) {
     return { error: sentence(error) };
