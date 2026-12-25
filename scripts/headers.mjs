@@ -10,11 +10,15 @@ const inline = (html, tag) => [...new Set([...html.matchAll(new RegExp(`<${tag}(
 
 const joined = (html) => html.replace(/(?:<script>(?:(?!<\/script>).)*<\/script>){2,}/gs, (run) => `<script>${run.slice(8, -9).replaceAll("</script><script>", ";")}</script>`);
 
+// The check that someone isn't a bot. On every page, because the policy of the first page stays when someone follows a link.
+const turnstile = "https://challenges.cloudflare.com";
+
 const policy = (html) => [
   "default-src 'self'",
-  `script-src 'self' ${inline(html, "script").join(" ")}`,
+  `script-src 'self' ${turnstile} ${inline(html, "script").join(" ")}`,
   `style-src 'self' ${inline(html, "style").join(" ")}`,
   "style-src-attr 'unsafe-inline'",
+  `frame-src ${turnstile}`,
 ].join("; ");
 
 const rules = [["/*", ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`)]];

@@ -10,20 +10,24 @@ import { database } from './stand-in.js';
 const site = 'https://site.test';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const users = { ann: { id: '1', username: 'ann' }, bob: { id: '2', username: 'bob' }, outsider: { id: '3', username: 'outsider' } };
-const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other', hours: '4-7', why: 'To help', argument: 'Calm them down', unpaid: 'yes', rules: 'yes', terms: 'yes' };
+const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other', hours: '4-7', why: 'To help', argument: 'Calm them down', unpaid: 'yes', rules: 'yes', terms: 'yes', check: 'person' };
 let env, posts;
 
 beforeEach(() => {
   const { db, DB } = database();
   const limit = (max) => { const seen = {}; return { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
   env = {
-    db, DB, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
+    db, DB, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', TURNSTILE_SECRET: 'turnstile', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
     ASSETS: { fetch: async () => new Response('404 page', { headers: { 'content-security-policy': 'page' } }) },
   };
   posts = [];
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const path = new URL(input).pathname.replace('/api/v10', '');
+    if (path === '/turnstile/v0/siteverify') {
+      assert.equal(init.body.get('secret'), 'turnstile');
+      return Response.json({ success: init.body.get('response') === 'person' });
+    }
     if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
     if (path === '/users/@me') return Response.json(users[init.headers.authorization.split(' ')[1]]);
     const member = Object.values(users).find(({ id }) => path === `/guilds/g/members/${id}`);
@@ -124,8 +128,18 @@ test('an application is refused without a sign-in, from another site, incomplete
   assert.equal((await submit(cookie, { ...answers, unpaid: undefined })).status, 400);
   assert.equal((await submit(cookie, { ...answers, why: 'x'.repeat(1001) })).status, 400);
   assert.equal((await submit(cookie, { ...answers, junk: 'x'.repeat(40000) })).status, 413);
-  await submit(cookie, {});
+  await submit(cookie, { check: 'person' });
   assert.equal((await submit(cookie)).status, 429);
+  assert.equal(posts.length, 0);
+});
+
+test('an application is refused when the check against bots is missing or not passed', async () => {
+  const cookie = await pass('ann');
+  for (const check of [undefined, '', 1, 'bot', 'x'.repeat(2049)]) {
+    const response = await submit(cookie, { ...answers, check });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'check' });
+  }
   assert.equal(posts.length, 0);
 });
 

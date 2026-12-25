@@ -28,6 +28,7 @@ beforeEach(() => {
   posts = []; asked = [];
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const path = new URL(input).pathname.replace('/api/v10', '');
+    if (path === '/turnstile/v0/siteverify') return Response.json({ success: init.body.get('response') === 'person' });
     if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
     if (path === '/users/@me') return Response.json({ id: init.headers.authorization.replace('Bearer ', '') });
     if (init.method === 'POST' || init.method === 'PUT') { posts.push({ path, body: JSON.parse(init.body) }); return Response.json({ id: 'message' }); }
@@ -89,7 +90,7 @@ test('mentions are shown as names again, except for what this member can’t see
 });
 
 test('an application is posted with real mentions that notify nobody', async () => {
-  const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other', hours: '4-7', why: '@owner told me in #general, not #staff', argument: '@owner '.repeat(142), unpaid: 'yes', rules: 'yes', terms: 'yes' };
+  const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other', hours: '4-7', why: '@owner told me in #general, not #staff', argument: '@owner '.repeat(142), unpaid: 'yes', rules: 'yes', terms: 'yes', check: 'person' };
   assert.equal((await send('/submit', ANN, answers)).status, 200);
   const { body } = posts.find((p) => p.path === `/channels/${id(23)}/messages`);
   const answer = (start) => body.embeds[0].fields.find((f) => f.name.startsWith(start)).value;

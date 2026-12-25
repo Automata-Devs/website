@@ -23,6 +23,7 @@ beforeEach(async () => {
   const person = (user) => ({ user: { id: user, username: nameOf(user), bot: user === BOT }, roles: members[user], joined_at: new Date().toISOString() });
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const url = new URL(input), path = url.pathname.replace('/api/v10', ''), method = init.method ?? 'GET';
+    if (path === '/turnstile/v0/siteverify') return Response.json({ success: init.body.get('response') === 'person' });
     if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
     if (path === '/users/@me') return Response.json({ id: WHO[init.headers.authorization.replace('Bearer ', '')], username: init.headers.authorization.replace('Bearer ', '') });
     if (method === 'GET') {
@@ -239,10 +240,11 @@ test('someone who was banned by hand can sign in to appeal, once, and to nothing
   const { name, cases } = await mine(ann);
   assert.deepEqual([name, cases.length, cases[0].kind, cases[0].by, cases[0].reason, cases[0].appeal], ['ann', 1, 'ban', 'owner', 'By hand', null]);
 
-  const good = { id: cases[0].id, text: ' It wasn’t me ' };
+  const good = { id: cases[0].id, text: ' It wasn’t me ', check: 'person' };
   assert.equal((await appeal('', good)).error, 'signin');
   assert.equal((await appeal(ann, good, { origin: 'https://evil.test' })).error, 'failed');
-  for (const bad of [{ ...good, text: ' ' }, { ...good, text: 'x'.repeat(1501) }, { ...good, id: '1' }, null]) assert.equal((await appeal(ann, bad)).error, 'answers');
+  for (const bad of [{ ...good, text: ' ' }, { ...good, text: 'x'.repeat(1501) }, { ...good, id: '1' }]) assert.equal((await appeal(ann, bad)).error, 'answers');
+  for (const bad of [{ ...good, check: 'bot' }, { ...good, check: undefined }, null]) assert.equal((await appeal(ann, bad)).error, 'check');
   // Someone else's case
   assert.equal((await appeal(await pass('mod'), good)).error, 'appealed');
   assert.deepEqual(await appeal(ann, good), { ok: true });
@@ -256,7 +258,7 @@ test('an accepted appeal lifts the ban, and nothing is decided when Discord refu
   delete members[WHO.ann];
   bans[WHO.ann] = WHO.owner;
   const ann = await outsider('ann');
-  await appeal(ann, { id: (await mine(ann)).cases[0].id, text: 'Sorry' });
+  await appeal(ann, { id: (await mine(ann)).cases[0].id, text: 'Sorry', check: 'person' });
   assert.equal((await see('mod', 'appeals')).status, 403);
   await writeStored(env, 'access', { appeals: [ROLE.mod] }, { id: WHO.owner });
   const seen = (await see('mod', 'appeals')).appeals[0];
@@ -280,7 +282,7 @@ test('an accepted appeal lifts the ban, and nothing is decided when Discord refu
 
 test('mentions in an appeal are saved as ids and shown as names, also to someone outside the server', async () => {
   env.db.exec(`INSERT INTO cases (user_id, kind, reason, moderator_id, at) VALUES ('${WHO.ann}', 'kick', 'Rude to <@${WHO.mod}>', '${WHO.owner}', 1)`);
-  assert.deepEqual(await appeal(await pass('ann'), { id: 1, text: 'Ask @helper' }), { ok: true });
+  assert.deepEqual(await appeal(await pass('ann'), { id: 1, text: 'Ask @helper', check: 'person' }), { ok: true });
   assert.equal(env.db.prepare('SELECT text FROM appeals').get().text, `Ask <@${WHO.helper}>`);
   assert.equal((await see('owner', 'appeals')).appeals[0].text, 'Ask @helper');
   delete members[WHO.ann];

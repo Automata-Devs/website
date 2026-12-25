@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { when } from "@/app/dashboard/ask";
 import { problems } from "@/app/staff/staff-status";
+import { BotCheck } from "@/components/bot-check";
 import { Icon } from "@/components/icon";
 import { Mentions } from "@/components/mentions";
 import { Opening } from "@/components/opening";
@@ -35,6 +36,7 @@ const refusals: Record<string, React.ReactNode> = {
   answers: "Write why you think it’s wrong.",
   appealed: "You already appealed this, or it no longer exists. Reload the page to see how it is now.",
   busy: "That was too many tries in a short time. Your text is still here, so wait a minute and try again.",
+  check: "We don’t know yet that you’re not a bot. Finish the check above, then send it again.",
   failed: "We couldn’t send your appeal. Your text is still here, so wait a moment and try again.",
 };
 
@@ -44,17 +46,23 @@ function AppealForm({ id, done }: { id: number; done: () => void }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [token, setToken] = useState<string>();
+  const [tries, setTries] = useState(0);
   if (!open) return <div><Button variant="outline" onClick={() => setOpen(true)}>Appeal this</Button></div>;
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return setProblem("answers");
+    if (!token) return setProblem("check");
     setSending(true);
     setProblem(undefined);
-    const error = await fetch("/appeals/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, text }) })
+    const error = await fetch("/appeals/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, text, check: token }) })
       .then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
     setSending(false);
-    if (error) return setProblem(Object.hasOwn(refusals, error) ? error : "failed");
+    if (error) {
+      setTries((n) => n + 1);
+      return setProblem(Object.hasOwn(refusals, error) ? error : "failed");
+    }
     done();
   };
   return (
@@ -65,6 +73,7 @@ function AppealForm({ id, done }: { id: number; done: () => void }) {
         <MentionField id={field} autoFocus placeholder="" required maxLength={maxAppeal} aria-describedby={`${field}-hint ${field}-problem`} aria-invalid={problem === "answers" || undefined} value={text} onChange={(e) => setText(e.target.value)}
           className="mt-2 min-h-32" />
       </div>
+      <BotCheck key={tries} onToken={setToken} />
       <p id={`${field}-problem`} role="alert" className="font-bold empty:hidden">{problem && refusals[problem]}</p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <Button type="submit" disabled={sending}>{sending ? "Sending…" : "Send appeal"}</Button>

@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 const cloudflare = "https://www.cloudflare.com/privacypolicy/";
+const turnstile = "https://www.cloudflare.com/turnstile-privacy-policy/";
 const discord = "https://discord.com/privacy";
 const google = "https://policies.google.com/privacy";
 const jotform = "https://www.jotform.com/privacy/";
@@ -25,6 +26,7 @@ const clauses: Clause[] = [
     <li>You can ask for a copy of your data, or have it deleted, at any time.</li>
   </ul> },
   { title: "Visiting the website", body: <><p>Cloudflare delivers this website for us. To do that, it processes your IP address, the page you ask for, the time, and details your browser sends, such as its name and version.</p><p>When a page loads its current settings, and when you use the staff application, the appeals page or the staff dashboard, Cloudflare also keeps a technical log of the request for us, so we can find errors and stop abuse. We removed the part of the address that holds the sign-in code from that log. Your answers are not in it. Logs are kept for up to 7 days.</p><p>We also count how many visits the website gets per day. That is only a number, without anything about you.</p><p>We count sign-in tries per IP address, and sent applications, appeals, dashboard changes and look-ups for mentions per person, for about a minute, to stop floods.</p></> },
+  { title: "The check against bots", body: <p>Before you send an application or an appeal, Cloudflare Turnstile checks that you’re not a bot. It loads from Cloudflare when you get to that part of the form. It looks at your IP address and at technical details of your browser and device, and sometimes asks you to tick a box. It doesn’t read what you write in the form. We only get to know whether you passed, and we don’t store that. Cloudflare also uses these details to get better at telling people and bots apart, and decides about that itself. If it keeps going wrong, email us and a person helps you. More is in <A href={turnstile}>Cloudflare’s privacy information about Turnstile</A>.</p> },
   { title: "Cookies and browser storage", body: <><p>There are none until you sign in. After that, we only use what the staff application, the appeals page and the staff dashboard need, so there is no cookie banner:</p><ul>
     <li><Code>__Host-apply</Code>: a cookie with random codes that protect the Discord sign-in. It is deleted when you come back from Discord, or after 10 minutes.</li>
     <li><Code>__Host-me</Code>: a cookie that keeps you signed in. It holds your Discord user ID, your username and the time you signed in, with a signature so nobody can change it. It ends after 30 days, or when you sign out.</li>
@@ -52,7 +54,7 @@ const clauses: Clause[] = [
   </ul><p>The bot and the dashboard delete their data by themselves. Everything else, also what the bot posted in Discord, we delete by hand. You don’t have to wait: ask us and we delete it earlier, unless we need part of it for a legal reason or to uphold a decision that you can’t apply again. The bot’s messages to you stay in your own Discord chat.</p></> },
   { id: "your-data", title: "Get a copy, or have it deleted", body: <><p>Email <Email subject="My data" /> or message a moderator in <SiteLink to="discord" className={text}>our Discord server</SiteLink>. Say whether you want a copy, a correction or a deletion, and give your Discord username.</p><p>We may ask you to confirm from that Discord account, so nobody else gets your data. We answer within one month, and it’s free.</p></> },
   { title: "Other services we use", body: <ul>
-    <li><A href={cloudflare}>Cloudflare, Inc.</A> (United States) hosts the website, the staff application, the bot and their database on our behalf. The database is set to stay in the European Union. Logs and backups of the service can be processed in other countries.</li>
+    <li><A href={cloudflare}>Cloudflare, Inc.</A> (United States) hosts the website, the staff application, the bot and their database on our behalf, and checks that forms are not sent by bots. The database is set to stay in the European Union. Logs and backups of the service can be processed in other countries.</li>
     <li><A href={discord}>Discord Netherlands B.V.</A> (Netherlands) and Discord, Inc. (United States) run the sign-in, our server and direct messages. Discord decides for itself how it handles your account.</li>
     <li><A href={google}>Google Ireland Limited</A> (Ireland) and Google LLC (United States) handle emails you send us, because we use Gmail.</li>
     <li><A href={jotform}>Jotform Inc.</A> (United States) stores the few earlier applications.</li>
@@ -60,7 +62,7 @@ const clauses: Clause[] = [
   { title: "Data outside the EU", body: <p>These companies can process data in the United States and other countries. Cloudflare, Discord, Google and Jotform take part in the EU-US Data Privacy Framework, which the European Commission accepts as adequate protection. Where it doesn’t apply, they say they use the European Commission’s standard contractual clauses. Ask us if you want to know more.</p> },
   { title: "Why we are allowed to", body: <><ul>
     <li>Signing in, reviewing your application or appeal and telling you the decision: you ask us to, before we agree to work together or decide again (Art. 6(1)(b) GDPR).</li>
-    <li>Delivering the website, keeping it secure, finding errors, answering emails, knowing which staff member changed a setting, upholding decisions that someone can’t apply again, and running and moderating our Discord server with the bot: our legitimate interest in a site and a community that work and are safe (Art. 6(1)(f) GDPR).</li>
+    <li>Delivering the website, keeping it secure, keeping bots out of our forms, finding errors, answering emails, knowing which staff member changed a setting, upholding decisions that someone can’t apply again, and running and moderating our Discord server with the bot: our legitimate interest in a site and a community that work and are safe (Art. 6(1)(f) GDPR).</li>
     <li>The cookies and storage above: they are strictly necessary for what you ask for (Article 11.7a of the Dutch Telecommunications Act).</li>
   </ul><p>You don’t have to give us any data. Without it, we can’t take your application.</p></> },
   { title: "Your rights", body: <><p>You can ask us for access to your data, a correction, deletion, a limit on how we use it, or a copy to take elsewhere. <strong>You can object to anything we do because of our legitimate interest.</strong></p><p>You can also complain to a data protection authority. Ours is the <A href={authority}>Autoriteit Persoonsgegevens</A> in the Netherlands. You can also go to the one in the EU country where you live or work.</p></> },
