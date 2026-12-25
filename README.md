@@ -53,6 +53,8 @@ The dashboard has its own menu and none of the website's header and footer: `src
 - **Bot and server settings:** `src/lib/settings.ts`.
 - **Applications, members and analytics:** `worker/team.ts`. The answers and files of an application stay in the staff channel, and the dashboard reads them there. Files are attachments of that message, so deleting it deletes them too. `worker/uploads.ts` checks their type and size. Actions such as a kick need the same permission as in Discord and run the bot's own code, so both follow the same rules. The analytics table `stats` has one row per day and nothing about who. Bans come from Discord itself, so bans given there are in the list too. Seeing members needs the Server Members Intent, which the bot switches on by itself when Discord allows it.
 - **Messages:** `worker/messages.ts` posts what staff write as the bot, as a plain message or as the same card as `/announce`. The role under Access is enough for it. People can only post in channels they see in Discord.
+- **Saving:** settings have no save buttons of their own. `src/app/dashboard/save-bar.tsx` comes up when something was changed, saves everything at once, and shakes when someone tries to leave first.
+- **Toasts:** `toast` in `src/components/ui/toast.tsx` (Base UI) says how an action went. Success goes away by itself, a problem stays until it is closed or the next try.
 - **A new setting:** add a field to one of those lists. The dashboard draws it and the Worker checks it, without other code.
 
 - **Audit log:** `worker/audit.ts`. Everything staff do on the dashboard, with the bot in Discord, and with Discord's own timeout, kick and ban goes in the table `dashboard_log`. A new staff action has to call `audit()` itself. Other changes in Discord, such as a channel someone made, are only in Discord's audit log and the bot's log channel. Entries go after 90 days.
@@ -96,7 +98,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 - **Questions and terms of the staff application:** `src/lib/application.ts`, used by the form and by the Worker that checks the answers.
 - **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/lib/icons.ts` and its preview in `src/components/demos/`.
 - **Colours, type, spacing and corners:** the top of `src/app/globals.css`. Two weights only, regular and `font-bold`.
-- **Motion:** also in `src/app/globals.css`. Only the home page opens with an animation, a project name travels to its page, the menu slides in, a ring turns while the dashboard loads (`src/components/loading.tsx`), and things answer to hover and press. Text never waits for an animation or for JavaScript.
+- **Motion:** also in `src/app/globals.css`. Only the home page opens with an animation, a project name travels to its page, the menu slides in, a ring turns while the dashboard loads (`src/components/loading.tsx`), the dashboard’s messages and its bar for unsaved changes come in at the edge, and things answer to hover and press. Text never waits for an animation or for JavaScript.
 - **Pages:** `src/app/`. Add a new one to the menu in `src/components/header.tsx` too. The menu itself is `src/components/menu.tsx`.
 - **Icons:** `src/lib/icons.ts`, see below.
 

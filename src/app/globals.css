@@ -66,6 +66,10 @@
   }
   html {
     scroll-padding-top: 6rem;
+    /* A field that gets the focus must not end up behind the bar for unsaved changes. */
+    &:has(.save-bar[data-open]) {
+      scroll-padding-bottom: 9rem;
+    }
     /* The page stays still under the open menu. */
     &:has(.menu[open]) {
       overflow: hidden;
@@ -137,8 +141,9 @@
 }
 
 /*
- * Motion. Five moments only, and all text can be read at once without them:
+ * Motion. Six moments only, and all text can be read at once without them:
  * the home page opens, a project name travels to its page, the menu slides in, a ring turns while the dashboard loads,
+ * messages and the bar for unsaved changes come in at the edge and that bar shakes when someone leaves without saving,
  * and things answer to hover and press.
  */
 @utility open-line {

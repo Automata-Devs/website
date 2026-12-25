@@ -12,15 +12,17 @@ import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { toast, Toaster } from "@/components/ui/toast";
 import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
 import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
 import { AppealsPage } from "./appeals";
 import { AuditPage } from "./audit";
-import { Numbers, post, Status, when, type Note } from "./ask";
+import { Numbers, post, when } from "./ask";
 import { blank, MessagesPage } from "./messages";
 import { ApplicationsPage, MembersPage } from "./people";
+import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
 type View = "overview" | Area;
@@ -52,7 +54,7 @@ function Shell({ name, shown = [], view, children }: { name?: string; shown?: Vi
       <MenuGroup title="Community"><Sections views={shown.filter((v) => !settings.includes(v))} current={view} /></MenuGroup>
       {shown.some((v) => settings.includes(v)) && <MenuGroup title="Settings"><Sections views={shown.filter((v) => settings.includes(v))} current={view} /></MenuGroup>}
       <MenuGroup title={name && `Signed in as ${name}`}>
-        {/* Both load a page, so the browser asks first when there are unsaved changes. */}
+        {/* Both load a page, so the browser asks first when a message wasn’t posted yet. */}
         <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
         {name && <MenuLink plain href="/logout?to=dashboard" icon="logout">Sign out</MenuLink>}
       </MenuGroup>
@@ -95,18 +97,16 @@ const Door = ({ children }: { children: React.ReactNode }) => (
 const SignIn = ({ children }: { children: React.ReactNode }) => <a href="/login?to=dashboard" className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</a>;
 const SwitchAccount = () => <a href="/logout?to=dashboard" className={buttonVariants({ size: "lg", variant: "outline" })}>Use another account</a>;
 
-type Send = (feature: string, values: Values) => Promise<React.ReactNode>;
 /** Puts the message of a feature in a channel, such as the button that opens a ticket. */
 function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Data["server"]; dirty: boolean }) {
   const [channel, setChannel] = useState("");
   const [posting, setPosting] = useState(false);
-  const [note, setNote] = useState<Note>();
   const id = `${feature.id}-post`;
   const send = async () => {
     setPosting(true);
-    setNote(undefined);
     const answer = await post<{ ok: true }>("/dashboard/post", { feature: feature.id, channel });
-    setNote("error" in answer ? { ok: false, text: answer.error } : { ok: true, text: "Posted." });
+    if ("error" in answer) toast.error(answer.error);
+    else toast.ok("Posted.");
     setPosting(false);
   };
   return (
@@ -118,32 +118,20 @@ function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Da
       <div className="grid justify-items-start gap-3">
         <div className="w-full"><Select id={id} aria-describedby={`${id}-hint`} value={channel} options={channelsOf(server)} onChange={setChannel} placeholder="Choose a channel" /></div>
         <Button variant="outline" disabled={!channel || dirty || posting} onClick={send}>{posting ? "Posting…" : "Post message"}</Button>
-        <Status note={note} />
       </div>
     </div>
   );
 }
 
 /** One feature: a row that opens to its settings. */
-function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeature; data: Data; draft: Values; onDraft: (draft: Values) => void; send: Send }) {
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<Note>();
+function FeatureItem({ feature, data, draft, onDraft }: { feature: AnyFeature; data: Data; draft: Values; onDraft: (draft: Values) => void }) {
   const saved = data.values[feature.id];
   const dirty = Object.keys(draft).length > 0;
 
   const change = (id: string, value: Values[string]) => {
-    setNote(undefined);
     const next = { ...draft, [id]: value };
     if (JSON.stringify(value) === JSON.stringify(saved[id])) delete next[id];
     onDraft(next);
-  };
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setNote(undefined);
-    const problem = await send(feature.id, draft);
-    setNote(problem ? { ok: false, text: problem } : { ok: true, text: "Saved." });
-    setSaving(false);
   };
 
   return (
@@ -161,17 +149,12 @@ function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeat
       </Accordion.Header>
       <Accordion.Panel className="h-(--accordion-panel-height) overflow-hidden transition-[height] duration-350 ease-glide data-ending-style:h-0 data-starting-style:h-0">
         {/* Room for the outlines, which the closing panel would cut off. */}
-        <form onSubmit={save} className="px-2 pb-8 md:pl-14">
+        <div className="px-2 pb-8 md:pl-14">
           {feature.fields.map((field) => (
             <Setting key={field.id} field={field} id={`${feature.id}-${field.id}`} value={field.id in draft ? draft[field.id] : saved[field.id]} server={data.server} onChange={(value) => change(field.id, value)} />
           ))}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-6">
-            <Button type="submit" disabled={!dirty || saving}>{saving ? "Saving…" : "Save changes"}</Button>
-            {dirty && !saving && <button type="button" onClick={() => { onDraft({}); setNote(undefined); }} className="text-link cursor-pointer">Undo changes</button>}
-            <Status note={note} />
-          </div>
           {panels.includes(feature.id) && <PostPanel feature={feature} server={data.server} dirty={dirty} />}
-        </form>
+        </div>
       </Accordion.Panel>
     </Accordion.Item>
   );
@@ -211,17 +194,19 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
   const shown: View[] = ["overview", ...data.areas];
   const view = shown.find((v) => v === hash) ?? "overview";
-  const dirty = Object.values(drafts).some((draft) => Object.keys(draft).length) || !!(message.title || message.text || message.link || message.picture);
+  const [saving, setSaving] = useState(false);
+  const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
+  const unposted = !!(message.title || message.text || message.link || message.picture);
 
   useEffect(() => { scrollTo(0, 0); }, [view]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!unposted) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener("beforeunload", ask);
     return () => removeEventListener("beforeunload", ask);
-  }, [dirty]);
+  }, [unposted]);
 
-  const send: Send = async (feature, values) => {
+  const send = async (feature: string, values: Values) => {
     const answer = await post<{ values: Values }>("/dashboard/settings", { feature, values });
     if ("error" in answer) return answer.error;
     // What someone typed while this was being saved stays a draft.
@@ -230,10 +215,25 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
     const at = new Date().toISOString().slice(0, 19).replace("T", " ");
     setData((data) => ({ ...data, values: { ...data.values, [feature]: answer.values }, log: [{ at, name: data.user.name, area: about.area, feature, fields: Object.keys(values) }, ...data.log] }));
   };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!changed.length) return;
+    setSaving(true);
+    const saved: string[] = [];
+    const problems: [name: string, problem: React.ReactNode][] = [];
+    for (const { id, name } of changed) {
+      const problem = await send(id, drafts[id]);
+      if (problem) problems.push([name, problem]);
+      else saved.push(name);
+    }
+    setSaving(false);
+    if (saved.length) toast.ok(<><b className="font-bold">Saved:</b> {saved.join(", ")}</>);
+    for (const [name, problem] of problems) toast.error(problem, name);
+  };
 
   return (
     <Shell name={data.user.name} shown={shown} view={view}>
-      <div className="page grid grid-cols-1 gap-10 pt-6 pb-(--section) md:pt-10">
+      <div className={`page grid grid-cols-1 gap-10 pt-6 md:pt-10 ${changed.length ? "pb-44" : "pb-(--section)"}`}>
         <div>
           <h1 className="text-name">{views[view].label}</h1>
           <p className="mt-2 text-item">{views[view].about}</p>
@@ -251,16 +251,18 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
         : view === "analytics" ? <AnalyticsPage />
         : view === "audit" ? <AuditPage server={data.server} partOf={(area) => views[area].label} />
         : (
-          <section key={view}>
+          <form key={view} id="settings" onSubmit={save}>
             {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
             <Accordion.Root multiple defaultValue={view === "access" ? ["access"] : []} className="border-b-2 border-foreground">
               {all.filter(({ area, id }) => area === view && data.values[id]).map((feature) => (
-                <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} send={send} />
+                <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} />
               ))}
             </Accordion.Root>
-          </section>
+          </form>
         )}
       </div>
+      <SaveBar form="settings" open={changed.length > 0} saving={saving} onUndo={() => setDrafts({})} />
+      <Toaster />
     </Shell>
   );
 }

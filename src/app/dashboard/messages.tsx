@@ -4,8 +4,9 @@ import { useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { box, cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
+import { toast } from "@/components/ui/toast";
 import { limits, type Messages } from "@/lib/dashboard";
-import { post, Status, useAnswer, Waiting, type Note } from "./ask";
+import { post, useAnswer, Waiting } from "./ask";
 import { Sure } from "./people";
 import { Select } from "./setting";
 
@@ -29,7 +30,6 @@ const Line = ({ label, id, hint, children }: { label: string; id: string; hint?:
 export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (draft: Draft) => void }) {
   const { data, error } = useAnswer<Messages>("/dashboard/messages");
   const [posting, setPosting] = useState(false);
-  const [note, setNote] = useState<Note>();
   if (!data) return <Waiting error={error} />;
   if (!data.channels.length) return <p>There are no channels here that you can see in Discord.</p>;
 
@@ -39,19 +39,18 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
   const ping = announcement && !!data.role && draft.ping;
   const place = data.channels.find((c) => c.id === channel)?.name;
   const full = text.trim() || (!announcement && picture);
-  const change = (part: Partial<Draft>) => { setNote(undefined); setDraft({ ...draft, ...part }); };
+  const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
 
   const send = async () => {
     setPosting(true);
-    setNote(undefined);
     const form = new FormData();
     for (const [name, value] of Object.entries({ kind, channel, text, ...(announcement && { title, link, ping: ping ? "yes" : "" }) })) form.set(name, value);
     if (picture) form.set("picture", picture);
     const answer = await post<{ url: string }>("/dashboard/messages", form);
-    if ("error" in answer) setNote({ ok: false, text: answer.error });
+    if ("error" in answer) toast.error(answer.error);
     else {
       setDraft({ ...blank, kind, channel });
-      setNote({ ok: true, text: <>Posted in #{place}. <a href={answer.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">Open it in Discord</a></> });
+      toast.ok(<>Posted in #{place}. <a href={answer.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">Open it in Discord</a></>);
     }
     setPosting(false);
   };
@@ -109,10 +108,9 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
           </>
         )}
       </fieldset>
-      <div className="mt-6 grid justify-items-start gap-4">
+      <div className="mt-6">
         {/* A change after the first press asks again. */}
         <Sure key={JSON.stringify([draft, picture?.name])} disabled={posting || !place || !full || text.length > limits[kind]} ask={`Post this in #${place}${ping ? ` and notify ${data.role}` : ""}?`} onClick={send}>{posting ? "Posting…" : "Post as the bot"}</Sure>
-        <Status note={note} />
       </div>
     </section>
   );
