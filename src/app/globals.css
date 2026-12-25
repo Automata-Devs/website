@@ -148,6 +148,7 @@
  * each page opens line by line ("open-line", "rise"), what comes next glides in with the scroll ("reveal"), one page fades into
  * the next and a project name travels to its page, the menu slides in, a ring turns while the dashboard loads,
  * messages (Sonner) and the pill for unsaved changes (Motion) spring in, and that pill shakes when someone leaves without saving,
+ * the digits of a number on the dashboard roll when it changes ("digit"), and new rows and words come up into place ("swap"),
  * and things answer to hover and press.
  */
 @utility open-line {
@@ -162,6 +163,20 @@
 /* Comes up into place. "--i" is its turn, as with the lines. */
 @utility rise {
   animation: rise 0.8s var(--ease-glide) calc(var(--i, 0) * 0.07s) backwards;
+}
+@utility swap {
+  animation: swap 0.5s var(--ease-glide);
+}
+/* One digit of a number: all ten below each other, of which one shows. */
+@utility digit {
+  display: block;
+  height: 1lh;
+  overflow: clip;
+  & > span {
+    display: block;
+    translate: 0 calc(var(--digit) * -1lh);
+    transition: translate 0.8s var(--ease-glide);
+  }
 }
 @utility open-icon {
   animation: open-icon 0.9s var(--ease-glide) 0.1s backwards;

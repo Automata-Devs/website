@@ -205,3 +205,22 @@ test('the audit log has old and new values, can be filtered, and is only for who
   assert.deepEqual((await read(admin)).entries[0].fields, ['Posted it in #staff', 'Posted it in a channel']);
   assert.equal((await read(admin, '?page=1')).entries.length, 0);
 });
+
+test('open dashboards share what Discord said for a moment, and a normal look asks again', async () => {
+  const cookie = await pass('owner');
+  await open(cookie);
+  const before = fetch.mock.callCount();
+  const live = await call('/dashboard/settings?live', { cookie });
+  assert.equal(live.status, 200);
+  assert.equal(fetch.mock.callCount(), before);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 5000 });
+  try {
+    // Someone who lost their role or left is out at the next one
+    delete member[names.owner];
+    assert.equal((await call('/dashboard/settings?live', { cookie })).status, 403);
+  } finally {
+    mock.timers.reset();
+  }
+  member[names.owner] = [];
+  assert.equal((await open(cookie)).status, 200);
+});

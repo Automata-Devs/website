@@ -6,6 +6,7 @@ import { all, type Analytics, type Area, type Dashboard } from "@/lib/dashboard"
 import type { IconName } from "@/lib/icons";
 import { Chart, counted } from "./analytics";
 import { useAnswer, Waiting, when } from "./ask";
+import { Glide, Rolling } from "./motion";
 
 type Views = Record<Area, { label: string; icon: IconName }>;
 const turn = (i: number) => ({ "--i": i }) as React.CSSProperties;
@@ -16,7 +17,7 @@ export const Now = ({ server }: { server: Dashboard["server"] }) => (
     {([["Members", server.members], ["Online now", server.online]] as const).map(([label, number]) => (
       <div key={label} className="flex flex-col-reverse justify-end">
         <dt>{label}</dt>
-        <dd className="text-name font-bold tabular-nums">{number.toLocaleString("en")}</dd>
+        <dd className="text-name font-bold tabular-nums"><Rolling value={number} /></dd>
       </div>
     ))}
   </dl>
@@ -33,10 +34,10 @@ const Todo = ({ waiting, views }: { waiting: Dashboard["waiting"]; views: Views 
         {parts.map(([area, n], i) => (
           <li key={area} className="rise" style={turn(4 + i)}>
             {/* A row on a phone, a tile when there is room. */}
-            <a href={`#${area}`} className={`group grid h-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-4 rounded-panel px-5 py-3 transition-[scale] duration-300 ease-glide hover:scale-102 active:scale-98 active:duration-100 sm:grid-cols-[1fr_auto] sm:p-6 ${n ? "ink" : "bg-card"}`}>
+            <a href={`#${area}`} className={`group grid h-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-4 rounded-panel px-5 py-3 transition-[scale,background-color,color] duration-300 ease-glide hover:scale-102 active:scale-98 active:duration-100 sm:grid-cols-[1fr_auto] sm:p-6 ${n ? "ink" : "bg-card"}`}>
               <Icon name={views[area].icon} className="size-8" />
               <span className="font-bold sm:col-span-2 sm:row-start-3">{views[area].label}</span>
-              <span className="text-name font-bold tabular-nums sm:col-span-2 sm:row-start-2 sm:mt-6">{n.toLocaleString("en")}</span>
+              <span className="text-name font-bold tabular-nums sm:col-span-2 sm:row-start-2 sm:mt-6"><Rolling value={n} /></span>
               <Icon name="arrow" className="size-5 transition-[translate] duration-300 ease-glide group-hover:translate-x-1 sm:col-start-2 sm:row-start-1" />
             </a>
           </li>
@@ -48,7 +49,7 @@ const Todo = ({ waiting, views }: { waiting: Dashboard["waiting"]; views: Views 
 
 /** The last 30 days, for who may see the numbers. */
 function Growth() {
-  const { data, error } = useAnswer<Analytics>("/dashboard/analytics");
+  const { data, error } = useAnswer<Analytics>("/dashboard/analytics", 15000);
   // The room the charts take, so what is below stays where it is.
   if (!data) return <div className="min-h-[49rem] md:min-h-[28rem]"><Waiting error={error} /></div>;
   const days = data.days.slice(-30);
@@ -74,13 +75,13 @@ export const Overview = ({ data: { waiting, log, areas }, views, sections }: { d
       <section>
         <h2 className="reveal text-section">Latest changes</h2>
         {log.length ? (
-          <ul className="mt-6 border-b">
+          <Glide as="ul" className="mt-6 border-b">
             {/* Who can open the audit log finds the rest there. */}
-            {log.slice(0, audit ? 6 : undefined).map(({ at, name, area, feature, fields }, i) => {
-              const about = all.find(({ id }) => id === feature);
+            {log.slice(0, audit ? 6 : undefined).map(({ id, at, name, area, feature, fields }) => {
+              const about = all.find((f) => f.id === feature);
               return (
                 // The last one can be near the end of the page, where there is less left to scroll.
-                <li key={i} className="reveal grid gap-x-16 gap-y-1 border-t py-4 last:[animation-range:entry_0%_entry_5rem] md:grid-cols-2">
+                <li key={id} className="reveal grid gap-x-16 gap-y-1 border-t py-4 last:[animation-range:entry_0%_entry_5rem] md:grid-cols-2">
                   <div className="flex items-start gap-4">
                     <Icon name={about?.icon ?? views[area].icon} className="mt-1 size-6" />
                     <p className="min-w-0 wrap-anywhere"><b className="font-bold">{name}</b> changed <b className="font-bold">{about?.name ?? feature}</b><span className="block text-base text-muted-foreground">{when(at)}</span></p>
@@ -89,7 +90,7 @@ export const Overview = ({ data: { waiting, log, areas }, views, sections }: { d
                 </li>
               );
             })}
-          </ul>
+          </Glide>
         ) : <p className="mt-4">Nothing has been changed here in the last 90 days.</p>}
         {audit && <a href="#audit" className={`${buttonVariants({ variant: "outline" })} mt-6`}>Open the audit log</a>}
       </section>

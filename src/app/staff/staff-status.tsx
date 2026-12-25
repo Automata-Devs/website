@@ -13,6 +13,7 @@ import { Rows, type Row } from "@/components/rows";
 import { SignInNote } from "@/components/privacy-note";
 import { buttonVariants } from "@/components/ui/button";
 import type { IconName } from "@/lib/icons";
+import { follow } from "@/lib/follow";
 import { guide } from "@/lib/roles";
 import { useSite } from "@/lib/live";
 
@@ -159,12 +160,17 @@ export function StaffStatus() {
     return () => stop.abort();
   }, []);
 
+  // Whoever is signed in sees a decision as soon as it is there.
+  const name = state?.me.name;
+  useEffect(() => (name ? follow<Me>("/staff/me", 10000, (me) => { if (!("error" in me)) setState((now) => now && { ...now, me }); }, false) : undefined), [name]);
+
   const { on } = useSite().applications;
   const { me, problem } = state ?? { me: signedOut, problem: null };
   return (
     <div aria-busy={!state}>
       <div className="page sections">
-        <View me={me} problem={problem} />
+        {/* The key makes a decision open like a new page. */}
+        <View key={me.application?.decision ?? "none"} me={me} problem={problem} />
         {me.name && (
           <p className="flex flex-wrap items-center gap-x-6 border-t pt-4">
             Signed in as {me.name}.

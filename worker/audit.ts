@@ -32,7 +32,7 @@ const PAGE = 50;
 /** A page of the log, newest first. */
 export async function auditLog(env: Env, member: Member, { page = 0, name = '', area = '' }): Promise<Audit> {
   const [{ results }, names, areas] = await Promise.all([
-    env.DB.prepare("SELECT at, name, area, feature, fields FROM dashboard_log WHERE (?1 = '' OR name = ?1) AND (?2 = '' OR area = ?2) ORDER BY id DESC LIMIT ?3 OFFSET ?4").bind(name, area, PAGE + 1, page * PAGE).all<Row>(),
+    env.DB.prepare("SELECT id, at, name, area, feature, fields FROM dashboard_log WHERE (?1 = '' OR name = ?1) AND (?2 = '' OR area = ?2) ORDER BY id DESC LIMIT ?3 OFFSET ?4").bind(name, area, PAGE + 1, page * PAGE).all<Row>(),
     env.DB.prepare('SELECT DISTINCT name FROM dashboard_log ORDER BY name COLLATE NOCASE').all<{ name: string }>(),
     env.DB.prepare('SELECT DISTINCT area FROM dashboard_log').all<{ area: Audit['areas'][number] }>(),
   ]);

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Analytics, Day } from "@/lib/dashboard";
-import { Numbers, useAnswer, Waiting } from "./ask";
+import { Numbers, Status, useAnswer, Waiting } from "./ask";
+import { Rolling } from "./motion";
 
 const date = (day: string) => new Date(`${day}T00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -24,13 +25,13 @@ export function Chart({ title, hint, days, of, total }: { title: string; hint: s
     <section className="min-w-0 border-t-2 border-foreground pt-5">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="text-item">{title}</h2>
-        <p className="shrink-0 text-base">{picked ? <>{date(picked.day)}: <b className="font-bold">{values[at!]?.toLocaleString("en") ?? "not counted"}</b></> : total && <><b className="font-bold">{sum.toLocaleString("en")}</b> in total</>}</p>
+        <p className="shrink-0 text-base">{picked ? <>{date(picked.day)}: <b className="font-bold">{values[at!]?.toLocaleString("en") ?? "not counted"}</b></> : total && <><b className="font-bold"><Rolling value={sum} /></b> in total</>}</p>
       </div>
       <p className="text-base text-muted-foreground">{hint}</p>
       <div className="mt-4 flex gap-3">
         <div onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(undefined)} aria-hidden className={`flex h-36 min-w-0 flex-1 touch-pan-y items-end border-t border-b ${days.length > 40 ? "gap-px" : "gap-0.5"}`}>
           {values.map((v, i) => (
-            <span key={days[i].day} className={`min-w-0 flex-1 rounded-t-sm bg-foreground ${at !== undefined && at !== i ? "opacity-35" : ""}`} style={{ height: v ? `max(3px, ${(v / top) * 100}%)` : 0 }} />
+            <span key={days[i].day} className={`min-w-0 flex-1 rounded-t-sm bg-foreground transition-[height] duration-700 ease-glide ${at !== undefined && at !== i ? "opacity-35" : ""}`} style={{ height: v ? `max(3px, ${(v / top) * 100}%)` : 0 }} />
           ))}
         </div>
         <div aria-hidden className="flex w-8 flex-col justify-between text-sm leading-none text-muted-foreground tabular-nums"><span>{top.toLocaleString("en")}</span><span>0</span></div>
@@ -55,19 +56,20 @@ const List = ({ title, hint, names, of }: { title: string; hint: string; names: 
     <p className="text-base text-muted-foreground">{hint}</p>
     <dl className="mt-3">
       {Object.entries(names).map(([id, name]) => (
-        <div key={id} className="flex justify-between gap-4 border-t py-2"><dt>{name}</dt><dd className="font-bold tabular-nums">{(of[id] ?? 0).toLocaleString("en")}</dd></div>
+        <div key={id} className="flex justify-between gap-4 border-t py-2"><dt>{name}</dt><dd className="font-bold tabular-nums"><Rolling value={of[id] ?? 0} /></dd></div>
       ))}
     </dl>
   </section>
 );
 
 export function AnalyticsPage() {
-  const { data, error } = useAnswer<Analytics>("/dashboard/analytics");
+  const { data, error } = useAnswer<Analytics>("/dashboard/analytics", 15000);
   const [length, setLength] = useState(30);
   if (!data) return <Waiting error={error} />;
   const days = data.days.slice(-length);
   return (
     <div className="grid grid-cols-1 gap-10">
+      {error && <Status note={{ ok: false, text: error }} />}
       <Numbers of={[["Members", data.members], ["Online now", data.online], ["Staff", data.staff]]} />
       <div role="group" aria-label="Period" className="flex gap-2">
         {[30, 90].map((n) => <Button key={n} variant={n === length ? "default" : "outline"} aria-pressed={n === length} onClick={() => setLength(n)}>{n} days</Button>)}

@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Loading } from "@/components/loading";
+import { follow, type Refused } from "@/lib/follow";
 import { toast } from "@/components/ui/toast";
+import { Rolling } from "./motion";
 
 /** What worker/dashboard.js answers when a change isn't saved. Other answers are sentences already. */
 const refusals: Record<string, React.ReactNode> = {
@@ -30,19 +32,25 @@ export const Status = ({ note }: { note?: Note }) => (
   <p role="status" className="flex items-center gap-2 font-bold empty:hidden">{note && <><Icon name={note.ok ? "check" : "error"} /><span>{note.text}</span></>}</p>
 );
 
-/** Loads a part of the dashboard. After reload() the old answer stays until the new one is there. */
-export function useAnswer<T>(path: string) {
-  const [state, setState] = useState<{ data?: T; error?: React.ReactNode }>({});
+/** Why there is nothing new, in words. */
+export const trouble = (error: string, every = 1) => (error === "failed" ? `Discord or our own server didn’t answer. ${every ? "We keep trying." : "Reload the page to try again."}` : words(error));
+/** They may not see this anymore, so it goes away. */
+export const shut = (error: string) => error === "access" || error === "join";
+
+/**
+ * Loads a part of the dashboard and keeps it up to date. After reload() the old answer stays until the new one is there.
+ * `of` is the path the answer belongs to, because after a change of path the old answer stays too.
+ */
+export function useAnswer<T>(path: string, every = 5000) {
+  const [state, setState] = useState<{ data?: T; error?: React.ReactNode; of?: string }>({});
   const [turn, setTurn] = useState(0);
-  useEffect(() => {
-    const stop = new AbortController();
-    fetch(path, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(20000)]) })
-      .then((res) => res.json() as Promise<T | { error: string }>)
-      .then((answer) => (Object(answer).error ? { error: words((answer as { error: string }).error) } : { data: answer as T }))
-      .catch(() => ({ error: "Discord or our own server didn’t answer. Reload the page to try again." }))
-      .then((next) => stop.signal.aborted || setState(next));
-    return () => stop.abort();
-  }, [path, turn]);
+  useEffect(() => follow<T>(path, every, (answer, missed) => setState((now) => {
+    if (!Object(answer).error) return { data: answer as T, of: path };
+    const { error } = answer as Refused;
+    if (shut(error) || now.of !== path) return { error: trouble(error, every) };
+    // One missed answer is nothing to bother anyone with.
+    return missed < 2 && error !== "signin" ? now : { ...now, error: trouble(error, every) };
+  })), [path, every, turn]);
   return { ...state, reload: () => setTurn((n) => n + 1) };
 }
 
@@ -57,7 +65,7 @@ export const Numbers = ({ of }: { of: [label: string, number: number | null][] }
     {of.map(([label, number]) => (
       <div key={label} className="flex flex-col-reverse justify-end">
         <dt>{label}</dt>
-        <dd className="text-name font-bold">{number?.toLocaleString("en") ?? "?"}</dd>
+        <dd className="text-name font-bold tabular-nums">{number === null ? "?" : <Rolling value={number} />}</dd>
       </div>
     ))}
   </dl>

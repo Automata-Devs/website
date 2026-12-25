@@ -6,6 +6,7 @@ import { Mentions } from "@/components/mentions";
 import { Button } from "@/components/ui/button";
 import { lasts, period, type LeaveList, type StaffLeave } from "@/lib/leave";
 import { Status, useAnswer, Waiting, when } from "./ask";
+import { Glide } from "./motion";
 import { Item, Reason, useAct } from "./people";
 
 const outcomes = { open: "Open", approved: "Approved", denied: "Denied" };
@@ -28,7 +29,7 @@ function Decide({ leave: { id, status, can }, done }: { leave: StaffLeave; done:
 
 export function LeavePage() {
   const [page, setPage] = useState(0);
-  const { data, error, reload } = useAnswer<LeaveList>(`/dashboard/leave?page=${page}`);
+  const { data, error, of, reload } = useAnswer<LeaveList>(`/dashboard/leave?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { leave, more } = data;
   if (!leave.length && !page) return <p>Nobody has asked for leave. Staff do that with /loa request in Discord, or here under Your leave.</p>;
@@ -36,7 +37,7 @@ export function LeavePage() {
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}
       <Accordion.Root multiple className="border-b">
-        {leave.map((l) => (
+        <Glide of={of}>{leave.map((l) => (
           <Item key={l.id} value={String(l.id)} title={l.name} about={`${period(l)} · ${lasts(l)}`} side={outcomes[l.status]}>
             <dl className="grid gap-4">
               {[["Reason", l.kind], ...(l.text ? [["In their words", l.text]] : []), ["Can we reach them?", l.reach], ["Asked", when(l.at)], ...(l.decider ? [["Decision", `${outcomes[l.status]} by ${l.decider}`]] : []), ...(l.answer ? [["Answer", l.answer]] : [])].map(([name, value]) => (
@@ -48,7 +49,7 @@ export function LeavePage() {
             </dl>
             <Decide leave={l} done={reload} />
           </Item>
-        ))}
+        ))}</Glide>
       </Accordion.Root>
       {(page > 0 || more) && (
         <div className="flex gap-3">

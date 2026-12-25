@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { addDays, daysProblem, kinds, lasts, maxLeave, period, reach, type Leave, type MyLeave } from "@/lib/leave";
 import { post, Status, useAnswer, Waiting } from "./ask";
+import { Glide } from "./motion";
 
 // worker/index.js answers with one of these when it can't take the request. post() knows the others.
 const refusals: Record<string, string> = {
@@ -129,7 +130,7 @@ function LeaveItem({ leave: l, done }: { leave: Leave; done: () => void }) {
         </div>
       </div>
       <div className="grid min-w-0 content-start justify-items-start gap-5">
-        <p className="flex items-center gap-2 font-bold"><Icon name={outcomes[l.status].icon} /><span>{outcomes[l.status].text}</span></p>
+        <p key={l.status} className="swap flex items-center gap-2 font-bold"><Icon name={outcomes[l.status].icon} /><span>{outcomes[l.status].text}</span></p>
         {l.text && <p className="prose wrap-anywhere whitespace-pre-wrap"><Mentions>{l.text}</Mentions></p>}
         {l.answer && <div><p className="text-base text-muted-foreground">Answer</p><p className="prose wrap-anywhere whitespace-pre-wrap"><Mentions>{l.answer}</Mentions></p></div>}
         {l.status === "open" && <Button variant="outline" disabled={busy} onClick={withdraw}>Withdraw</Button>}
@@ -140,7 +141,7 @@ function LeaveItem({ leave: l, done }: { leave: Leave; done: () => void }) {
 
 /** Where staff ask for leave and see the answer. Who counts as staff is decided by worker/bot/leave.ts. */
 export function MyLeavePage() {
-  const { data, error, reload } = useAnswer<MyLeave>("/leave/me");
+  const { data, error, reload } = useAnswer<MyLeave>("/leave/me", 10000);
   if (!data) return <Waiting error={error} />;
   const { on, leave } = data;
   const open = leave.some((l) => l.status === "open");
@@ -156,7 +157,7 @@ export function MyLeavePage() {
       {leave.length > 0 && (
         <section>
           <h2 className="text-section">Your requests</h2>
-          <ul className="mt-6 border-b">{leave.map((l) => <LeaveItem key={l.id} leave={l} done={reload} />)}</ul>
+          <Glide as="ul" className="mt-6 border-b">{leave.map((l) => <LeaveItem key={l.id} leave={l} done={reload} />)}</Glide>
         </section>
       )}
     </div>
