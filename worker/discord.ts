@@ -12,15 +12,39 @@ export class DiscordError extends Error {
   }
 }
 
-// People as Discord told this copy of the Worker for the dashboard. A page there names up to 50 of them, and the bot shares Discord's limits with it.
+// What Discord told this copy of the Worker for the dashboard. A page there names up to 50 people, and the bot shares Discord's limits with it.
 const kept = new Map<string, { at: number; text: string }>();
-const NAMES = 10 * 60e3;
+const FRESH = 10 * 60e3;
 
 /** Calls Discord as the bot. Waits once when Discord asks for a short break, and throws a DiscordError when it refuses. */
 export async function discord<T = unknown>(env: Env, method: string, path: string, body?: unknown, reason?: string): Promise<T> {
-  const keep = env.KEEP && method === 'GET' && path.startsWith('/users/');
-  const known = keep && kept.get(path);
-  if (known && Date.now() - known.at < NAMES) return JSON.parse(known.text) as T;
+  if (env.KEEP && method === 'GET') {
+    let text = env.KEEP.get(path);
+    if (!text) env.KEEP.set(path, (text = look(env, path)));
+    // As text, so nobody changes what the next one gets
+    return JSON.parse(await text) as T;
+  }
+  const response = await send(env, method, path, body, reason);
+  return (response.status === 204 ? null : await response.json()) as T;
+}
+
+/** For the dashboard: names may be some minutes old, and so may the list of channels, but only when Discord asks for a break. */
+async function look(env: Env, path: string) {
+  const people = path.startsWith('/users/'), channels = path === `/guilds/${env.GUILD_ID}/channels`;
+  const found = kept.get(path), known = found && Date.now() - found.at < FRESH ? found.text : undefined;
+  if (people && known) return known;
+  try {
+    const text = await (await send(env, 'GET', path)).text();
+    if (kept.size >= 1000) kept.clear();
+    if (people || channels) kept.set(path, { at: Date.now(), text });
+    return text;
+  } catch (error) {
+    if (channels && known && (error as DiscordError).status === 429) return known;
+    throw error;
+  }
+}
+
+async function send(env: Env, method: string, path: string, body?: unknown, reason?: string) {
   const init: RequestInit = {
     method,
     headers: {
@@ -39,12 +63,7 @@ export async function discord<T = unknown>(env: Env, method: string, path: strin
     }
   }
   if (!response.ok) throw new DiscordError(`${method} ${path}`, response.status, await response.text());
-  if (!keep) return (response.status === 204 ? null : await response.json()) as T;
-  const text = await response.text();
-  if (kept.size >= 1000) kept.clear();
-  // As text, so nobody changes what the next one gets
-  kept.set(path, { at: Date.now(), text });
-  return JSON.parse(text) as T;
+  return response;
 }
 
 export type Role = { id: string; name: string; position: number; permissions: string; managed: boolean };
