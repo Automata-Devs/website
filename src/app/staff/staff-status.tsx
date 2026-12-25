@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { ApplicationFigure } from "@/components/application-figure";
 import { Ending } from "@/components/ending";
 import { Icon } from "@/components/icon";
-import { A } from "@/components/legal";
+import { text } from "@/components/legal";
+import { SiteLink } from "@/components/live";
 import { Opening } from "@/components/opening";
 import { RoleGuide } from "@/components/role-guide";
 import { Rows, type Row } from "@/components/rows";
@@ -13,7 +14,7 @@ import { SignInNote } from "@/components/privacy-note";
 import { buttonVariants } from "@/components/ui/button";
 import type { IconName } from "@/lib/icons";
 import { guide } from "@/lib/roles";
-import { site } from "@/lib/site";
+import { useSite } from "@/lib/live";
 
 /** What worker/index.js answers on /staff/me. */
 type Me = {
@@ -24,7 +25,7 @@ type Me = {
 const signedOut: Me = { name: null, application: null };
 
 // worker/index.js sends people here with one of these, or with "join", when it can't open the form.
-const problems: Record<string, string> = {
+export const problems: Record<string, string> = {
   cancelled: "The Discord sign-in was cancelled or took too long.",
   signin: "Discord didn’t complete the sign-in. Wait a moment and try again.",
   membership: "Discord couldn’t confirm your membership. Wait a moment and try again.",
@@ -34,7 +35,7 @@ const problems: Record<string, string> = {
 
 const steps: Row[] = [
   { icon: "discord", title: "Sign in", text: "Use your Discord account. We only read your username, your user ID and your membership in our server. We can’t post or see your messages." },
-  { icon: "shield", title: "Quick check", text: <>Staff applications are open to members of our Discord server. If you’re not in it yet, <A href={site.discord}>join first</A>.</> },
+  { icon: "shield", title: "Quick check", text: <>Staff applications are open to members of our Discord server. If you’re not in it yet, <SiteLink to="discord" className={text}>join first</SiteLink>.</> },
   { icon: "apply", title: "The form", text: "Choose a role and tell us about yourself. It takes about 5 minutes, and you can apply for one role at a time." },
   { icon: "messages", title: "Your answer", text: "Our bot messages you when there’s a decision. Keep direct messages from server members turned on so it can reach you. If it’s a no, you can improve your answers and apply again." },
 ];
@@ -45,10 +46,12 @@ const Go = ({ href, icon, outline, children }: { href: string; icon?: IconName; 
 );
 
 const ApplyAgain = () => <Go href="/apply">Apply again</Go>;
-const OpenServer = () => <Go href={site.discord} icon="discord">Open the server</Go>;
+const Server = ({ children }: { children: React.ReactNode }) => <SiteLink to="discord" className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</SiteLink>;
+const OpenServer = () => <Server>Open the server</Server>;
 
 function View({ me, problem }: { me: Me; problem: string | null }) {
   const { name, application } = me;
+  const { applications } = useSite();
 
   if (problem === "join") {
     return (
@@ -56,7 +59,7 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
         title={["Join the", "server", "first"]}
         icon="discord"
         text={<p>You need to be a member of the Automata Devs server to apply. Join it, then come back and check again.</p>}
-        actions={<><Go href={site.discord} icon="discord">Join the server</Go><Go href="/apply" outline>I’ve joined, check again</Go></>}
+        actions={<><Server>Join the server</Server><Go href="/apply" outline>I’ve joined, check again</Go></>}
       />
     );
   }
@@ -64,6 +67,13 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
     return <Opening title={["That", "didn’t", "work"]} icon="error" text={<p>{problems[problem]}</p>} actions={<><Go href="/login">Try again</Go><SignInNote /></>} />;
   }
 
+  // Someone who applied before still sees where they stand.
+  if (!application && (!applications.on || problem === "closed")) {
+    return (
+      <Opening title={["Closed", "for now"]} icon="lock" text={<><p>{applications.closed || "We’re not looking for staff right now."}</p>{!name && <p>Already applied? Sign in to see your status.</p>}</>}
+        actions={<><OpenServer />{!name && <><a href="/login" className={buttonVariants({ size: "lg", variant: "outline" })}>Sign in</a><SignInNote /></>}</>} />
+    );
+  }
   if (!application) {
     return (
       <>
@@ -149,6 +159,7 @@ export function StaffStatus() {
     return () => stop.abort();
   }, []);
 
+  const { on } = useSite().applications;
   const { me, problem } = state ?? { me: signedOut, problem: null };
   return (
     <div aria-busy={!state}>
@@ -162,7 +173,7 @@ export function StaffStatus() {
           </p>
         )}
       </div>
-      {!me.application && !problem && (
+      {!me.application && !problem && on && (
         <Ending>
           <div>
             <h2 className="text-name">Find your role</h2>

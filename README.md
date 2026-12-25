@@ -33,12 +33,22 @@ npm test        # the staff application and the bot
 Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds three things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application:** `worker/index.js`. It runs for `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
+- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/post`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
 - **The Discord bot:** `worker/bot/`, see below.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.
 
 If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, and the redirect and interactions addresses in the Discord Developer Portal.
+
+## Staff dashboard
+
+`/dashboard` is where staff change the website, the bot and the Discord server. They sign in with Discord, and `worker/dashboard.js` asks Discord for their roles on every request. The owner and administrators of the server get in and can change everything. Under Access they choose which other roles can open Website, Bot or Server.
+
+- **Website settings:** `src/lib/website.ts`. Pages are built with the defaults from there and `src/lib/site.ts`, and `useSite()` in `src/lib/live.ts` replaces them with what staff saved. A change is visible within about a minute. Link previews, search engines and visitors without JavaScript see the defaults.
+- **Bot and server settings:** `src/lib/settings.ts`.
+- **A new setting:** add a field to one of those lists. The dashboard draws it and the Worker checks it, without other code.
+
+Everyone who can change something also sees the last changes and who made them. Those are deleted after 90 days.
 
 ## The Discord bot
 

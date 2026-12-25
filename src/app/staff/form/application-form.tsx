@@ -8,21 +8,21 @@ import { SubmitNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { agreements, canApply, maxAnswer, questions, terms, type Question } from "@/lib/application";
 import { roles } from "@/lib/roles";
-import { site } from "@/lib/site";
+import { box, cover, ring, Tick } from "@/components/ui/field";
+import { SiteLink } from "@/components/live";
+import { useSite } from "@/lib/live";
 
 type Draft = Record<string, string>;
 
 // worker/index.js answers with one of these when it can't take the application.
 const problems: Record<string, React.ReactNode> = {
   signin: <>Your sign-in has ended. <a href="/login" className="underline underline-offset-4">Sign in again</a>, your answers stay here.</>,
-  join: <>You’re not in our Discord server. <a href={site.discord} target="_blank" rel="noreferrer" className="underline underline-offset-4">Join it</a>, then send again.</>,
+  join: <>You’re not in our Discord server. <SiteLink to="discord" target="_blank" rel="noreferrer" className="underline underline-offset-4">Join it</SiteLink>, then send again.</>,
   answers: "Some answers are missing or not valid. Check the form and send it again.",
   closed: "We’re not taking applications for this role right now. Your answers are still here, so you can choose another role or try again later.",
   busy: "That was too many tries in a short time. Your answers are still here, so wait a minute and try again.",
   failed: "We couldn’t send your application. Your answers are still here, so wait a moment and try again.",
 };
-
-const box = "w-full rounded-panel border-2 border-foreground bg-transparent px-4 py-3";
 
 /** Shown under a question that still needs an answer. */
 const Missing = ({ id, show, children }: { id: string; show: boolean; children: React.ReactNode }) => (
@@ -40,10 +40,6 @@ const Row = ({ id, ask, hint, optional, group, children }: Pick<Question, "id" |
   </div>
 );
 
-// The real input covers its label, so keyboards and screen readers work as usual.
-const cover = "peer absolute inset-0 z-1 size-full cursor-pointer opacity-0";
-const ring = "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-foreground";
-
 const Pills = ({ id, options, picked }: { id: string; options: string[]; picked?: string }) => (
   <div className="flex flex-wrap gap-3">
     {options.map((o) => (
@@ -55,22 +51,25 @@ const Pills = ({ id, options, picked }: { id: string; options: string[]; picked?
   </div>
 );
 
-const RolePicker = ({ picked }: { picked?: string }) => (
-  <div role="radiogroup" aria-labelledby="role-title" aria-describedby="role-missing">
-    {roles.map((r) => (
-      <label key={r.name} className="relative flex cursor-pointer items-center gap-5 border-t py-5">
-        <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
-        <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
-          <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
-        </span>
-        <span>
-          <span className="block text-item font-bold">{r.name}</span>
-          <span className="block">{r.about}</span>
-        </span>
-      </label>
-    ))}
-  </div>
-);
+const RolePicker = ({ picked }: { picked?: string }) => {
+  const open = useSite().applications.roles;
+  return (
+    <div role="radiogroup" aria-labelledby="role-title" aria-describedby="role-missing">
+      {roles.filter((r) => open.includes(r.name)).map((r) => (
+        <label key={r.name} className="relative flex cursor-pointer items-center gap-5 border-t py-5">
+          <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
+          <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
+            <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
+          </span>
+          <span>
+            <span className="block text-item font-bold">{r.name}</span>
+            <span className="block">{r.about}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+};
 
 const Part = ({ id, title, number, children }: { id?: string; title: string; number: number; children: React.ReactNode }) => (
   <section>
@@ -179,10 +178,10 @@ function Form({ name }: { name: string }) {
               <div key={id}>
                 <label className="relative flex min-h-11 cursor-pointer items-start gap-4 font-bold">
                   <input type="checkbox" name={id} value="yes" required defaultChecked={Boolean(draft[id])} aria-invalid={missing.includes(id) || undefined} aria-describedby={`${id}-missing`} className={cover} />
-                  <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg border-2 border-foreground *:scale-0 *:transition-[scale] *:duration-200 *:ease-glide peer-checked:bg-foreground peer-checked:text-background peer-checked:*:scale-100 ${ring}`}><Icon name="check" /></span>
+                  <Tick />
                   <span>{text}</span>
                 </label>
-                {id === "rules" && <a href={site.rules} target="_blank" rel="noreferrer" className="text-link ml-11">Read the server rules</a>}
+                {id === "rules" && <SiteLink to="rules" target="_blank" rel="noreferrer" className="text-link ml-11">Read the server rules</SiteLink>}
                 <Missing id={id} show={missing.includes(id)}>Tick this box to go on.</Missing>
               </div>
             ))}

@@ -1,6 +1,7 @@
 import { canApply, readAnswers } from '../src/lib/application.ts';
 import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
+import { dashboard, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
 import { readSettings } from './settings.ts';
 
@@ -10,6 +11,7 @@ const API = 'https://discord.com/api/v10';
 // Where the staff application starts. The website itself is at /.
 const START = '/staff';
 const FORM = '/staff/form';
+const DASHBOARD = '/dashboard';
 const COOKIE = '__Host-apply';
 // How long someone stays signed in, in seconds. The privacy policy names it too.
 const STAY = 30 * 86400;
@@ -44,7 +46,7 @@ const session = (request, env) => readSession(env, cookie(request, ME));
 const redirect = (location, setCookie) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(setCookie && { 'set-cookie': setCookie }) } });
 const toHome = (setCookie) => redirect(START, setCookie);
 // The start page explains these. The words are in src/app/staff/staff-status.tsx.
-const problem = (code) => redirect(`${START}?problem=${code}`);
+const problem = (code, page = START) => redirect(`${page}?problem=${code}`);
 const latest = (env, userId) => env.DB.prepare('SELECT decision, role FROM applications WHERE user_id = ? ORDER BY rowid DESC LIMIT 1').bind(userId).first();
 
 // Tells the start page who is signed in and where their application stands.
@@ -65,14 +67,15 @@ async function login(url, env) {
   });
   return new Response(null, {
     status: 302,
-    headers: { location: target.href, 'set-cookie': `${COOKIE}=${state}.${verifier}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'cache-control': 'no-store' },
+    headers: { location: target.href, 'set-cookie': `${COOKIE}=${state}.${verifier}.${url.searchParams.get('to') === 'dashboard' ? 'dashboard' : 'form'}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'cache-control': 'no-store' },
   });
 }
 
 async function callback(url, request, env) {
-  const [state, verifier] = cookie(request, COOKIE).split('.');
+  const [state, verifier, to] = cookie(request, COOKIE).split('.');
+  const page = to === 'dashboard' ? DASHBOARD : START;
   const code = url.searchParams.get('code');
-  if (!code || !verifier || state !== url.searchParams.get('state')) return problem('cancelled');
+  if (!code || !verifier || state !== url.searchParams.get('state')) return problem('cancelled', page);
 
   const tokenResponse = await fetch(`${API}/oauth2/token`, {
     method: 'POST',
@@ -80,14 +83,18 @@ async function callback(url, request, env) {
   });
   if (!tokenResponse.ok) {
     console.error('token exchange', tokenResponse.status);
-    return problem('signin');
+    return problem('signin', page);
   }
   const who = await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${(await tokenResponse.json()).access_token}` } });
   if (!who.ok) {
     console.error('user lookup', who.status);
-    return problem('signin');
+    return problem('signin', page);
   }
-  return enter(request, env, await lookup(env, (await who.json()).id));
+  const member = await lookup(env, (await who.json()).id);
+  if (page === START) return enter(request, env, member);
+  if (!member.ok) return problem(member.status === 404 ? 'join' : 'membership', page);
+  // Everyone in the server can sign in. What they can open is checked in worker/dashboard.js.
+  return redirect(page, meCookie(await signSession(env, (await member.json()).user)));
 }
 
 // Whether someone is in the server, asked by the bot.
@@ -110,6 +117,7 @@ async function enter(request, env, member) {
   const { user } = await member.json();
   const row = await latest(env, user.id);
   const remember = meCookie(await signSession(env, user));
+  if (canApply(row) && !(await readSite(env)).applications.on) return redirect(`${START}?problem=closed`, remember);
   // Someone who was denied or removed sees that page once per device before they can apply again.
   if (row && (!canApply(row) || (await session(request, env))?.id !== user.id)) return toHome(remember);
   return redirect(FORM, remember);
@@ -157,12 +165,14 @@ async function respond(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
+  if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && url.pathname === '/dashboard/post')) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {
     if (['/login', '/callback', '/apply'].includes(url.pathname) && !(await env.SIGNIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) return problem('busy');
+    if (url.pathname === '/site.json') return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
     if (url.pathname === '/staff/me') return await status(request, env);
     // Another website can't sign anyone out.
-    if (url.pathname === '/logout') return toHome(request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
+    if (url.pathname === '/logout') return redirect(url.searchParams.get('to') === 'dashboard' ? DASHBOARD : START, request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
     if (url.pathname === '/apply') return await apply(request, env);
     if (url.pathname === '/gateway') return await presence(env).fetch(request);
     if (url.pathname === '/login') return await login(url, env);

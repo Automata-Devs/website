@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
+import { SiteLink } from "@/components/live";
 import { Opening } from "@/components/opening";
 import { buttonVariants } from "@/components/ui/button";
-import { site } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Application sent", robots: { index: false } };
 
@@ -22,7 +22,7 @@ export default function Done() {
         }
         actions={
           <>
-            <a href={site.discord} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Back to the server</a>
+            <SiteLink to="discord" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Back to the server</SiteLink>
             <Link href="/staff" className={buttonVariants({ size: "lg", variant: "outline" })}>See your status</Link>
           </>
         }
