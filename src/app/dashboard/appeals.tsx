@@ -12,8 +12,8 @@ const outcomes = { open: "Open", accepted: "Accepted", denied: "Denied" };
 
 function Decide({ appeal: { id, status, can }, done }: { appeal: StaffAppeal; done: () => void }) {
   const [reason, setReason] = useState("");
-  const { act, busy, note } = useAct(done);
-  if (status !== "open") return <Status note={note} />;
+  const { act, busy } = useAct(done);
+  if (status !== "open") return null;
   if (!can) return <p className="text-muted-foreground">You can’t decide on this one. It takes the permission in Discord to do the same thing, and nobody decides on their own appeal.</p>;
   return (
     <div className="grid gap-5 border-t pt-6">
@@ -23,7 +23,6 @@ function Decide({ appeal: { id, status, can }, done }: { appeal: StaffAppeal; do
         <Button type="button" variant="outline" disabled={busy} onClick={() => act({ do: "appeal", appeal: id, accept: false, reason })}>Deny</Button>
       </div>
       <p className="text-base text-muted-foreground">Accepting ends a ban or timeout, and a warning no longer counts.</p>
-      <Status note={note} />
     </div>
   );
 }

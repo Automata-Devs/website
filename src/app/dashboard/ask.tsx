@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Loading } from "@/components/loading";
+import { toast } from "@/components/ui/toast";
 
 /** What worker/dashboard.js answers when a change isn't saved. Other answers are sentences already. */
 const refusals: Record<string, React.ReactNode> = {
-  signin: <>Your sign-in has ended. <a href="/login?to=dashboard" className="underline underline-offset-4">Sign in again</a>, then make the change once more.</>,
+  signin: <>Your sign-in has ended. <a href="/login?to=dashboard" target="_blank" className="underline underline-offset-4">Sign in again in a new tab</a>, then come back and try once more.</>,
   access: "Your roles don’t allow this anymore. Nothing was saved.",
   join: "You’re not in our Discord server anymore. Nothing was saved.",
   failed: "We couldn’t confirm that this was saved. Reload the page to see how it is now.",
@@ -16,11 +17,14 @@ const words = (error: string): React.ReactNode => refusals[error] ?? error;
 
 export type Note = { ok: boolean; text: React.ReactNode };
 
-/** Sends a change to worker/dashboard.js. The error is what the person reads. */
-export const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => fetch(path, { method: "POST", ...(body instanceof FormData ? { body } : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) })
-  .then((res) => res.json() as Promise<T | { error: string }>)
-  .catch(() => ({ error: "failed" }))
-  .then((answer) => (Object(answer).error ? { error: words((answer as { error: string }).error) } : answer));
+/** Sends a change to worker/dashboard.js. The error is what the person reads. Messages about an earlier try go away. */
+export const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => {
+  toast.clear();
+  return fetch(path, { method: "POST", ...(body instanceof FormData ? { body } : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) })
+    .then((res) => res.json() as Promise<T | { error: string }>)
+    .catch(() => ({ error: "failed" }))
+    .then((answer) => (Object(answer).error ? { error: words((answer as { error: string }).error) } : answer));
+};
 
 export const Status = ({ note }: { note?: Note }) => (
   <p role="status" className="flex items-center gap-2 font-bold empty:hidden">{note && <><Icon name={note.ok ? "check" : "error"} /><span>{note.text}</span></>}</p>

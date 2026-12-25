@@ -10,25 +10,25 @@ import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
 import { fileSize } from "@/lib/application";
 import { MentionField } from "@/components/ui/mention-field";
+import { toast } from "@/components/ui/toast";
 import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
-import { Numbers, post, Status, useAnswer, Waiting, when, type Note } from "./ask";
+import { Numbers, post, Status, useAnswer, Waiting, when } from "./ask";
 import { rolesOf, Select } from "./setting";
 
 type Server = Dashboard["server"];
 
 /** Sends one action at a time and says how it went. */
-export function useAct(done: (text: string) => void) {
+export function useAct(done: () => void) {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<Note>();
   const act = async (action: Action) => {
     setBusy(true);
-    setNote(undefined);
     const answer = await post<{ ok: true; text: string }>("/dashboard/act", action);
-    setNote("error" in answer ? { ok: false, text: answer.error } : { ok: true, text: answer.text });
     setBusy(false);
-    if (!("error" in answer)) done(answer.text);
+    if ("error" in answer) return toast.error(answer.error);
+    toast.ok(answer.text);
+    done();
   };
-  return { act, busy, note };
+  return { act, busy };
 }
 
 /** A button for something that can't simply be undone: it asks once more. */
@@ -92,8 +92,8 @@ const decisions: Record<string, string> = { approved: "Approved", denied: "Denie
 function Decide({ application, can, give, server, done }: { application: Application; can: Can; give: string[]; server: Server; done: () => void }) {
   const [role, setRole] = useState("");
   const [reason, setReason] = useState("");
-  const { act, busy, note } = useAct(done);
-  if (application.decision) return <Status note={note} />;
+  const { act, busy } = useAct(done);
+  if (application.decision) return null;
   if (!can.decide) return <p className="text-muted-foreground">You need the Manage Server permission in Discord to decide.</p>;
   const more = { application: application.id, reason };
   return (
@@ -105,19 +105,17 @@ function Decide({ application, can, give, server, done }: { application: Applica
         <Button type="button" variant="outline" disabled={busy} onClick={() => act({ do: "deny", again: true, ...more })}>Deny</Button>
         <Sure disabled={busy} ask="They can never apply again?" onClick={() => act({ do: "deny", again: false, ...more })}>Deny for good</Sure>
       </div>
-      <Status note={note} />
     </div>
   );
 }
 
 /** Works for every application, also after a decision. */
-function Remove({ application: { id, name, decision }, done }: { application: Application; done: (text: string) => void }) {
-  const { act, busy, note } = useAct(done);
+function Remove({ application: { id, name, decision }, done }: { application: Application; done: () => void }) {
+  const { act, busy } = useAct(done);
   return (
     <div className="grid gap-3 border-t pt-6">
       <p className="text-base text-muted-foreground">Removing deletes the application with its answers and files. {name} can then apply again{decision === "approved" && ", and loses the staff role from this application"}.</p>
       <div><Sure disabled={busy} ask="Remove it? This can’t be undone." onClick={() => act({ do: "remove", application: id })}>Remove application</Sure></div>
-      <Status note={note} />
     </div>
   );
 }
@@ -149,24 +147,20 @@ function AnswerList({ id }: { id: string }) {
 
 export function ApplicationsPage({ server }: { server: Server }) {
   const [page, setPage] = useState(0);
-  const [last, setLast] = useState<{ id: string; text: string }>();
   const { data, error, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { applications, more, can, give } = data;
-  // A removed application is gone from the list, and its message with it.
-  const removed = <Status note={last && !applications.some((a) => a.id === last.id) ? { ok: true, text: last.text } : undefined} />;
-  if (!applications.length && !page) return <div className="grid gap-6">{removed}<p>There are no applications.</p></div>;
+  if (!applications.length && !page) return <p>There are no applications.</p>;
   return (
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}
-      {removed}
       <Accordion.Root multiple className="border-b">
         {applications.map((a) => (
           <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
             <AnswerList id={a.id} />
             <Decide application={a} can={can} give={give} server={server} done={reload} />
-            {can.decide && <Remove application={a} done={(text) => { setLast({ id: a.id, text }); reload(); }} />}
+            {can.decide && <Remove application={a} done={reload} />}
           </Item>
         ))}
       </Accordion.Root>
@@ -207,7 +201,7 @@ function Ban({ user, name, reason, busy, act }: { user: string; name: string; re
 
 function Cases({ user, can }: { user: string; can: Can }) {
   const { data, error, reload } = useAnswer<{ cases: Case[] }>(`/dashboard/members?id=${user}`);
-  const { act, busy, note } = useAct(reload);
+  const { act, busy } = useAct(reload);
   return (
     <div className="border-t pt-6">
       <h3>Cases</h3>
@@ -222,17 +216,16 @@ function Cases({ user, can }: { user: string; can: Can }) {
           ))}
         </ul>
       )}
-      <Status note={note} />
     </div>
   );
 }
 
-function Member({ person, can, give, server, done }: { person: Person; can: Can; give: string[]; server: Server; done: (text: string) => void }) {
+function Member({ person, can, give, server, done }: { person: Person; can: Can; give: string[]; server: Server; done: () => void }) {
   const [reason, setReason] = useState("");
   const [length, setLength] = useState("60");
   const [again, setAgain] = useState(true);
   const [turn, setTurn] = useState(0);
-  const { act, busy, note } = useAct((text) => { setReason(""); setTurn((n) => n + 1); done(text); });
+  const { act, busy } = useAct(() => { setReason(""); setTurn((n) => n + 1); done(); });
   const all = rolesOf(server);
   const user = person.id;
   const mine = all.filter((r) => person.roles.includes(r.value));
@@ -287,32 +280,30 @@ function Member({ person, can, give, server, done }: { person: Person; can: Can;
           )}
         </div>
       )}
-      <Status note={note} />
       {can.timeout && !person.bot && <Cases key={turn} user={user} can={can} />}
     </>
   );
 }
 
-function Unban({ person, can, done }: { person: Banned; can: Can; done: (text: string) => void }) {
+function Unban({ person, can, done }: { person: Banned; can: Can; done: () => void }) {
   const [reason, setReason] = useState("");
-  const { act, busy, note } = useAct(done);
+  const { act, busy } = useAct(done);
   return (
     <>
       <p className="text-muted-foreground">User ID {person.id}.</p>
       {person.reason && <p className="wrap-anywhere"><Mentions>{person.reason}</Mentions></p>}
       <Reason value={reason} max={400} hint="Optional. It is saved with the case." onChange={setReason} />
       <div><Sure disabled={busy} ask={`Unban ${person.name}? They can come back with an invite.`} onClick={() => act({ do: "unban", user: person.id, reason })}>Unban</Sure></div>
-      <Status note={note} />
       {can.timeout && <Cases user={person.id} can={can} />}
     </>
   );
 }
 
 /** For someone who already left, or never came in. */
-function BanById({ done }: { done: (text: string) => void }) {
+function BanById({ done }: { done: () => void }) {
   const [user, setUser] = useState("");
   const [reason, setReason] = useState("");
-  const { act, busy, note } = useAct((text) => { setUser(""); setReason(""); done(text); });
+  const { act, busy } = useAct(() => { setUser(""); setReason(""); done(); });
   const id = useId();
   return (
     <Accordion.Root className="border-b">
@@ -324,7 +315,6 @@ function BanById({ done }: { done: (text: string) => void }) {
         </div>
         <Reason value={reason} max={400} hint="Optional. They can read it when they appeal." onChange={setReason} />
         <Ban user={user} name={user} reason={reason} busy={busy} act={act} />
-        <Status note={note} />
       </Item>
     </Accordion.Root>
   );
@@ -332,21 +322,18 @@ function BanById({ done }: { done: (text: string) => void }) {
 
 function BannedList({ can, typed, changed }: { can: Can; typed: string; changed: () => void }) {
   const { data, error, reload } = useAnswer<Bans>("/dashboard/members?banned");
-  const [last, setLast] = useState<{ user: string; text: string }>();
   if (!data) return <Waiting error={error} />;
   const found = data.bans.filter((b) => matches(b, typed));
   return (
     <>
       {error && <Status note={{ ok: false, text: error }} />}
-      {/* Someone who was unbanned is gone from the list, and the message with them. */}
-      <Status note={last && !data.bans.some((b) => b.id === last.user) ? { ok: true, text: last.text } : undefined} />
       {/* The person may still have been in the server. */}
       <BanById done={() => { reload(); changed(); }} />
       {found.length ? (
         <Accordion.Root multiple className="border-b">
           {found.map((b) => (
             <Item key={b.id} value={b.id} title={b.name} about={b.until ? `Banned until ${when(b.until)}` : "Banned for good"}>
-              <Unban person={b} can={can} done={(text) => { setLast({ user: b.id, text }); reload(); }} />
+              <Unban person={b} can={can} done={reload} />
             </Item>
           ))}
         </Accordion.Root>
@@ -363,7 +350,6 @@ export function MembersPage({ server }: { server: Server }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useState("Everyone");
   const [length, setLength] = useState(STEP);
-  const [last, setLast] = useState<{ user: string; text: string }>();
   if (!data) return <Waiting error={error} />;
   const { members, can, give } = data;
   const people = members.filter((m) => !m.bot);
@@ -376,8 +362,6 @@ export function MembersPage({ server }: { server: Server }) {
     <section className="grid grid-cols-1 gap-8">
       <Numbers of={[["Members", people.length], ["Staff", staff.length], ["Bots", members.length - people.length]]} />
       {error && <Status note={{ ok: false, text: error }} />}
-      {/* Someone who was kicked or banned is gone from the list, and the message with them. */}
-      <Status note={last && !members.some((m) => m.id === last.user) ? { ok: true, text: last.text } : undefined} />
       <div className="flex flex-wrap items-end gap-4">
         <div className="relative min-w-60 flex-1">
           <Icon name="search" className="pointer-events-none absolute inset-y-0 left-5 my-auto size-6 text-muted-foreground" />
@@ -385,7 +369,7 @@ export function MembersPage({ server }: { server: Server }) {
         </div>
         <div role="group" aria-label="Who to show" className="flex flex-wrap gap-2">
           {["Everyone", "Staff", ...(can.ban ? ["Banned"] : [])].map((label) => (
-            <Button key={label} variant={view === label ? "default" : "outline"} aria-pressed={view === label} className="min-h-14 px-5" onClick={() => { setView(label); setLast(undefined); setLength(STEP); }}>{label}</Button>
+            <Button key={label} variant={view === label ? "default" : "outline"} aria-pressed={view === label} className="min-h-14 px-5" onClick={() => { setView(label); setLength(STEP); }}>{label}</Button>
           ))}
         </div>
       </div>
@@ -394,7 +378,7 @@ export function MembersPage({ server }: { server: Server }) {
           {found.slice(0, length).map((m) => (
             <Item key={m.id} value={m.id} title={m.name} side={m.bot ? "Bot" : m.staff ? "Staff" : undefined}
               about={[m.shown !== m.name && m.shown, m.roles.map((r) => roleNames.get(r)).filter(Boolean).join(", ") || "No roles"].filter(Boolean).join(" · ")}>
-              <Member person={m} can={can} give={give} server={server} done={(text) => { setLast({ user: m.id, text }); reload(); }} />
+              <Member person={m} can={can} give={give} server={server} done={reload} />
             </Item>
           ))}
         </Accordion.Root>
