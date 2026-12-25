@@ -84,6 +84,7 @@ export type Analytics = { members: number; online: number; staff: number | null;
 export type Action =
   | { do: "approve"; application: string; role: string; reason?: string }
   | { do: "deny"; application: string; again: boolean; reason?: string }
+  | { do: "remove"; application: string }
   | { do: "warn" | "timeout" | "untimeout" | "kick" | "ban"; user: string; minutes?: number; reason?: string }
   | { do: "give" | "take"; user: string; role: string }
   | { do: "fire"; user: string; role?: string; again: boolean; reason?: string };

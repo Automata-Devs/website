@@ -105,6 +105,18 @@ function Decide({ application, can, give, server, done }: { application: Applica
   );
 }
 
+/** Works for every application, also after a decision. */
+function Remove({ application: { id, name, decision }, done }: { application: Application; done: (text: string) => void }) {
+  const { act, busy, note } = useAct(done);
+  return (
+    <div className="grid gap-3 border-t pt-6">
+      <p className="text-base text-muted-foreground">Removing deletes the application and its answers. {name} can then apply again{decision === "approved" && ", and loses the staff role from this application"}.</p>
+      <div><Sure disabled={busy} ask="Remove it? This can’t be undone." onClick={() => act({ do: "remove", application: id })}>Remove application</Sure></div>
+      <Status note={note} />
+    </div>
+  );
+}
+
 function AnswerList({ id }: { id: string }) {
   const { data, error } = useAnswer<Answers>(`/dashboard/applications?id=${encodeURIComponent(id)}`);
   if (!data) return <Waiting error={error} />;
@@ -123,19 +135,24 @@ function AnswerList({ id }: { id: string }) {
 
 export function ApplicationsPage({ server }: { server: Server }) {
   const [page, setPage] = useState(0);
+  const [last, setLast] = useState<{ id: string; text: string }>();
   const { data, error, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { applications, more, can, give } = data;
-  if (!applications.length && !page) return <p>Nobody has applied yet.</p>;
+  // A removed application is gone from the list, and its message with it.
+  const removed = <Status note={last && !applications.some((a) => a.id === last.id) ? { ok: true, text: last.text } : undefined} />;
+  if (!applications.length && !page) return <div className="grid gap-6">{removed}<p>There are no applications.</p></div>;
   return (
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}
+      {removed}
       <Accordion.Root multiple className="border-b">
         {applications.map((a) => (
           <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
             <AnswerList id={a.id} />
             <Decide application={a} can={can} give={give} server={server} done={reload} />
+            {can.decide && <Remove application={a} done={(text) => { setLast({ id: a.id, text }); reload(); }} />}
           </Item>
         ))}
       </Accordion.Root>

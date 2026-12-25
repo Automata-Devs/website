@@ -61,7 +61,9 @@ async function act(who, action, headers = {}) {
 const did = (method, end) => calls.some((c) => c.method === method && c.path.endsWith(end));
 const apply = (key, user, name) => {
   env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('${key}', '${user}')`);
-  posts.unshift({ id: `post-${key}`, author: { id: BOT }, embeds: [{ title: name, description: `User ID: ${user}`, fields: [{ name: 'Role', value: 'Moderator' }] }] });
+  const post = String(BigInt(Date.now() - 1420070400000) << 22n | BigInt(posts.length));
+  posts.unshift({ id: post, author: { id: BOT }, embeds: [{ title: name, description: `User ID: ${user}`, fields: [{ name: 'Role', value: 'Moderator' }] }] });
+  return post;
 };
 
 test('each part is only for who may see it', async () => {
@@ -121,7 +123,7 @@ test('roles, warnings, timeouts and kicks work and are in the log', async () => 
 });
 
 test('applications: the answers come from the staff channel, and a decision there or here counts once', async () => {
-  apply('a', WHO.ann, 'ann'); apply('b', WHO.boss, 'boss');
+  const post = apply('a', WHO.ann, 'ann'); apply('b', WHO.boss, 'boss');
   const { applications } = await see('helper', 'applications');
   assert.deepEqual(applications.map((a) => a.name).sort(), ['ann', 'boss']);
   assert.deepEqual((await see('helper', 'applications?id=a')).answers, [{ name: 'Role', value: 'Moderator' }]);
@@ -130,7 +132,7 @@ test('applications: the answers come from the staff channel, and a decision ther
   assert.match((await act('owner', { do: 'approve', application: 'a', role: ROLE.high })).error, /above my own role/);
   assert.equal((await act('owner', { do: 'approve', application: 'a', role: ROLE.mod })).text, 'Approved as Moderator.');
   assert.ok(did('PUT', `/members/${WHO.ann}/roles/${ROLE.mod}`));
-  const edited = calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/messages/post-a'));
+  const edited = calls.find((c) => c.method === 'PATCH' && c.path.endsWith(`/messages/${post}`));
   assert.deepEqual(edited.body.components, []);
   assert.equal(edited.body.embeds[0].title, 'ann');
   assert.match((await act('owner', { do: 'deny', application: 'a', again: true })).error, /already decided/);
@@ -138,6 +140,31 @@ test('applications: the answers come from the staff channel, and a decision ther
   members[WHO.ann] = [ROLE.mod];
   assert.match((await act('owner', { do: 'fire', user: WHO.ann, again: true })).text, /ann is off the team/);
   assert.deepEqual((await see('owner', 'analytics')).decisions, { blacklisted: 1, fired: 1 });
+});
+
+test('removing an application deletes it, takes the role back and lets them apply again', async () => {
+  const post = apply('a', WHO.ann, 'ann');
+  env.db.exec(`UPDATE applications SET decision = 'approved', role = 'Boss', role_id = '${ROLE.high}'`);
+  assert.equal((await act('helper', { do: 'remove', application: 'a' })).status, 403);
+  // Manage Server alone, without the right to take the role
+  await writeStored(env, 'access', { applications: [ROLE.mod] }, { id: WHO.owner });
+  assert.match((await act('mod', { do: 'remove', application: 'a' })).error, /don’t allow/);
+  assert.equal((await act('owner', { do: 'remove', application: 'gone' })).error, 'This application no longer exists.');
+  assert.equal(env.db.prepare('SELECT count(*) AS n FROM applications').get().n, 1);
+  assert.ok(!did('DELETE', ''));
+  // An answer from another time belongs to another application
+  posts.push({ ...posts[0], id: String(BigInt(Date.now() + 3600e3 - 1420070400000) << 22n) });
+  assert.equal((await act('owner', { do: 'remove', application: 'a' })).text, 'Removed the application of ann. They no longer have Boss. They can apply again.');
+  assert.ok(did('DELETE', `/members/${WHO.ann}/roles/${ROLE.high}`));
+  assert.ok(did('DELETE', `/messages/${post}`));
+  assert.equal((await (await call('/staff/me', { cookie: await pass('ann') })).json()).application, null);
+  assert.equal((await call('/apply', { cookie: await pass('ann') })).headers.get('location'), '/staff/form');
+  // Someone who was blocked can apply again too, without a message
+  apply('b', WHO.helper, 'helper');
+  env.db.exec("UPDATE applications SET decision = 'blacklisted'");
+  const before = calls.filter((c) => c.method === 'POST').length;
+  await act('owner', { do: 'remove', application: 'b' });
+  assert.equal(calls.filter((c) => c.method === 'POST').length, before);
 });
 
 test('analytics count visits and members per day', async () => {
