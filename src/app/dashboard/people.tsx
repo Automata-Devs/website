@@ -75,7 +75,7 @@ const RoleSelect = ({ label, options, value, onChange }: { label: string; option
   return (
     <div>
       <label htmlFor={id} className="mb-2 block font-bold">{label}</label>
-      <Select id={id} value={value} options={options} onChange={onChange}><option value="" disabled>Choose a role</option></Select>
+      <Select id={id} value={value} options={options} onChange={onChange} placeholder="Choose a role" />
     </div>
   );
 };
@@ -219,7 +219,7 @@ function Member({ person, can, give, server, nameOf, done }: { person: Person; c
         ) : <p>No roles.</p>}
         {free.length > 0 && (
           <div className="mt-3 max-w-sm">
-            <Select aria-label="Give a role" value="" disabled={busy} options={free} onChange={(role) => act({ do: "give", user, role })}><option value="" disabled>Give a role</option></Select>
+            <Select aria-label="Give a role" value="" disabled={busy} options={free} onChange={(role) => act({ do: "give", user, role })} placeholder="Give a role" />
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Icon } from "@/components/icon";
 import { Opening } from "@/components/opening";
 import { SubmitNote } from "@/components/privacy-note";
@@ -9,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { agreements, canApply, maxAnswer, questions, terms, type Question } from "@/lib/application";
 import { roles } from "@/lib/roles";
 import { box, cover, ring, Tick } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { SiteLink } from "@/components/live";
 import { useSite } from "@/lib/live";
 
@@ -112,6 +114,7 @@ function Form({ name }: { name: string }) {
   const [problem, setProblem] = useState<string>();
   const [checked, setChecked] = useState<{ page: number; missing: string[] }>();
   const missing = checked?.page === page ? checked.missing : [];
+  const [chosenZone, setChosenZone] = useState(draft.zone ?? "");
   const form = useRef<HTMLFormElement>(null);
   const shown = useRef(page);
 
@@ -178,13 +181,9 @@ function Form({ name }: { name: string }) {
           <Missing id="age" show={missing.includes("age")}>Choose yes or no.</Missing>
         </Row>
         <Row {...zone}>
-          <span className="relative block">
-            <select id="zone" name="zone" required defaultValue={draft.zone ?? ""} aria-invalid={missing.includes("zone") || undefined} aria-describedby="zone-hint zone-missing" className={`${box} min-h-14 cursor-pointer appearance-none truncate rounded-full pr-14 pl-6`}>
-              <option value="" disabled>Choose your time zone</option>
-              {zone.options.map((o) => <option key={o}>{o}</option>)}
-            </select>
-            <Icon name="arrow" className="pointer-events-none absolute top-1/2 right-5 size-6 -translate-y-1/2 rotate-90" />
-          </span>
+          <Select id="zone" name="zone" required placeholder="Choose your time zone" value={chosenZone} options={zone.options.map((o) => ({ value: o, label: o }))} aria-invalid={missing.includes("zone") || undefined} aria-describedby="zone-hint zone-missing"
+            // The dropdown is no native field, so the form doesn't notice a choice by itself.
+            onChange={(value) => { flushSync(() => setChosenZone(value)); save(form.current!); }} />
           <Missing id="zone" show={missing.includes("zone")}>Choose your time zone.</Missing>
         </Row>
         <Row {...hours} group>

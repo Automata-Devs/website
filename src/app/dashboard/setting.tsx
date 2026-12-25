@@ -1,11 +1,11 @@
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { box, cover, ring, Tick } from "@/components/ui/field";
+import { Select as Dropdown, type Option } from "@/components/ui/select";
 import type { Dashboard } from "@/lib/dashboard";
 import type { Field, Row, Value } from "@/lib/settings";
 
 type Server = Dashboard["server"];
-type Option = { value: string; label: string };
 
 /** Text and announcement channels, unless the setting asks for other kinds. */
 const channelsOf = (server: Server, kinds: readonly number[] = [0, 5]): Option[] => server.channels.filter((c) => kinds.includes(c.type)).map((c) => ({ value: c.id, label: c.type === 2 ? c.name : `#${c.name}` }));
@@ -13,14 +13,8 @@ const rolesOf = (server: Server): Option[] => server.roles.map((r) => ({ value: 
 /** Something that was chosen earlier and is gone from Discord since then. */
 const gone = (value: string): Option => ({ value, label: "Deleted in Discord" });
 
-const Select = ({ value, options, onChange, children, ...props }: Omit<React.ComponentProps<"select">, "onChange" | "value"> & { value: string; options: readonly Option[]; onChange: (value: string) => void }) => (
-  <span className="relative block">
-    <select {...props} value={value} onChange={(e) => onChange(e.target.value)} className={`${box} min-h-14 cursor-pointer appearance-none truncate rounded-full pr-14 pl-6`}>
-      {children}
-      {(!value || options.some((o) => o.value === value) ? options : [...options, gone(value)]).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
-    <Icon name="arrow" className="pointer-events-none absolute top-1/2 right-5 size-6 -translate-y-1/2 rotate-90" />
-  </span>
+const Select = ({ options, ...props }: React.ComponentProps<typeof Dropdown>) => (
+  <Dropdown {...props} options={!props.value || options.some((o) => o.value === props.value) ? options : [...options, gone(props.value)]} />
 );
 
 /** Several channels or roles: the chosen ones as pills, and a list to add more from. */
@@ -40,9 +34,7 @@ const Several = ({ id, value, options, noun, max, onChange, ...props }: { id: st
       </ul>
     )}
     {value.length < max && (
-      <Select id={id} {...props} value="" options={options.filter((o) => !value.includes(o.value))} onChange={(v) => onChange([...value, v])}>
-        <option value="" disabled>Add a {noun}</option>
-      </Select>
+      <Select id={id} {...props} value="" placeholder={`Add a ${noun}`} options={options.filter((o) => !value.includes(o.value))} onChange={(v) => onChange([...value, v])} />
     )}
   </div>
 );
@@ -119,12 +111,10 @@ function Control({ field, id, value, server, onChange }: { field: Field; id: str
       );
     }
     case "channel":
-    case "role":
-      return (
-        <Select {...shared} value={value as string} options={field.type === "role" ? rolesOf(server) : channelsOf(server, field.kinds)} onChange={onChange}>
-          <option value="" disabled={field.required}>{field.required ? `Choose a ${field.type}` : "None"}</option>
-        </Select>
-      );
+    case "role": {
+      const options = field.type === "role" ? rolesOf(server) : channelsOf(server, field.kinds);
+      return <Select {...shared} value={value as string} placeholder={`Choose a ${field.type}`} options={field.required ? options : [{ value: "", label: "None" }, ...options]} onChange={onChange} />;
+    }
     case "channels":
     case "roles":
       return <Several {...shared} value={value as string[]} options={field.type === "roles" ? rolesOf(server) : channelsOf(server)} noun={field.type.slice(0, -1)} max={field.max ?? 25} onChange={onChange} />;
