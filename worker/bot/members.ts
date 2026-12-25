@@ -1,6 +1,9 @@
+import type { Settings } from '../../src/lib/settings.ts';
 import { giveRole, guildOf, unsafe, type User } from '../discord.ts';
-import { post, Problem, slow, type Part } from './kit.ts';
-import { card, message, plain } from './ui.ts';
+import type { Env } from '../env.ts';
+import { signPass } from '../pass.ts';
+import { post, Problem, whisper, type Part } from './kit.ts';
+import { card, linkButton, message, plain, row } from './ui.ts';
 
 export type Joined = { user: User; roles: string[]; pending?: boolean };
 
@@ -21,23 +24,35 @@ export const welcome: Part = {
   },
 };
 
+/** How long the link to the bot check works. */
+export const LINK_MINUTES = 15;
+
+const missing = ({ welcome }: Settings, roles: string[]) => welcome.roles.filter((r) => !roles.includes(r));
+
+/** Gives a member the roles that open the server. Returns why not, when that can't be done. */
+export async function admit(env: Env, settings: Settings, { user, roles }: { user: { id: string }; roles: string[] }): Promise<string | undefined> {
+  if (!settings.welcome.roles.length) return 'There are no roles for new members.';
+  const add = missing(settings, roles);
+  if (!add.length) return;
+  const [refused] = (await unsafe(env, add)).values();
+  if (refused) return refused;
+  for (const r of add) await giveRole(env, user.id, r, 'Agreed to the rules and passed the bot check');
+}
+
 /**
- * The button under the rules in Discord. The roles it gives open the other channels,
- * so it also works while the welcome messages are off: otherwise nobody new could get in.
+ * The button under the rules in Discord. It answers with a personal link to the bot check on the website, and that gives the roles.
+ * The roles open the other channels, so it also works while the welcome messages are off: otherwise nobody new could get in.
  */
 export const agreement: Part = {
   id: 'welcome',
   on: () => true,
   actions: {
-    agree: (use) => slow(use, async () => {
-      const { roles } = use.settings.welcome;
-      if (!roles.length) throw new Problem('There is no role for new members yet. Please tell our staff.');
-      const missing = roles.filter((r) => !use.member.roles.includes(r));
-      if (!missing.length) return card('check', 'You already agreed', 'The whole server is open to you.');
-      const [refused] = (await unsafe(use.env, missing)).values();
-      if (refused) throw new Problem(`${refused} Please tell our staff.`);
-      for (const r of missing) await giveRole(use.env, use.user.id, r, 'Agreed to the rules');
-      return card('check', 'Thanks for agreeing to the rules', 'The rest of the server is open to you now. Have fun!');
-    }),
+    agree: async ({ env, settings, member, user }) => {
+      if (!settings.welcome.roles.length) throw new Problem('There is no role for new members yet. Please tell our staff.');
+      if (!missing(settings, member.roles).length) return whisper(card('check', 'You’re already verified', 'The whole server is open to you.'));
+      // After the #, so the link never ends up in a log
+      const link = `${env.ORIGIN}/verify#${await signPass(env, 'verify', user)}`;
+      return whisper(card('shield', 'One last step', `Show us that you’re not a bot, and the rest of the server opens. The link is only for you and works for ${LINK_MINUTES} minutes.`, [row(linkButton(link, 'Verify', 'check'))]));
+    },
   },
 };
