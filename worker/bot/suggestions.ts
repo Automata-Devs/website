@@ -1,19 +1,22 @@
+import type { IconName } from '../../src/lib/icons.ts';
 import { discord } from '../discord.ts';
 import { dm, form, isStaff, post, slow, update, whisper, type Part, type Use } from './kit.ts';
-import { button, card, cut, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
+import { button, card, cut, icon, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
 
 type Suggestion = { id: number; user_id: string; title: string; text: string; status: string; reason: string | null; decided_by: string | null };
 const states = { open: 'Open for votes', planned: 'Planned', done: 'Done', declined: 'Not now' } as const;
+const looks: Record<keyof typeof states, IconName> = { open: 'poll', planned: 'event', done: 'success', declined: 'close' };
 
 const find = (use: Use, id: unknown) => use.env.DB.prepare('SELECT * FROM suggestions WHERE id = ?').bind(Number(id)).first<Suggestion>();
 
 async function face(use: Use, s: Suggestion): Promise<Component> {
   const { up, down } = (await use.env.DB.prepare('SELECT COUNT(*) FILTER (WHERE vote = 1) AS up, COUNT(*) FILTER (WHERE vote = -1) AS down FROM votes WHERE suggestion_id = ?').bind(s.id).first<{ up: number; down: number }>())!;
+  const state = s.status as keyof typeof states;
   const closed = s.status === 'done' || s.status === 'declined';
-  return card('point', plain(s.title), `${cut(quote(s.text), 2400)}\n-# Suggestion ${s.id} by <@${s.user_id}>`, [
+  return card('idea', plain(s.title), `${cut(quote(s.text), 2400)}\n-# Suggestion ${s.id} by <@${s.user_id}>`, [
     line(),
-    text(`**${states[s.status as keyof typeof states]}**${s.decided_by ? `  ·  <@${s.decided_by}>` : ''}${s.reason ? `\n${quote(s.reason)}` : ''}`),
-    row(button(`vote:${s.id}:1`, `Yes, ${up}`, 'good', undefined, closed), button(`vote:${s.id}:-1`, `No, ${down}`, 'bad', undefined, closed), button(`decide:${s.id}`, 'Decide', 'plain', 'gavel')),
+    text(`${icon(looks[state])}**${states[state]}**${s.decided_by ? `  ·  <@${s.decided_by}>` : ''}${s.reason ? `\n${quote(s.reason)}` : ''}`),
+    row(button(`vote:${s.id}:1`, `Yes, ${up}`, 'good', 'check', closed), button(`vote:${s.id}:-1`, `No, ${down}`, 'bad', 'close', closed), button(`decide:${s.id}`, 'Decide', 'plain', 'gavel')),
   ]);
 }
 
@@ -59,7 +62,7 @@ export const suggestions: Part = {
       const open = status === 'open';
       const s = await use.env.DB.prepare('UPDATE suggestions SET status = ?, reason = ?, decided_by = ? WHERE id = ? RETURNING *').bind(status, String(use.values.why ?? '').trim() || null, open ? null : use.user.id, Number(use.args[0])).first<Suggestion>();
       if (!s) return whisper(card('error', 'I can’t find this suggestion'));
-      if (!open) use.later(dm(use.env, s.user_id, message(card('point', 'News about your suggestion', `**${plain(s.title)}** is now: **${states[status as keyof typeof states]}**${s.reason ? `\n${quote(s.reason)}` : ''}`))).catch((error) => console.error(error)));
+      if (!open) use.later(dm(use.env, s.user_id, message(card(looks[status as keyof typeof states], 'News about your suggestion', `**${plain(s.title)}** is now: **${states[status as keyof typeof states]}**${s.reason ? `\n${quote(s.reason)}` : ''}`))).catch((error) => console.error(error)));
       return update(await face(use, s));
     },
   },

@@ -34,7 +34,7 @@ export const starboard: Part = {
       try {
         // Discord shows the message itself when the bot may read it. Otherwise the card alone links to it
         await discord(env, 'POST', `/channels/${s.channel}/messages`, { message_reference: { type: 1, channel_id, message_id } }).catch((error) => console.warn('forward', String(error)));
-        await post(env, s.channel, message(card('success', `${stars} stars`, `<@${m.author.id}> in <#${channel_id}>`, [row(linkButton(`https://discord.com/channels/${env.GUILD_ID}/${channel_id}/${message_id}`, 'Go to the message'))])));
+        await post(env, s.channel, message(card('star', `${stars} stars`, `<@${m.author.id}> in <#${channel_id}>`, [row(linkButton(`https://discord.com/channels/${env.GUILD_ID}/${channel_id}/${message_id}`, 'Go to the message', 'arrow'))])));
       } catch (error) {
         await env.DB.prepare('DELETE FROM starred WHERE message_id = ?').bind(message_id).run();
         throw error;

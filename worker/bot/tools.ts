@@ -1,17 +1,17 @@
 import { DiscordError } from '../discord.ts';
 import { dm, post, problem, update, whisper, type Part, type Use } from './kit.ts';
-import { card, cut, duration, DURATION, message, quote, row, text, when, type Component } from './ui.ts';
+import { card, cut, duration, DURATION, emoji, icon, message, quote, row, text, when, type Component } from './ui.ts';
 
 type Reminder = { text: string; channel: string };
 const MAX = 25;
 
 async function list(use: Use): Promise<Component> {
   const { results } = await use.env.DB.prepare("SELECT id, at, data FROM jobs WHERE kind = 'reminder' AND user_id = ? ORDER BY at").bind(use.user.id).all<{ id: number; at: number; data: string }>();
-  if (!results.length) return card('pending', 'No reminders', 'Set one with `/remind`.');
+  if (!results.length) return card('clock', 'No reminders', 'Set one with `/remind`.');
   const all = results.map((r) => ({ ...r, about: (JSON.parse(r.data) as Reminder).text }));
-  return card('pending', 'Your reminders', '', [
-    text(all.map((r) => `${when(r.at)}\n${quote(cut(r.about.replace(/\n/g, ' '), 60))}`).join('\n')),
-    row({ type: 3, custom_id: 'reminder-delete', placeholder: 'Delete a reminder', options: all.map((r) => ({ value: String(r.id), label: cut(r.about.replace(/\s+/g, ' '), 100) })) }),
+  return card('clock', 'Your reminders', '', [
+    text(all.map((r) => `${icon('clock')}${when(r.at)}\n${quote(cut(r.about.replace(/\n/g, ' '), 60))}`).join('\n')),
+    row({ type: 3, custom_id: 'reminder-delete', placeholder: 'Delete a reminder', options: all.map((r) => ({ value: String(r.id), label: cut(r.about.replace(/\s+/g, ' '), 100), ...emoji('trash') })) }),
   ]);
 }
 
@@ -29,7 +29,7 @@ export const reminders: Part = {
         const data: Reminder = { text: String(use.values.about), channel: use.channel };
         const added = await use.env.DB.prepare("INSERT INTO jobs (kind, at, user_id, data) SELECT 'reminder', ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM jobs WHERE kind = 'reminder' AND user_id = ?2) < ?4").bind(at, use.user.id, JSON.stringify(data), MAX).run();
         if (!added.meta.changes) return problem(`You already have ${MAX} reminders. Delete one with \`/reminders\`.`);
-        return whisper(card('pending', 'I’ll remind you', `${when(at)}, on ${when(at, 'f')}\n${quote(data.text)}`));
+        return whisper(card('clock', 'I’ll remind you', `${when(at)}, on ${when(at, 'f')}\n${quote(data.text)}`));
       } },
     { name: 'reminders', description: 'See or delete your reminders', run: async (use) => whisper(await list(use)) },
   ],
@@ -41,10 +41,10 @@ export const reminders: Part = {
   },
   jobs: {
     reminder: async ({ env }, r: Reminder, job) => {
-      const body = card('pending', 'Here’s your reminder', quote(r.text));
+      const body = card('clock', 'Here’s your reminder', quote(r.text));
       if (await dm(env, job.user_id!, message(body))) return;
       // Their DMs are closed, so say it where they asked, without the text: others can read along there
-      await post(env, r.channel, message(card('pending', 'You have a reminder', `<@${job.user_id}>, I couldn’t DM you. Allow direct messages from this server to get your reminders.`), { users: [job.user_id!] }))
+      await post(env, r.channel, message(card('clock', 'You have a reminder', `<@${job.user_id}>, I couldn’t DM you. Allow direct messages from this server to get your reminders.`), { users: [job.user_id!] }))
         .catch((error) => { if (!(error instanceof DiscordError && [403, 404].includes(error.status))) throw error; });
     },
   },

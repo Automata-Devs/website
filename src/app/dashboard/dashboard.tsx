@@ -23,8 +23,8 @@ type View = "overview" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "How the server is doing, and what staff changed." },
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
-  members: { label: "Members", icon: "roles", about: "Everyone in the server, and who is staff." },
-  analytics: { label: "Analytics", icon: "levels", about: "How the website and the server are growing." },
+  members: { label: "Members", icon: "people", about: "Everyone in the server, and who is staff." },
+  analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
   website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
   bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
   server: { label: "Server", icon: "discord", about: "The settings of the Discord server itself." },

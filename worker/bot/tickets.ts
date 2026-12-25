@@ -1,6 +1,6 @@
 import { discord, DiscordError, permission, type Channel } from '../discord.ts';
 import { form, post, Problem, slow, whisper, type Part, type Use } from './kit.ts';
-import { button, card, cut, input, label, line, message, quote, row, text, type Component } from './ui.ts';
+import { button, card, cut, icon, input, label, line, message, quote, row, text, type Component } from './ui.ts';
 
 type Ticket = { id: number; user_id: string; topic: string; thread_id: string | null; claimed_by: string | null; status: string };
 
@@ -13,8 +13,8 @@ const mine = async (use: Use) => {
 const log = async (use: Use, body: Component) => { if (use.settings.tickets.channel) await post(use.env, use.settings.tickets.channel, message(body)).catch((error) => console.error('ticket log', error)); };
 
 const face = (t: Ticket, question: string): Component => card('messages', `Ticket ${t.id}`, `**${t.topic}**  ·  <@${t.user_id}>\n${question}`, [
-  line(), text(t.claimed_by ? `<@${t.claimed_by}> is helping you.` : 'Someone from our staff will be with you soon. You can already add more details here.'),
-  row(button(`ticket-claim:${t.id}`, t.claimed_by ? 'Taken' : 'I’ll take this', 'main', undefined, !!t.claimed_by), button(`ticket-close:${t.id}`, 'Close', 'plain', 'lock')),
+  line(), text(t.claimed_by ? `${icon('check')}<@${t.claimed_by}> is helping you.` : `${icon('clock')}Someone from our staff will be with you soon. You can already add more details here.`),
+  row(button(`ticket-claim:${t.id}`, t.claimed_by ? 'Taken' : 'I’ll take this', 'main', 'check', !!t.claimed_by), button(`ticket-close:${t.id}`, 'Close', 'plain', 'lock')),
 ]);
 
 async function open(use: Use): Promise<Component> {

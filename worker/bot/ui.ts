@@ -1,4 +1,4 @@
-import type { IconName } from '../../src/lib/icons.ts';
+import { icons, type IconName } from '../../src/lib/icons.ts';
 
 /** Cream, like the website. */
 export const CREAM = 0xfdf8ed;
@@ -8,30 +8,29 @@ const V2 = 1 << 15;
 export type Component = Record<string, unknown>;
 export type Message = { components?: Component[]; flags?: number; allowed_mentions?: object; poll?: object; [other: string]: unknown };
 
-/** The website icons the bot uses. scripts/bot-icons.mjs draws them in public/bot. */
-export const emojiNames = ['apply', 'blocked', 'bot', 'check', 'code', 'cogwright', 'download', 'error', 'event', 'gavel', 'github', 'keykeep', 'language', 'levels', 'link', 'lock', 'messages', 'partner', 'pending', 'point', 'promote', 'refract', 'roles', 'shield', 'style', 'success', 'team_chat', 'welcome'] as const;
-type Emoji = (typeof emojiNames)[number];
-export const emojiOf = (icon: IconName) => icon.replace('-', '_') as Emoji;
+/** Every icon of the website is also an emoji of the bot. scripts/bot-icons.mjs draws them in public/bot. */
+export const emojiNames = Object.keys(icons) as IconName[];
 
 /** Icons redrawn after their first upload. They get a new name in Discord, so messages with the old one keep it. */
-const redrawn: Partial<Record<Emoji, number>> = { apply: 2, welcome: 2 };
-export const uploadName = (name: Emoji) => (redrawn[name] ? `${name}_${redrawn[name]}` : name);
+const redrawn: Partial<Record<IconName, number>> = { apply: 2, welcome: 2, github: 2 };
+/** The name in Discord, which has at least 2 characters and no hyphens. */
+export const uploadName = (name: IconName) => (name === 'x' ? 'x_twitter' : name.replace('-', '_')) + (redrawn[name] ? `_${redrawn[name]}` : '');
 
 let ids: Record<string, string> = {};
 export const setEmojis = (saved: Record<string, string>) => { ids = saved; };
 /** The icon in a text, or nothing while it isn't uploaded yet. */
-export const icon = (name: Emoji) => (ids[uploadName(name)] ? `<:${name}:${ids[uploadName(name)]}> ` : '');
-export const emoji = (name?: Emoji) => (name && ids[uploadName(name)] ? { emoji: { id: ids[uploadName(name)], name } } : {});
+export const icon = (name: IconName) => { const upload = uploadName(name); return ids[upload] ? `<:${upload}:${ids[upload]}> ` : ''; };
+export const emoji = (name?: IconName) => { const upload = name && uploadName(name); return upload && ids[upload] ? { emoji: { id: ids[upload], name: upload } } : {}; };
 
 export const text = (content: string): Component => ({ type: 10, content });
 export const line = (): Component => ({ type: 14, divider: true, spacing: 1 });
 export const row = (...components: Component[]): Component => ({ type: 1, components });
-export const button = (custom_id: string, label: string, style: 'plain' | 'main' | 'good' | 'bad' = 'plain', name?: Emoji, disabled = false): Component =>
+export const button = (custom_id: string, label: string, style: 'plain' | 'main' | 'good' | 'bad' = 'plain', name?: IconName, disabled = false): Component =>
   ({ type: 2, style: { main: 1, plain: 2, good: 3, bad: 4 }[style], label, custom_id, disabled, ...emoji(name) });
-export const linkButton = (url: string, label: string, name?: Emoji): Component => ({ type: 2, style: 5, label, url, ...emoji(name) });
+export const linkButton = (url: string, label: string, name?: IconName): Component => ({ type: 2, style: 5, label, url, ...emoji(name) });
 
 /** The look of everything the bot says: one cream-edged card with an icon, a title and what belongs to it. */
-export function card(name: Emoji, title: string, body = '', parts: Component[] = [], image?: string): Component {
+export function card(name: IconName, title: string, body = '', parts: Component[] = [], image?: string): Component {
   const head = text(`### ${icon(name)}${title}${body && `\n${body}`}`);
   return { type: 17, accent_color: CREAM, components: [image ? { type: 9, components: [head], accessory: { type: 11, media: { url: image } } } : head, ...parts] };
 }

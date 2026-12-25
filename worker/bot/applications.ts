@@ -1,23 +1,27 @@
+import type { IconName } from '../../src/lib/icons.ts';
 import { guide, parts, type Role as Guide } from '../../src/lib/roles.ts';
 import { API, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeRole, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
-import { card, EPHEMERAL, input, label, type Component } from './ui.ts';
+import { loadEmojis } from './sync.ts';
+import { card, emoji, EPHEMERAL, icon, input, label, type Component } from './ui.ts';
 
 // Where the staff application starts on the website.
 const START = '/staff';
 const words = (content: string, components: Component[] = [], extra = {}) => ({ content, components, allowed_mentions: { parse: [] }, ...extra });
 export const guideText = (r: Guide) => `**${r.name}:** ${r.about}\n${parts.map(([key, title]) => `\n**${title}**\n${r[key]!.map((l) => `- ${l}`).join('\n')}`).join('\n')}`;
 const no = (why: string) => show(card('error', 'That didn’t work', why));
-const unblockRow = (id: string) => [{ type: 1, components: [{ type: 2, style: 2, label: 'Remove from blacklist', custom_id: `unblock:${id}` }] }];
+const unblockRow = (id: string) => [{ type: 1, components: [{ type: 2, style: 2, label: 'Remove from blacklist', custom_id: `unblock:${id}`, ...emoji('check') }] }];
 
 /** Posts a new application in the staff channel. The answers are only there, never in the database. */
 export async function postApplication(env: Env, channel: string, id: string, user: { id: string; username: string }, role: string, fields: object[]) {
-  await post(env, channel, words(`New staff application from <@${user.id}>`, [{ type: 1, components: [
-    { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}` },
-    { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}` },
+  // Without icons it still has to arrive
+  await loadEmojis(env).catch((error) => console.error('icons', error));
+  await post(env, channel, words(`${icon('apply')}New staff application from <@${user.id}>`, [{ type: 1, components: [
+    { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}`, ...emoji('check') },
+    { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}`, ...emoji('close') },
   ] }], { embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields }] }));
-  return () => dm(env, user.id, words(`Thanks for applying to the **Automata Devs** staff team! We’ve received your application. I’ll message you here when there’s a decision.\n\nThis is the role you applied for.\n\n${guideText(guide(role)!)}\n\nAll roles: <${env.ORIGIN}/roles>`));
+  return () => dm(env, user.id, words(`${icon('apply')}Thanks for applying to the **Automata Devs** staff team! We’ve received your application. I’ll message you here when there’s a decision.\n\nThis is the role you applied for.\n\n${guideText(guide(role)!)}\n\nAll roles: <${env.ORIGIN}/roles>`));
 }
 
 /** Why the bot can't give or take the role, or undefined when it can. */
@@ -74,10 +78,10 @@ export async function fire(use: Use): Promise<Component> {
 
   const because = reason ? `\n**Reason:** ${reason}` : '';
   const logged = await post(env, use.settings.applications.channel, words(
-    `${target} was **removed from the team** by <@${use.user.id}>\nRole taken: ${roleId ? `<@&${roleId}>` : 'none'}\nCan apply again: ${again ? 'yes' : 'no'}${because}`,
+    `${icon('logout')}${target} was **removed from the team** by <@${use.user.id}>\nRole taken: ${roleId ? `<@&${roleId}>` : 'none'}\nCan apply again: ${again ? 'yes' : 'no'}${because}`,
     again ? [] : unblockRow(key),
   )).catch((error) => { console.error(error); return null; });
-  const told = await dm(env, id, words(`You’ve been removed from the **Automata Devs** staff team. ${again ? `You’re welcome to apply again: ${env.ORIGIN}${START}` : 'You can’t apply again. If you think this is a mistake, contact a moderator in the server.'}${reason ? `\n${because}` : ''}`)).catch(() => null);
+  const told = await dm(env, id, words(`${icon('logout')}You’ve been removed from the **Automata Devs** staff team. ${again ? `You’re welcome to apply again: ${env.ORIGIN}${START}` : 'You can’t apply again. If you think this is a mistake, contact a moderator in the server.'}${reason ? `\n${because}` : ''}`)).catch(() => null);
   const kept = (members[id]?.roles ?? []).map((r) => `<@&${r}>`).join(' ');
   return card('check', 'Off the team', `${target} is off the team.${!roleId && kept ? ` I didn’t take a role, because I don’t know which one was for staff. They still have: ${kept}. Remove the staff role by hand.` : ''}${told ? '' : ' I couldn’t DM them, so please tell them yourself.'}${logged ? '' : ' I couldn’t post this in the staff channel.'}`);
 }
@@ -130,9 +134,9 @@ export async function settle(env: Env, id: string, { status, role, reason, by }:
   const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id').bind(status, by.id, role?.name ?? null, role?.id ?? null, id).first<{ user_id: string }>();
   if (!row) return null;
   const text = {
-    approved: `Good news! Your application to the **Automata Devs** staff team was **approved**. Your role is **${role?.name}**. The team will contact you with the next steps.`,
-    denied: `Your application to the **Automata Devs** staff team wasn’t accepted this time. It’s not the end of the world! You can improve your answers and apply again: ${env.ORIGIN}${START}`,
-    blacklisted: 'Your application to the **Automata Devs** staff team was **denied**, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.',
+    approved: `${icon('success')}Good news! Your application to the **Automata Devs** staff team was **approved**. Your role is **${role?.name}**. The team will contact you with the next steps.`,
+    denied: `${icon('apply')}Your application to the **Automata Devs** staff team wasn’t accepted this time. It’s not the end of the world! You can improve your answers and apply again: ${env.ORIGIN}${START}`,
+    blacklisted: `${icon('blocked')}Your application to the **Automata Devs** staff team was **denied**, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.`,
   }[status] + (reason ? `\n\n**Reason:** ${reason}` : '')
     + (role ? `\n\n${guide(role.name) ? guideText(guide(role.name)!) : `What each role does: <${env.ORIGIN}/roles>`}` : '');
   const finish = async () => {
@@ -147,7 +151,7 @@ export async function settle(env: Env, id: string, { status, role, reason, by }:
     return problems;
   };
   const outcome = { approved: `**approved** as <@&${role?.id}>`, denied: '**denied**', blacklisted: '**denied and blacklisted**' }[status];
-  return { finish, message: words(`Application from <@${row.user_id}> ${outcome} by <@${by.id}>${reason ? `\n**Reason:** ${reason}` : ''}`, status === 'blacklisted' ? unblockRow(id) : []) };
+  return { finish, message: words(`${icon({ approved: 'check', denied: 'close', blacklisted: 'blocked' }[status] as IconName)}Application from <@${row.user_id}> ${outcome} by <@${by.id}>${reason ? `\n**Reason:** ${reason}` : ''}`, status === 'blacklisted' ? unblockRow(id) : []) };
 }
 
 export const applications: Part = {
@@ -170,7 +174,7 @@ export const applications: Part = {
     unblock: async (use) => {
       if (!use.can(permission.server)) return no('You need the Manage Server permission to decide on applications.');
       const freed = await use.env.DB.prepare("UPDATE applications SET decision = CASE decision WHEN 'fired_blocked' THEN 'fired' ELSE 'denied' END WHERE id = ? AND decision IN ('blacklisted', 'fired_blocked') RETURNING user_id").bind(use.args.join(':')).first();
-      return freed ? { type: 7, data: words(`${use.event.message!.content}\n**Removed from the blacklist** by <@${use.user.id}>`, [], { embeds: use.event.message!.embeds }) } : no('This person isn’t on the blacklist anymore.');
+      return freed ? { type: 7, data: words(`${use.event.message!.content}\n${icon('check')}**Removed from the blacklist** by <@${use.user.id}>`, [], { embeds: use.event.message!.embeds }) } : no('This person isn’t on the blacklist anymore.');
     },
   },
 };

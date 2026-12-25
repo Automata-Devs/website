@@ -1,6 +1,6 @@
 import { projects, site } from '../../src/lib/site.ts';
 import { post, type Part } from './kit.ts';
-import { card, emojiOf, linkButton, message, plain, row, text } from './ui.ts';
+import { card, linkButton, message, plain, row, text } from './ui.ts';
 
 const decode = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 /** The newest release in a GitHub release feed. */
@@ -24,7 +24,7 @@ export const releases: Part = {
         const key = `release:${p.slug}`;
         const seen = await env.DB.prepare('SELECT value FROM bot_state WHERE key = ?').bind(key).first<{ value: string }>();
         if (seen?.value === latest.id) continue;
-        if (seen) await post(env, channel, message([card(emojiOf(p.slug), `${p.name}: ${plain(latest.title)}`, 'A new version is out.', [row(linkButton(latest.link, 'What’s new', 'download'), linkButton(`${site.url}/projects/${p.slug}`, `About ${p.name}`, 'link'))]), ...(role ? [text(`-# <@&${role}>`)] : [])], role ? { roles: [role] } : {}));
+        if (seen) await post(env, channel, message([card(p.slug, `${p.name}: ${plain(latest.title)}`, 'A new version is out.', [row(linkButton(latest.link, 'What’s new', 'download'), linkButton(`${site.url}/projects/${p.slug}`, `About ${p.name}`, p.slug))]), ...(role ? [text(`-# <@&${role}>`)] : [])], role ? { roles: [role] } : {}));
         await env.DB.prepare('INSERT INTO bot_state (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2').bind(key, latest.id).run();
       } catch (error) {
         console.error('release', p.slug, error);

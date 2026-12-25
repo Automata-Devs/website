@@ -49,13 +49,17 @@ async function emojis(env: Env) {
   if (emojiNames.some((name) => !saved[uploadName(name)])) {
     const { items } = await discord<{ items: { id: string; name: string }[] }>(env, 'GET', `/applications/${env.DISCORD_CLIENT_ID}/emojis`);
     for (const { id, name } of items) saved[name] = id;
-    for (const name of emojiNames.filter((n) => !saved[uploadName(n)])) {
-      const file = await env.ASSETS.fetch(new URL(`/bot/${name}.png`, env.ORIGIN).href);
-      if (!file.ok) continue;
-      const image = btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
-      saved[uploadName(name)] = (await discord<{ id: string }>(env, 'POST', `/applications/${env.DISCORD_CLIENT_ID}/emojis`, { name: uploadName(name), image: `data:image/png;base64,${image}` })).id;
+    // Discord may ask for a break halfway. What is there already counts, and the next run does the rest
+    try {
+      for (const name of emojiNames.filter((n) => !saved[uploadName(n)])) {
+        const file = await env.ASSETS.fetch(new URL(`/bot/${name}.png`, env.ORIGIN).href);
+        if (!file.ok) continue;
+        const image = btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
+        saved[uploadName(name)] = (await discord<{ id: string }>(env, 'POST', `/applications/${env.DISCORD_CLIENT_ID}/emojis`, { name: uploadName(name), image: `data:image/png;base64,${image}` })).id;
+      }
+    } finally {
+      await remember(env, 'emojis', JSON.stringify(saved));
     }
-    await remember(env, 'emojis', JSON.stringify(saved));
   }
   setEmojis(saved);
 }

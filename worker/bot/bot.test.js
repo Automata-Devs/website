@@ -1,6 +1,7 @@
 // The bot as Discord sees it: signed requests in, answers and calls to Discord out. Discord itself is a stand-in.
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { beforeEach, mock, test } from 'node:test';
 import { defaults, features } from '../../src/lib/settings.ts';
 import worker from '../index.js';
@@ -22,7 +23,7 @@ const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23) };
 const ALL = String(0x8);
 let env, calls, guild, members, waits, refuse, rules, flags;
 
-beforeEach(() => {
+beforeEach(async () => {
   const { db, DB } = database();
   guild = { id: G, name: 'Automata Devs', owner_id: OWNER, description: null, icon: null, features: [], verification_level: 1, explicit_content_filter: 2, default_message_notifications: 1, system_channel_id: null, afk_channel_id: null, approximate_member_count: 42, roles: [
     { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false },
@@ -51,6 +52,9 @@ beforeEach(() => {
     if (path === '/applications/@me') { flags = JSON.parse(init.body).flags; return Response.json({ flags }); }
     return Response.json({ id: id(100 + calls.length), channel_id: 'dm' });
   });
+  // With every icon, because they count for the limits
+  await ready(env);
+  db.prepare("INSERT INTO bot_state (key, value) VALUES ('emojis', ?)").run(JSON.stringify(Object.fromEntries(emojiNames.map((name, i) => [uploadName(name), id(1000 + i)]))));
 });
 
 const ctx = { waitUntil: (work) => waits.push(work) };
@@ -420,6 +424,7 @@ test('the log follows its settings and leaves out what the bot did', async () =>
 });
 
 test('every 15 minutes: commands and icons go to Discord only when they change', async () => {
+  env.db.exec("DELETE FROM bot_state WHERE key = 'emojis'");
   await tick(env); await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 1);
   assert.equal(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/emojis')).length, emojiNames.length);
@@ -467,4 +472,20 @@ test('an application: approve gives the role, deny doesn’t, and each is decide
   members[ANN] = [ROLE.staff];
   assert.match(result(await command('fire', { user: ANN, reason: 'x' }, staff)), /off the team/);
   assert.deepEqual(rows('applications').map((a) => a.decision), ['fired', 'blacklisted']);
+});
+
+test('icons: every one has a file and a name Discord takes, and an upload that stops halfway goes on later', async () => {
+  for (const name of emojiNames) {
+    assert.ok(existsSync(`public/bot/${name}.png`), name);
+    assert.match(uploadName(name), /^\w{2,32}$/);
+  }
+  assert.equal(new Set(emojiNames.map(uploadName)).size, emojiNames.length);
+  env.db.exec("DELETE FROM bot_state WHERE key = 'emojis'");
+  const uploads = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/emojis')).length;
+  refuse = (method, path) => (method === 'POST' && path.endsWith('/emojis') && uploads() === 10 ? 400 : null);
+  await tick(env);
+  assert.equal(uploads(), 10);
+  refuse = () => null;
+  await tick(env);
+  assert.equal(uploads(), emojiNames.length);
 });

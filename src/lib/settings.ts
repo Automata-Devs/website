@@ -101,7 +101,7 @@ export const features = [
     ],
   },
   {
-    id: "suggestions", area: "bot", name: "Suggestions", about: "Members suggest something, others vote and staff decide.", icon: "point",
+    id: "suggestions", area: "bot", name: "Suggestions", about: "Members suggest something, others vote and staff decide.", icon: "idea",
     fields: [
       on(true),
       { id: "channel", type: "channel", label: "Suggestion channel", hint: "Suggestions only work once you choose a channel.", default: "" },
@@ -137,7 +137,7 @@ export const features = [
     ],
   },
   {
-    id: "giveaways", area: "bot", name: "Giveaways", about: "Giveaways with a join button and random winners.", icon: "event",
+    id: "giveaways", area: "bot", name: "Giveaways", about: "Giveaways with a join button and random winners.", icon: "gift",
     fields: [on(true), { id: "role", type: "role", label: "Role to notify", default: "" }],
   },
   {
@@ -153,7 +153,7 @@ export const features = [
     ],
   },
   {
-    id: "starboard", area: "bot", name: "Starboard", about: "Messages with enough stars get a place of honour.", icon: "success",
+    id: "starboard", area: "bot", name: "Starboard", about: "Messages with enough stars get a place of honour.", icon: "star",
     fields: [
       on(false),
       { id: "channel", type: "channel", label: "Starboard channel", default: "" },
@@ -162,7 +162,7 @@ export const features = [
     ],
   },
   {
-    id: "faq", area: "bot", name: "Answers", about: "Ready-made answers for /faq.", icon: "language",
+    id: "faq", area: "bot", name: "Answers", about: "Ready-made answers for /faq.", icon: "question",
     fields: [
       on(true),
       { id: "answers", type: "rows", label: "Questions and answers", max: 50, columns: [
@@ -176,7 +176,7 @@ export const features = [
     ],
   },
   {
-    id: "tools", area: "bot", name: "Everyday tools", about: "Reminders and polls.", icon: "pending",
+    id: "tools", area: "bot", name: "Everyday tools", about: "Reminders and polls.", icon: "clock",
     fields: [
       { id: "reminders", type: "toggle", label: "Reminders", default: true },
       { id: "polls", type: "toggle", label: "Polls", default: true },
