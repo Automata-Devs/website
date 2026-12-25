@@ -48,7 +48,7 @@ export const input = (custom_id: string, options: { long?: boolean; max: number;
 export const plain = (value: string) => value.replace(/[\\*_~`|>#[\]()<\-]/g, '\\$&');
 /** Text from members where line breaks and links should keep working. */
 export const quote = (value: string) => value.split('\n').map((l) => `> ${l.replace(/[\\*_~`|#]/g, '\\$&')}`).join('\n');
-export const when = (ms: number, style: 'R' | 'f' | 'D' = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
+export const when = (ms: number, style: 'R' | 'f' | 'D' | 'T' = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 /** When something in Discord was made, which is part of its id. */
 export const born = (id: string) => Number((BigInt(id) >> 22n) + 1420070400000n);
 export const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
