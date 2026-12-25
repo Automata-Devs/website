@@ -1,13 +1,15 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { ViewTransition } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/live";
 
 /** What surrounds every page of the website. The staff dashboard is a place of its own, with its own menu. */
 export function Chrome({ children }: { children: React.ReactNode }) {
-  if (usePathname().startsWith("/dashboard")) return children;
+  const path = usePathname();
+  if (path.startsWith("/dashboard")) return children;
   return (
     <>
       <a
@@ -19,7 +21,9 @@ export function Chrome({ children }: { children: React.ReactNode }) {
       <Announcement />
       <Header />
       <main id="main">
-        {children}
+        <ViewTransition key={path} enter="page" exit="page" default="none">
+          <div>{children}</div>
+        </ViewTransition>
       </main>
       <Footer />
     </>

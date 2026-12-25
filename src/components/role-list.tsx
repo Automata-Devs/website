@@ -10,7 +10,7 @@ import { roles } from "@/lib/roles";
 export const RoleList = () => (
   <Accordion.Root multiple hiddenUntilFound defaultValue={[roles[0].name]} className="mt-6 border-b-2 border-foreground md:mt-8">
     {roles.map((r) => (
-      <Accordion.Item key={r.name} value={r.name} className="border-t-2 border-foreground">
+      <Accordion.Item key={r.name} value={r.name} className="reveal border-t-2 border-foreground">
         <Accordion.Header>
           <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-6 text-left md:gap-8 md:py-8">
             <Icon name={r.icon} className="size-8 md:size-12" />

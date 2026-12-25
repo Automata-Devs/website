@@ -12,10 +12,10 @@ export function Header() {
   // The form needs a signed-in person, so signing out there goes to the page before it.
   const back = path === "/staff/form" ? "/staff" : path;
   return (
-    <header className="sticky top-0 z-40 bg-background">
+    <header className="header-line sticky top-0 z-40 bg-background [view-transition-name:header]">
       <div className="page flex h-18 items-center justify-between gap-4 md:h-20">
-        <Link href="/" aria-label="Automata Devs, home" className="flex min-h-11 items-center gap-3 font-bold">
-          <Logo className="w-12" />
+        <Link href="/" aria-label="Automata Devs, home" className="group flex min-h-11 items-center gap-3 font-bold">
+          <Logo className="w-12 transition-[rotate] duration-350 ease-glide group-hover:-rotate-8" />
           <span className="hidden sm:block">Automata Devs</span>
         </Link>
         <Menu>

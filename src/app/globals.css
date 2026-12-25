@@ -70,6 +70,9 @@
     &:has(.save-bar) {
       scroll-padding-bottom: 9rem;
     }
+    @media (prefers-reduced-motion: no-preference) {
+      scroll-behavior: smooth;
+    }
     /* The page stays still under the open menu. */
     &:has(.menu[open]) {
       overflow: hidden;
@@ -141,8 +144,9 @@
 }
 
 /*
- * Motion. Six moments only, and all text can be read at once without them:
- * the home page opens, a project name travels to its page, the menu slides in, a ring turns while the dashboard loads,
+ * Motion. It never needs JavaScript to show text, and nothing moves for someone who asked for less motion:
+ * each page opens line by line ("open-line", "rise"), what comes next glides in with the scroll ("reveal"), one page fades into
+ * the next and a project name travels to its page, the menu slides in, a ring turns while the dashboard loads,
  * messages (Sonner) and the pill for unsaved changes (Motion) spring in, and that pill shakes when someone leaves without saving,
  * and things answer to hover and press.
  */
@@ -155,9 +159,40 @@
     animation: open-line 0.8s var(--ease-glide) calc(var(--i, 0) * 0.07s) backwards;
   }
 }
+/* Comes up into place. "--i" is its turn, as with the lines. */
+@utility rise {
+  animation: rise 0.8s var(--ease-glide) calc(var(--i, 0) * 0.07s) backwards;
+}
+@utility open-icon {
+  animation: open-icon 0.9s var(--ease-glide) 0.1s backwards;
+}
+/* Glides in while it scrolls into view, as far as the scroll goes. Browsers without scroll animations just show it. */
+@utility reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      animation: reveal ease-out backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 11rem;
+    }
+  }
+}
+/* The line under the header, only once the page has moved below it. */
+@utility header-line {
+  border-bottom: 1px solid transparent;
+  @supports (animation-timeline: scroll()) {
+    animation: header-line linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 4rem;
+  }
+}
 @utility open-orbit {
   stroke-dasharray: 1;
   animation: open-orbit 0.9s cubic-bezier(0.5, 0, 0.2, 1) 0.3s backwards;
+}
+/* The lines of the application. The same drawing as the orbit, one line after the other. */
+@utility write {
+  stroke-dasharray: 1;
+  animation: open-orbit 0.4s ease-in-out calc(0.4s + var(--i) * 0.25s) backwards;
 }
 @utility open-star {
   transform-box: fill-box;
@@ -204,6 +239,10 @@
         opacity: 0;
       }
     }
+    /* The groups of links follow the panel, one after the other. */
+    & nav > * {
+      animation: menu-group 0.6s var(--ease-glide) calc(sibling-index() * 0.05s) backwards;
+    }
   }
 }
 @utility star-turn {
@@ -214,6 +253,28 @@
 }
 @keyframes open-line {
   from { transform: translateY(115%); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(1.5rem); }
+}
+@keyframes open-icon {
+  from { opacity: 0; transform: scale(0.8) rotate(-8deg); }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(2.5rem); }
+}
+@keyframes header-line {
+  from { border-color: transparent; }
+  to { border-color: var(--border); }
+}
+@keyframes menu-group {
+  from { opacity: 0; transform: translateX(2.5rem); }
+}
+@keyframes page-out {
+  to { opacity: 0; }
+}
+@keyframes page-in {
+  from { opacity: 0; }
 }
 @keyframes open-orbit {
   from { stroke-dashoffset: 1; }
@@ -232,7 +293,17 @@
   to { stroke-dasharray: 60 100; }
 }
 @keyframes swap {
-  from { opacity: 0.4; }
+  from { opacity: 0; transform: translateY(1rem) scale(0.98); }
+}
+/* From one page to the next. The header stays where it is, above both. */
+::view-transition-old(.page) {
+  animation: page-out 0.15s ease-out both;
+}
+::view-transition-new(.page) {
+  animation: page-in 0.3s ease-out 0.05s both;
+}
+::view-transition-group(.page) {
+  animation: none;
 }
 ::view-transition-group(.name) {
   animation-duration: 0.45s;

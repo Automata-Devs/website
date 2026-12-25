@@ -132,7 +132,7 @@ const Progress = ({ page }: { page: number }) => (
 
 /** One page of the form. The others stay in the document, so the form always holds every answer. */
 const Page = ({ number, page, children }: { number: number; page: number; children: React.ReactNode }) => (
-  <section data-page={number} hidden={number !== page} aria-labelledby={`page-${number}`}>
+  <section className="rise" data-page={number} hidden={number !== page} aria-labelledby={`page-${number}`}>
     <h1 id={`page-${number}`} tabIndex={-1} className="text-name outline-none">{pages[number - 1]}</h1>
     <p className="mt-3 mb-6 text-muted-foreground md:mb-8">Everything with a red<Required /><span className="sr-only"> star</span> is required.</p>
     <div className="border-b">{children}</div>

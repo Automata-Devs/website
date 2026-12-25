@@ -35,20 +35,20 @@ export default function About() {
     <>
       <div className="page sections">
         <section>
-          <h1 className="text-page">We build <br className="max-md:hidden" />the extra parts</h1>
-          <p className="prose mt-8 text-item">
+          <h1 className="rise text-page">We build <br className="max-md:hidden" />the extra parts</h1>
+          <p className="rise prose mt-8 text-item [--i:2]">
             Automata Devs is a game and software dev community. We make bots, plugins, mods and apps
             for the places people already play, build and talk.
           </p>
         </section>
         <section>
-          <h2 className="text-section">How we work</h2>
+          <h2 className="reveal text-section">How we work</h2>
           <Rows items={habits} />
         </section>
         <section>
-          <h2 className="text-section">Talk to us</h2>
-          <p className="prose mt-4">Ask questions on Discord. Report bugs on the project&apos;s GitHub page. For anything else, email us at <Email />.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <h2 className="reveal text-section">Talk to us</h2>
+          <p className="reveal prose mt-4">Ask questions on Discord. Report bugs on the project&apos;s GitHub page. For anything else, email us at <Email />.</p>
+          <div className="reveal mt-8 flex flex-wrap gap-3">
             <SiteLink to="discord" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open Discord</SiteLink>
             <SiteLink to="github" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="github" />Open GitHub</SiteLink>
           </div>

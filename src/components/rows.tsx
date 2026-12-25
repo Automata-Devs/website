@@ -7,7 +7,7 @@ export type Row = { icon: IconName; title: string; text: React.ReactNode };
 export const Rows = ({ items }: { items: Row[] }) => (
   <dl className="mt-6 border-b md:mt-8">
     {items.map(({ icon, title, text }) => (
-      <div key={title} className="grid gap-x-16 gap-y-2 border-t py-6 md:grid-cols-2">
+      <div key={title} className="reveal grid gap-x-16 gap-y-2 border-t py-6 md:grid-cols-2">
         <dt className="flex items-center gap-4 self-start text-item font-bold">
           <Icon name={icon} className="size-8" />
           {title}
