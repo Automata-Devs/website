@@ -31,7 +31,7 @@ export function useAct(done: (text: string) => void) {
 }
 
 /** A button for something that can't simply be undone: it asks once more. */
-function Sure({ children, ask, small, className, disabled, onClick }: { children: React.ReactNode; ask: string; small?: boolean; className?: string; disabled: boolean; onClick: () => void }) {
+export function Sure({ children, ask, small, className, disabled, onClick }: { children: React.ReactNode; ask: string; small?: boolean; className?: string; disabled: boolean; onClick: () => void }) {
   const [asking, setAsking] = useState(false);
   if (!asking && small) return <button type="button" disabled={disabled} onClick={() => setAsking(true)} className="text-link cursor-pointer">{children}</button>;
   if (!asking) return <Button type="button" variant="outline" disabled={disabled} className={className} onClick={() => setAsking(true)}>{children}</Button>;

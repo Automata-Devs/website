@@ -4,7 +4,7 @@ import { website, type OwnFeature, type Site, type Values } from "./website.ts";
 
 export type AnyFeature = Feature | OwnFeature;
 /** The parts of the dashboard that show people and numbers instead of settings. */
-export const places = ["applications", "appeals", "members", "analytics"] as const;
+export const places = ["applications", "appeals", "members", "messages", "analytics"] as const;
 export type Area = AnyFeature["area"] | (typeof places)[number];
 
 /** Who can open the dashboard. Only administrators of the server can change this. */
@@ -17,6 +17,7 @@ export const access = {
     { id: "applications", type: "roles", label: "Applications", hint: "These roles can read staff applications, with the personal answers. Deciding also needs Manage Server in Discord.", default: [] },
     { id: "appeals", type: "roles", label: "Appeals", hint: "These roles can read appeals. Deciding also needs the permission in Discord to do the same thing, such as Ban Members for a ban.", default: [] },
     { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
+    { id: "messages", type: "roles", label: "Messages", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
     { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
     { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff. When empty, everyone with a role that can moderate or manage the server.", default: [] },
   ],
@@ -86,6 +87,11 @@ export type Answers = { answers: { name: string; value: string }[] | null };
 export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
 /** What GET /dashboard/analytics answers. Oldest day first. */
 export type Analytics = { members: number; online: number; staff: number | null; days: Day[]; since: string | null; decisions: Record<string, number>; cases: Record<string, number>; tickets: Record<string, number> };
+
+/** What GET /dashboard/messages answers: where this person can post, whether announcements are on, and the role they can notify. */
+export type Messages = { channels: { id: string; name: string }[]; announce: boolean; role: string | null };
+/** The most characters in a message. Discord sets the ones for a text. */
+export const limits = { title: 100, announcement: 3000, message: 2000, link: 500 };
 
 /** What POST /dashboard/act takes. */
 export type Action =

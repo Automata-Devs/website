@@ -17,6 +17,7 @@ import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
 import { AppealsPage } from "./appeals";
 import { Numbers, post, Status, when, type Note } from "./ask";
+import { blank, MessagesPage } from "./messages";
 import { ApplicationsPage, MembersPage } from "./people";
 import { channelsOf, Select, Setting } from "./setting";
 
@@ -26,6 +27,7 @@ const views: Record<View, { label: string; icon: IconName; about: string }> = {
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
   appeals: { label: "Appeals", icon: "gavel", about: "Who thinks a warning, timeout, kick or ban was wrong." },
   members: { label: "Members", icon: "people", about: "Everyone in the server, who is staff, and who is banned. Open someone to moderate them." },
+  messages: { label: "Messages", icon: "messages", about: "Post in the server as the bot." },
   analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
   website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
   bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
@@ -201,10 +203,11 @@ const onHash = (listener: () => void) => {
 
 function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) => Data) => void }) {
   const [drafts, setDrafts] = useState<Record<string, Values>>({});
+  const [message, setMessage] = useState(blank);
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
   const shown: View[] = ["overview", ...data.areas];
   const view = shown.find((v) => v === hash) ?? "overview";
-  const dirty = Object.values(drafts).some((draft) => Object.keys(draft).length);
+  const dirty = Object.values(drafts).some((draft) => Object.keys(draft).length) || !!(message.title || message.text || message.link || message.picture);
 
   useEffect(() => { scrollTo(0, 0); }, [view]);
   useEffect(() => {
@@ -240,6 +243,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
         ) : view === "applications" ? <ApplicationsPage server={data.server} />
         : view === "appeals" ? <AppealsPage />
         : view === "members" ? <MembersPage server={data.server} />
+        : view === "messages" ? <MessagesPage draft={message} setDraft={setMessage} />
         : view === "analytics" ? <AnalyticsPage />
         : (
           <section key={view}>

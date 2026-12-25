@@ -1,29 +1,45 @@
-import { discord, permission } from '../discord.ts';
-import { draft, form, Problem, slow, takeDraft, type Part, type Use } from './kit.ts';
-import { button, card, input, label, linkButton, message, row, text, type Component } from './ui.ts';
+import type { Settings } from '../../src/lib/settings.ts';
+import { discord, permission, type Sent } from '../discord.ts';
+import type { Env } from '../env.ts';
+import { draft, form, Problem, slow, takeDraft, type Part } from './kit.ts';
+import { button, card, input, label, linkButton, message, row, text, type Component, type Message } from './ui.ts';
 
-type Draft = { channel: string; title: string; body: string; image?: { url: string; type: string }; link?: string; ping: boolean };
+type Announcement = { channel: string; title: string; body: string; link?: string; ping: boolean };
+type Draft = Announcement & { image?: { url: string; type: string } };
 const pictures: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
-const face = (d: Draft, image = d.image?.url): Component => card('promote', d.title, d.body, [
+const face = (d: Announcement, image?: string): Component => card('promote', d.title, d.body, [
   ...(image ? [{ type: 12, items: [{ media: { url: image } }] }] : []),
   ...(d.link ? [row(linkButton(d.link, 'Read more', 'link'))] : []),
 ]);
 
-async function send(use: Use, d: Draft) {
-  const { role } = use.settings.announcements;
-  const notify = d.ping && role;
-  const body = (image?: string) => message([face(d, image), ...(notify ? [text(`-# <@&${role}>`)] : [])], notify ? { roles: [role] } : {});
-  const path = `/channels/${d.channel}/messages`;
-  if (!d.image) return discord<{ id: string }>(use.env, 'POST', path, body());
-  // The picture in the preview disappears, so it's uploaded again with the message
-  const picture = await fetch(d.image.url);
-  if (!picture.ok) throw new Problem('I can’t open the picture anymore. Please start again.');
-  const name = `announcement.${pictures[d.image.type]}`;
+/** What is wrong with a link or a picture from staff. */
+export function checkExtras(link: string, picture?: { type: string; size: number }) {
+  if (link && !(URL.canParse(link) && new URL(link).protocol === 'https:')) throw new Problem('The link has to start with https://');
+  if (picture && (!pictures[picture.type] || picture.size > 10e6)) throw new Problem('Use a PNG, JPG, WebP or GIF picture of at most 10 MB.');
+}
+
+/** Posts a message, with a picture when there is one. `body` gets the address that shows the picture inside a card. */
+export function publish(env: Env, channel: string, body: (image?: string) => Message, picture?: Blob) {
+  const path = `/channels/${channel}/messages`;
+  if (!picture) return discord<Sent>(env, 'POST', path, body());
+  const name = `picture.${pictures[picture.type]}`;
   const data = new FormData();
   data.append('payload_json', JSON.stringify({ ...body(`attachment://${name}`), attachments: [{ id: 0, filename: name }] }));
-  data.append('files[0]', new Blob([await picture.arrayBuffer()], { type: d.image.type }), name);
-  return discord<{ id: string }>(use.env, 'POST', path, data);
+  data.append('files[0]', picture, name);
+  return discord<Sent>(env, 'POST', path, data);
+}
+
+export function announce(env: Env, { announcements: { role } }: Settings, d: Announcement, picture?: Blob) {
+  const notify = d.ping && role;
+  return publish(env, d.channel, (image) => message([face(d, image), ...(notify ? [text(`-# <@&${role}>`)] : [])], notify ? { roles: [role] } : {}), picture);
+}
+
+/** The picture in the preview disappears, so it's uploaded again with the message. */
+async function download({ url, type }: { url: string; type: string }) {
+  const picture = await fetch(url);
+  if (!picture.ok) throw new Problem('I can’t open the picture anymore. Please start again.');
+  return new Blob([await picture.arrayBuffer()], { type });
 }
 
 export const announcements: Part = {
@@ -43,19 +59,18 @@ export const announcements: Part = {
     announce: (use) => slow(use, async () => {
       if (!use.can(permission.server)) throw new Problem('That needs the Manage Server permission.');
       const link = String(use.values.link ?? '').trim();
-      if (link && !(URL.canParse(link) && new URL(link).protocol === 'https:')) throw new Problem('The link has to start with https://');
       const file = Object.values(use.picked.attachments ?? {})[0];
       const type = file?.content_type?.split(';')[0] ?? '';
-      if (file && (!pictures[type] || file.size > 10e6)) throw new Problem('Use a PNG, JPG, WebP or GIF picture of at most 10 MB.');
+      checkExtras(link, file && { type, size: file.size });
       const d: Draft = { channel: use.args[0], title: String(use.values.title).trim(), body: String(use.values.text).trim(), ping: use.values.ping === true, ...(link && { link }), ...(file && { image: { url: file.url, type } }) };
       const id = await draft(use.env, use.user.id, d);
       const { role } = use.settings.announcements;
-      return [face(d), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away', 'plain', 'trash'))];
+      return [face(d, d.image?.url), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away', 'plain', 'trash'))];
     }),
     'announce-post': (use) => slow(use, async () => {
       if (!use.can(permission.server)) throw new Problem('That needs the Manage Server permission.');
       const d = await takeDraft<Draft>(use.env, use.user.id, use.args[0]);
-      const sent = await send(use, d);
+      const sent = await announce(use.env, use.settings, d, d.image && await download(d.image));
       return card('check', 'Posted', `https://discord.com/channels/${use.env.GUILD_ID}/${d.channel}/${sent.id}`);
     }),
     'announce-drop': async (use) => {
