@@ -13,6 +13,7 @@ import { MentionField } from "@/components/ui/mention-field";
 import { toast } from "@/components/ui/toast";
 import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when } from "./ask";
+import { Glide, Swap } from "./motion";
 import { rolesOf, Select } from "./setting";
 
 type Server = Dashboard["server"];
@@ -55,7 +56,7 @@ export const Item = ({ value, title, about, side, children }: { value: string; t
           <span className="block truncate text-item">{title}</span>
           <span className="block text-base font-normal tracking-normal text-muted-foreground">{about}</span>
         </span>
-        {side && <span className="shrink-0 text-base font-normal tracking-normal">{side}</span>}
+        {side && <span className="shrink-0 text-base font-normal tracking-normal"><Swap>{side}</Swap></span>}
         <Star className="size-6 shrink-0 transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90" />
       </Accordion.Trigger>
     </Accordion.Header>
@@ -123,7 +124,7 @@ function Remove({ application: { id, name, decision }, done }: { application: Ap
 }
 
 function AnswerList({ id }: { id: string }) {
-  const { data, error } = useAnswer<Answers>(`/dashboard/applications?id=${encodeURIComponent(id)}`);
+  const { data, error } = useAnswer<Answers>(`/dashboard/applications?id=${encodeURIComponent(id)}`, 0);
   if (!data) return <Waiting error={error} />;
   if (!data.answers) return <p>The answers aren’t in the staff channel anymore, or the bot can’t read that channel.</p>;
   return (
@@ -149,7 +150,7 @@ function AnswerList({ id }: { id: string }) {
 
 export function ApplicationsPage({ server }: { server: Server }) {
   const [page, setPage] = useState(0);
-  const { data, error, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
+  const { data, error, of, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { applications, more, can, give } = data;
   if (!applications.length && !page) return <p>There are no applications.</p>;
@@ -157,14 +158,14 @@ export function ApplicationsPage({ server }: { server: Server }) {
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}
       <Accordion.Root multiple className="border-b">
-        {applications.map((a) => (
+        <Glide of={of}>{applications.map((a) => (
           <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
             <AnswerList id={a.id} />
             <Decide application={a} can={can} give={give} server={server} done={reload} />
             {can.decide && <Remove application={a} done={reload} />}
           </Item>
-        ))}
+        ))}</Glide>
       </Accordion.Root>
       {(page > 0 || more) && (
         <div className="flex gap-3">
@@ -208,7 +209,7 @@ function Cases({ user, can }: { user: string; can: Can }) {
     <div className="border-t pt-6">
       <h3>Cases</h3>
       {!data ? <Waiting error={error} /> : !data.cases.length ? <p>No cases in the last year.</p> : (
-        <ul className="mt-2 grid gap-3">
+        <Glide as="ul" className="mt-2 grid gap-3">
           {data.cases.map((c) => (
             <li key={c.id}>
               {happened(c)}{c.appeal && <>. <b className="font-bold">{appealed[c.appeal]}</b></>}
@@ -216,7 +217,7 @@ function Cases({ user, can }: { user: string; can: Can }) {
               {can.decide && <span className="block"><Sure small disabled={busy} ask={c.appeal ? "Delete this case and its appeal?" : "Delete this case?"} onClick={() => act({ do: "forget", user, case: c.id })}>Delete<span className="sr-only"> case {c.id}</span></Sure></span>}
             </li>
           ))}
-        </ul>
+        </Glide>
       )}
     </div>
   );
@@ -333,11 +334,11 @@ function BannedList({ can, typed, changed }: { can: Can; typed: string; changed:
       <BanById done={() => { reload(); changed(); }} />
       {found.length ? (
         <Accordion.Root multiple className="border-b">
-          {found.map((b) => (
+          <Glide of={typed}>{found.map((b) => (
             <Item key={b.id} value={b.id} title={b.name} about={b.until ? `Banned until ${when(b.until)}` : "Banned for good"}>
               <Unban person={b} can={can} done={reload} />
             </Item>
-          ))}
+          ))}</Glide>
         </Accordion.Root>
       ) : <p className="flex items-center gap-2"><Icon name="missing" />{typed ? "Nobody found." : "Nobody is banned."}</p>}
     </>
@@ -377,12 +378,12 @@ export function MembersPage({ server }: { server: Server }) {
       </div>
       {view === "Banned" ? <BannedList can={can} typed={typed} changed={reload} /> : found.length ? (
         <Accordion.Root multiple className="border-b">
-          {found.slice(0, length).map((m) => (
+          <Glide of={`${view} ${length} ${typed}`}>{found.slice(0, length).map((m) => (
             <Item key={m.id} value={m.id} title={m.name} side={m.bot ? "Bot" : m.staff ? "Staff" : undefined}
               about={[m.shown !== m.name && m.shown, m.roles.map((r) => roleNames.get(r)).filter(Boolean).join(", ") || "No roles"].filter(Boolean).join(" · ")}>
               <Member person={m} can={can} give={give} server={server} done={reload} />
             </Item>
-          ))}
+          ))}</Glide>
         </Accordion.Root>
       ) : <p className="flex items-center gap-2"><Icon name="missing" />{view === "Staff" && !typed ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>}
       {view !== "Banned" && found.length > length && <div><Button variant="outline" onClick={() => setLength(length + STEP)}>Show more</Button></div>}

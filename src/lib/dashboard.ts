@@ -53,7 +53,7 @@ export const wrongFormat = (fields: OwnFeature["fields"], values: Values) => {
   }
 };
 
-export type LogEntry = { at: string; name: string; area: Area; feature: string; fields: string[] };
+export type LogEntry = { id: number; at: string; name: string; area: Area; feature: string; fields: string[] };
 /** A value in the audit log. Long ones are cut, and of a table it is the number of rows. */
 export type Brief = string | number | boolean | string[];
 /** What someone did: a sentence, or a setting with its value before and after. Older entries only have the id of the setting. */

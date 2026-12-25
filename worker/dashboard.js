@@ -24,7 +24,7 @@ export async function readSite(env) {
   }
 }
 
-// Asked from Discord on every request, so a role someone lost stops working at once.
+// Asked from Discord on every request, so a role someone lost stops working at once. Only what an open dashboard reads by itself can be KEEP old.
 async function enter(env, me) {
   if (!me) return { error: 'signin', status: 401 };
   const [member, guild, stored] = await Promise.all([
@@ -67,7 +67,7 @@ async function show(_, env, me) {
     readSettings(env),
     areas.includes('server') ? readServer(env) : {},
     env.DB.prepare("SELECT (SELECT count(*) FROM applications WHERE decision IS NULL) AS applications, (SELECT count(*) FROM leaves WHERE status = 'open') AS leave, (SELECT count(*) FROM appeals WHERE status = 'open') AS appeals").first(),
-    env.DB.prepare('SELECT at, name, area, feature, fields FROM dashboard_log WHERE area IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 20').bind(JSON.stringify(areas)).all(),
+    env.DB.prepare('SELECT id, at, name, area, feature, fields FROM dashboard_log WHERE area IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 20').bind(JSON.stringify(areas)).all(),
   ]);
   const { error: serverError, ...live } = server;
   const visible = all.filter(({ area }) => areas.includes(area)).map(({ id }) => id);
@@ -194,8 +194,11 @@ async function save(env, feature, typed, guild, user, member) {
   return json({ values: await named(env, member, values).catch(() => values) });
 }
 
+/** For reading. An open dashboard asks again every 5 seconds or more with `?live`, and what it then gets must be newer than its last answer, so this is less than that. */
+export const reading = (request, env) => ({ ...env, KEEP: new URL(request.url).searchParams.has('live') ? 4000 : 0 });
+
 /** The dashboard's addresses: /dashboard/settings, /dashboard/post, /dashboard/act and one for each of the pages above. */
-export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
+export const dashboard = (request, env, me) => ({ GET: new URL(request.url).pathname === '/dashboard/settings' ? show : look, POST: change }[request.method]?.(request, request.method === 'GET' ? reading(request, env) : env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
   console.error(error);
   return json({ error: 'failed' }, 502);
 });

@@ -6,6 +6,7 @@ import { Select } from "@/components/ui/select";
 import { all, type Area, type Audit, type AuditEntry, type Brief, type Dashboard } from "@/lib/dashboard";
 import type { Field } from "@/lib/settings";
 import { Status, useAnswer, Waiting, when } from "./ask";
+import { Glide } from "./motion";
 import { channelsOf, rolesOf } from "./setting";
 
 type Server = Dashboard["server"];
@@ -35,7 +36,7 @@ function What({ entry: { feature }, field, server }: { entry: AuditEntry; field:
 
 export function AuditPage({ server, partOf }: { server: Server; partOf: (area: Area) => string }) {
   const [{ page, name, area }, show] = useState({ page: 0, name: "", area: "" });
-  const { data, error } = useAnswer<Audit>(`/dashboard/audit?${new URLSearchParams({ page: String(page), name, area })}`);
+  const { data, error, of } = useAnswer<Audit>(`/dashboard/audit?${new URLSearchParams({ page: String(page), name, area })}`);
   if (!data) return <Waiting error={error} />;
   const { entries, more, names, areas } = data;
   return (
@@ -52,14 +53,14 @@ export function AuditPage({ server, partOf }: { server: Server; partOf: (area: A
       </div>
       {error && <Status note={{ ok: false, text: error }} />}
       {entries.length ? (
-        <ul className="border-b">
-          {entries.map((entry, i) => (
-            <li key={i} className="grid gap-x-16 gap-y-1 border-t py-4 md:grid-cols-2">
+        <Glide as="ul" of={of} className="border-b">
+          {entries.map((entry) => (
+            <li key={entry.id} className="grid gap-x-16 gap-y-1 border-t py-4 md:grid-cols-2">
               <p><b className="font-bold">{entry.name}</b> in <b className="font-bold">{all.find((f) => f.id === entry.feature)?.name ?? entry.feature}</b><span className="block text-base text-muted-foreground">{when(entry.at)}</span></p>
               <ul className="min-w-0 wrap-anywhere">{entry.fields.map((field, at) => <li key={at}><What entry={entry} field={field} server={server} /></li>)}</ul>
             </li>
           ))}
-        </ul>
+        </Glide>
       ) : <p>{name || area ? "Nothing here for this choice." : "Nothing has been done here in the last 90 days."}</p>}
       {(page > 0 || more) && (
         <div className="flex gap-3">

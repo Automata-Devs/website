@@ -6,6 +6,7 @@ import { Mentions } from "@/components/mentions";
 import { Button } from "@/components/ui/button";
 import type { Appeals, StaffAppeal } from "@/lib/appeals";
 import { Status, useAnswer, Waiting, when } from "./ask";
+import { Glide } from "./motion";
 import { happened, Item, Reason, useAct } from "./people";
 
 const outcomes = { open: "Open", accepted: "Accepted", denied: "Denied" };
@@ -29,7 +30,7 @@ function Decide({ appeal: { id, status, can }, done }: { appeal: StaffAppeal; do
 
 export function AppealsPage() {
   const [page, setPage] = useState(0);
-  const { data, error, reload } = useAnswer<Appeals>(`/dashboard/appeals?page=${page}`);
+  const { data, error, of, reload } = useAnswer<Appeals>(`/dashboard/appeals?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { appeals, more } = data;
   if (!appeals.length && !page) return <p>There are no appeals.</p>;
@@ -37,7 +38,7 @@ export function AppealsPage() {
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}
       <Accordion.Root multiple className="border-b">
-        {appeals.map((a) => (
+        <Glide of={of}>{appeals.map((a) => (
           <Item key={a.id} value={String(a.id)} title={a.name} about={`${happened(a.case)} · appealed ${when(a.at)}`} side={outcomes[a.status]}>
             <dl className="grid gap-4">
               {[["What happened", happened(a.case)], ["Reason", a.case.reason ?? "None given"], ["Their appeal", a.text], ...(a.decider ? [["Decision", `${outcomes[a.status]} by ${a.decider}`]] : []), ...(a.answer ? [["Answer", a.answer]] : [])].map(([name, value]) => (
@@ -49,7 +50,7 @@ export function AppealsPage() {
             </dl>
             <Decide appeal={a} done={reload} />
           </Item>
-        ))}
+        ))}</Glide>
       </Accordion.Root>
       {(page > 0 || more) && (
         <div className="flex gap-3">

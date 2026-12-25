@@ -14,15 +14,17 @@ import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
 import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
+import { follow } from "@/lib/follow";
 import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
 import { AppealsPage } from "./appeals";
 import { AuditPage } from "./audit";
-import { post } from "./ask";
+import { post, shut, Status, trouble } from "./ask";
 import { blank, MessagesPage } from "./messages";
 import { LeavePage } from "./leave";
 import { MyLeavePage } from "./my-leave";
+import { Swap } from "./motion";
 import { Now, Overview } from "./overview";
 import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
@@ -149,7 +151,7 @@ function FeatureItem({ feature, data, draft, onDraft }: { feature: AnyFeature; d
             <span className="block text-item">{feature.name}</span>
             <span className="block text-body font-normal tracking-normal">{feature.about}</span>
           </span>
-          <span className="shrink-0 text-base font-normal tracking-normal">{dirty ? "Not saved" : "on" in saved && (saved.on ? "On" : "Off")}</span>
+          <span className="shrink-0 text-base font-normal tracking-normal">{(dirty || "on" in saved) && <Swap>{dirty ? "Not saved" : saved.on ? "On" : "Off"}</Swap>}</span>
           <Star className="size-7 shrink-0 transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90" />
         </Accordion.Trigger>
       </Accordion.Header>
@@ -171,7 +173,7 @@ const onHash = (listener: () => void) => {
   return () => removeEventListener("hashchange", listener);
 };
 
-function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) => Data) => void }) {
+function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data: Data) => Data) => void; onShut: (answer: { error: string }) => void }) {
   const [drafts, setDrafts] = useState<Record<string, Values>>({});
   const [message, setMessage] = useState(blank);
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
@@ -179,21 +181,29 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), ...(data.staff ? ["my-leave" as const] : []), ...data.areas];
   const view = shown.find((v) => v === hash) ?? shown[0];
   const [saving, setSaving] = useState(false);
+  const [lost, setLost] = useState<React.ReactNode>();
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
   const unposted = !!(message.title || message.text || message.link || message.picture);
 
   useEffect(() => { scrollTo(0, 0); }, [view]);
-  // Someone may have decided or changed something elsewhere, so the overview is asked again when they come back to it.
-  const left = useRef(false);
+  // Asked at once in another section, and then again and again. The sections with settings and the overview show most of it, so there it is
+  // more often. Not while something is saved, so an older answer can't undo what was just saved. Drafts are apart and stay.
+  const every = view === "overview" || settings.includes(view) ? 5000 : 30000;
+  const last = useRef(view);
   useEffect(() => {
-    if (view !== "overview") left.current = true;
-    if (view !== "overview" || !left.current) return;
-    const stop = new AbortController();
-    fetch("/dashboard/settings", { signal: stop.signal })
-      .then(async (res) => { if (res.ok) { const { server, waiting, log } = (await res.json()) as Data; setData((data) => ({ ...data, server, waiting, log })); } })
-      .catch(() => {}); // The numbers from before stay.
-    return () => stop.abort();
-  }, [view, setData]);
+    if (saving) return;
+    const moved = last.current !== view;
+    last.current = view;
+    return follow<Data>("/dashboard/settings", every, (answer, missed) => {
+      if (!("error" in answer)) {
+        setLost(undefined);
+        // Without an answer from Discord its settings are missing, so the ones from before stay.
+        return setData((now) => (answer.serverError && !now.serverError ? { ...answer, values: { ...now.values, ...answer.values }, serverError: undefined } : answer));
+      }
+      if (shut(answer.error)) return onShut(answer);
+      if (missed > 1 || answer.error === "signin") setLost(trouble(answer.error));
+    }, moved);
+  }, [view, every, saving, setData, onShut]);
   useEffect(() => {
     if (!unposted) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -206,9 +216,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
     if ("error" in answer) return answer.error;
     // What someone typed while this was being saved stays a draft.
     setDrafts((drafts) => ({ ...drafts, [feature]: Object.fromEntries(Object.entries(drafts[feature] ?? {}).filter(([id, value]) => value !== values[id])) }));
-    const about = all.find(({ id }) => id === feature)!;
-    const at = new Date().toISOString().slice(0, 19).replace("T", " ");
-    setData((data) => ({ ...data, values: { ...data.values, [feature]: answer.values }, log: [{ at, name: data.user.name, area: about.area, feature, fields: Object.keys(values) }, ...data.log] }));
+    setData((data) => ({ ...data, values: { ...data.values, [feature]: answer.values } }));
   };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,6 +237,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   return (
     <Shell name={data.user.name} shown={shown} view={view}>
       <div className={`page grid grid-cols-1 gap-10 pt-6 md:pt-10 ${changed.length ? "pb-44" : "pb-(--section)"}`}>
+        {lost && <Status note={{ ok: false, text: lost }} />}
         {/* The key makes every section open anew. */}
         <div key={view} className={view === "overview" ? "grid items-center gap-x-10 gap-y-8 md:grid-cols-2" : ""}>
           <div className="min-w-0">
@@ -253,7 +262,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
         : view === "analytics" ? <AnalyticsPage />
         : view === "audit" ? <AuditPage server={data.server} partOf={(area) => views[area].label} />
         : (
-          <form key={view} id="settings" onSubmit={save}>
+          <form key={`${view}-form`} id="settings" onSubmit={save}>
             {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
             <Accordion.Root multiple defaultValue={view === "access" ? ["access"] : []} className="border-b-2 border-foreground">
               {all.filter(({ area, id }) => area === view && data.values[id]).map((feature) => (
@@ -283,7 +292,7 @@ export function Dashboard() {
     return () => stop.abort();
   }, []);
 
-  if (state?.data) return <Panel data={state.data} setData={setData} />;
+  if (state?.data) return <Panel data={state.data} setData={setData} onShut={setState} />;
 
   if (!state) return <Shell><Loading className="min-h-[70svh]" /></Shell>;
 

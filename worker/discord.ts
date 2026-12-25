@@ -12,8 +12,15 @@ export class DiscordError extends Error {
   }
 }
 
+// What Discord told this copy of the Worker for the dashboard. Open dashboards ask every few seconds, and the bot shares Discord's limits with them.
+const kept = new Map<string, { at: number; text: string }>();
+const NAMES = 10 * 60e3;
+
 /** Calls Discord as the bot. Waits once when Discord asks for a short break, and throws a DiscordError when it refuses. */
 export async function discord<T = unknown>(env: Env, method: string, path: string, body?: unknown, reason?: string): Promise<T> {
+  const keep = env.KEEP !== undefined && method === 'GET' && /^\/(guilds|users)\//.test(path);
+  const known = keep && kept.get(path);
+  if (known && Date.now() - known.at < (path.startsWith('/users/') ? NAMES : env.KEEP!)) return JSON.parse(known.text) as T;
   const init: RequestInit = {
     method,
     headers: {
@@ -32,7 +39,12 @@ export async function discord<T = unknown>(env: Env, method: string, path: strin
     }
   }
   if (!response.ok) throw new DiscordError(`${method} ${path}`, response.status, await response.text());
-  return (response.status === 204 ? null : await response.json()) as T;
+  if (!keep) return (response.status === 204 ? null : await response.json()) as T;
+  const text = await response.text();
+  if (kept.size >= 1000) kept.clear();
+  // As text, so nobody changes what the next one gets
+  kept.set(path, { at: Date.now(), text });
+  return JSON.parse(text) as T;
 }
 
 export type Role = { id: string; name: string; position: number; permissions: string; managed: boolean };

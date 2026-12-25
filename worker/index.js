@@ -7,7 +7,7 @@ import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { mayAsk, myLeave, request as askLeave, whoIs, withdraw } from './bot/leave.ts';
 import { admit, LINK_MINUTES } from './bot/members.ts';
-import { dashboard, mayOpen, readSite } from './dashboard.js';
+import { dashboard, mayOpen, readSite, reading } from './dashboard.js';
 import { headers as security } from './headers.js';
 import { linker, mentions, named, picture } from './mentions.ts';
 import { b64, readPass, signPass } from './pass.ts';
@@ -293,9 +293,9 @@ async function respond(request, env, ctx) {
     if (url.pathname === '/leave/me') {
       const me = await session(request, env);
       if (!me) return json({ error: 'signin' }, 401);
-      const [found, member] = await Promise.all([myLeave(env, me), lookup(env, me.id)]);
+      const [found, member] = await Promise.all([myLeave(reading(request, env), me), lookup(env, me.id)]);
       if (!found) return json({ error: 'access' }, 403);
-      return json(member.ok ? await named(env, await member.json(), found).catch((error) => { console.error('mentions', error); return found; }) : found);
+      return json(member.ok ? await named(reading(request, env), await member.json(), found).catch((error) => { console.error('mentions', error); return found; }) : found);
     }
     if (url.pathname === LEAVE) return redirect(`${DASHBOARD}#my-leave`);
     // Another website can't sign anyone out.
