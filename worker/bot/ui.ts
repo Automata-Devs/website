@@ -11,10 +11,10 @@ export type Message = { components?: Component[]; flags?: number; allowed_mentio
 /** Every icon of the website is also an emoji of the bot. scripts/bot-icons.mjs draws them in public/bot. */
 export const emojiNames = Object.keys(icons) as IconName[];
 
-/** Icons redrawn after their first upload. They get a new name in Discord, so messages with the old one keep it. */
-const redrawn: Partial<Record<IconName, number>> = { apply: 2, welcome: 2, github: 2 };
-/** The name in Discord, which has at least 2 characters and no hyphens. */
-export const uploadName = (name: IconName) => (name === 'x' ? 'x_twitter' : name.replace('-', '_')) + (redrawn[name] ? `_${redrawn[name]}` : '');
+/** Raise it after a redraw. The icons then get new names in Discord, so old messages keep the ones they were sent with. */
+const VERSION = 2;
+/** The name in Discord, which takes no hyphens. */
+export const uploadName = (name: IconName) => `${name.replace('-', '_')}_${VERSION}`;
 
 let ids: Record<string, string> = {};
 export const setEmojis = (saved: Record<string, string>) => { ids = saved; };
