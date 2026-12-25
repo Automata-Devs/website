@@ -68,8 +68,8 @@ export type Dashboard = {
   values: Record<string, Values>;
   /** Why Discord didn't give us the settings of the server. */
   serverError?: string;
-  /** Staff applications without a decision. */
-  open: number;
+  /** How many wait for a decision, only for the parts this person can open. */
+  waiting: Partial<Record<"applications" | "leave" | "appeals", number>>;
   log: LogEntry[];
 };
 

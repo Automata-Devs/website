@@ -85,6 +85,16 @@ test('a role opens only its own part, and nobody can let themselves in further',
   assert.equal((await save(helper, 'words', { intro: 'Hi' })).status, 200);
 });
 
+test('the overview counts what waits for a decision, only in the parts someone can open', async () => {
+  await env.DB.prepare("INSERT INTO applications (id, user_id, decision) VALUES ('a', '1', NULL), ('b', '2', NULL), ('c', '3', 'denied')").run();
+  const [admin, helper] = [await pass('admin'), await pass('helper')];
+  assert.equal((await save(admin, 'access', { leave: [HELPERS] })).status, 200);
+  await env.DB.prepare("INSERT INTO leaves (user_id, starts, ends, kind, reach, text, status, at) VALUES ('1', '', '', '', '', '', 'open', 0), ('2', '', '', '', '', '', 'approved', 0)").run();
+  await env.DB.prepare("INSERT INTO appeals (case_id, user_id, text, status, at) VALUES (1, '1', '', 'open', 0), (2, '1', '', 'denied', 0)").run();
+  assert.deepEqual((await (await open(admin)).json()).waiting, { applications: 2, leave: 1, appeals: 1 });
+  assert.deepEqual((await (await open(helper)).json()).waiting, { leave: 1 });
+});
+
 test('losing the role or leaving the server works at once', async () => {
   const admin = await pass('admin');
   assert.equal((await open(admin)).status, 200);

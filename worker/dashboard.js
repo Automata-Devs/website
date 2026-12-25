@@ -58,12 +58,12 @@ async function show(_, env, me) {
   await ready(env);
   const { error, status, guild, user, areas, asker } = await enter(env, me);
   if (error) return json({ error, name: me?.name ?? null }, status);
-  const [channels, values, bot, server, open, log] = await Promise.all([
+  const [channels, values, bot, server, waiting, log] = await Promise.all([
     channelsOf(env),
     readStored(env, own),
     readSettings(env),
     areas.includes('server') ? readServer(env) : {},
-    env.DB.prepare('SELECT count(*) AS open FROM applications WHERE decision IS NULL').first(),
+    env.DB.prepare("SELECT (SELECT count(*) FROM applications WHERE decision IS NULL) AS applications, (SELECT count(*) FROM leaves WHERE status = 'open') AS leave, (SELECT count(*) FROM appeals WHERE status = 'open') AS appeals").first(),
     env.DB.prepare('SELECT at, name, area, feature, fields FROM dashboard_log WHERE area IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 20').bind(JSON.stringify(areas)).all(),
   ]);
   const { error: serverError, ...live } = server;
@@ -78,7 +78,7 @@ async function show(_, env, me) {
     },
     values: await named(env, asker.member, Object.fromEntries(Object.entries({ ...values, ...bot, ...live }).filter(([id]) => visible.includes(id)))),
     serverError,
-    open: open.open,
+    waiting: Object.fromEntries(Object.entries(waiting).filter(([area]) => areas.includes(area))),
     log: (await readable(env, asker.member, log.results)).map((entry) => ({ ...entry, fields: entry.fields.map((field) => (Array.isArray(field) ? field[0] : field)) })),
   });
 }
