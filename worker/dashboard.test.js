@@ -68,7 +68,7 @@ test('only the owner and administrators get in until they let other roles in', a
     assert.equal(response.status, 403, name);
     assert.deepEqual(await response.json(), { error: 'access', name });
   }
-  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'appeals', 'members', 'messages', 'analytics', 'audit', 'website', 'bot', 'server', 'access'], name);
+  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'leave', 'appeals', 'members', 'messages', 'analytics', 'audit', 'website', 'bot', 'server', 'access'], name);
 });
 
 test('a role opens only its own part, and nobody can let themselves in further', async () => {
@@ -99,7 +99,7 @@ test('only people who can open the dashboard are shown the way to it', async () 
   const shown = async (cookie) => (await (await call('/dashboard/access', { cookie })).json()).open;
   const [admin, helper] = [await pass('admin'), await pass('helper')];
   assert.equal(await shown(''), false);
-  assert.deepEqual(await (await call('/dashboard/access', { cookie: helper })).json(), { name: 'helper', open: false });
+  assert.deepEqual(await (await call('/dashboard/access', { cookie: helper })).json(), { name: 'helper', open: false, staff: true });
   assert.equal(await shown(admin), true);
   assert.equal(await shown(helper), false);
   await save(admin, 'access', { website: [HELPERS] });

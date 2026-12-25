@@ -30,14 +30,15 @@ npm test        # the staff application and the bot
 
 ## Hosting
 
-Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds four things:
+Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds five things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/access`, `/dashboard/post`, `/dashboard/act`, `/dashboard/applications`, `/dashboard/appeals`, `/dashboard/members`, `/dashboard/messages`, `/dashboard/analytics`, `/dashboard/audit`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/appeals/me`, `/appeals/send`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, with the CV or other files the applicant added, and only the status is stored, in the D1 database.
+- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/access`, `/dashboard/post`, `/dashboard/act`, `/dashboard/applications`, `/dashboard/leave`, `/dashboard/appeals`, `/dashboard/members`, `/dashboard/messages`, `/dashboard/analytics`, `/dashboard/audit`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/appeals/me`, `/appeals/send`, `/leave/me`, `/leave/send`, `/leave/withdraw`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, with the CV or other files the applicant added, and only the status is stored, in the D1 database.
 - **Appeals:** `/appeals` is a normal page that asks the Worker for the cases of the signed-in person. It is the only page where people outside the server can sign in, so someone who was banned can use it. `worker/bot/appeals.ts` does the rest, for the website, the dashboard and the buttons in Discord.
+- **Staff leave:** staff ask for time off at `/leave` or with `/loa request`. Who counts as staff is set under Access on the dashboard. Administrators decide, and so do the roles they choose there, with the buttons in Discord or on the dashboard. `worker/bot/leave.ts` does all of it, and `src/lib/leave.ts` holds the questions and the rules for the days.
 - **The Discord bot:** `worker/bot/`, see below.
 
-The staff application, the appeal form and `/verify`, the last step for new members of the Discord server, have a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check against bots: `src/components/bot-check.tsx` shows it, and `worker/index.js` refuses a form without a valid answer. On localhost it uses Cloudflare's test key, so put `TURNSTILE_SECRET=1x0000000000000000000000000000000AA` in `.dev.vars`.
+The staff application, the appeal form, the leave form and `/verify`, the last step for new members of the Discord server, have a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check against bots: `src/components/bot-check.tsx` shows it, and `worker/index.js` refuses a form without a valid answer. On localhost it uses Cloudflare's test key, so put `TURNSTILE_SECRET=1x0000000000000000000000000000000AA` in `.dev.vars`.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN`, `SIGNING_SECRET` and `TURNSTILE_SECRET` are only stored in Cloudflare.
 
@@ -70,7 +71,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 | Everyone | `/help` `/projects` `/links` `/server` `/user` `/faq` `/roles` `/poll` `/remind` `/reminders` |
 | Community | `/suggest` `/rank` `/leaderboard` `/giveaway` `/announce`, starboard, welcome messages, project updates |
 | Moderation | `/warn` `/timeout` `/kick` `/ban` `/unban` `/cases` `/clear` `/slowmode`, message reports, tickets, server log, AutoMod |
-| Staff | `/settings` `/panel` `/fire`, staff applications |
+| Staff | `/settings` `/panel` `/fire` `/loa request`, staff applications |
 
 - **Settings:** `src/lib/settings.ts` lists every setting with its default. `/settings` in Discord and the staff dashboard both draw their forms from it, and `worker/settings.ts` checks and saves. Add a field there and it shows up in both.
 - **Commands** are given to Discord by the bot itself, within 15 minutes after a deploy and right after a settings change. Commands of a feature that is off disappear.

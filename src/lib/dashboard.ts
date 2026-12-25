@@ -4,7 +4,7 @@ import { website, type OwnFeature, type Site, type Values } from "./website.ts";
 
 export type AnyFeature = Feature | OwnFeature;
 /** The parts of the dashboard that show people and numbers instead of settings. */
-export const places = ["applications", "appeals", "members", "messages", "analytics", "audit"] as const;
+export const places = ["applications", "leave", "appeals", "members", "messages", "analytics", "audit"] as const;
 export type Area = AnyFeature["area"] | (typeof places)[number];
 
 /** Who can open the dashboard. Only administrators of the server can change this. */
@@ -15,6 +15,7 @@ export const access = {
     { id: "bot", type: "roles", label: "Bot", hint: "These roles can change what the bot does.", default: [] },
     { id: "server", type: "roles", label: "Server", hint: "These roles can change our Discord server through the bot.", default: [] },
     { id: "applications", type: "roles", label: "Applications", hint: "These roles can read staff applications, with the personal answers. Deciding also needs Manage Server in Discord.", default: [] },
+    { id: "leave", type: "roles", label: "Leave", hint: "These roles can read leave requests of staff and decide on them, here and in Discord.", default: [] },
     { id: "appeals", type: "roles", label: "Appeals", hint: "These roles can read appeals. Deciding also needs the permission in Discord to do the same thing, such as Ban Members for a ban.", default: [] },
     { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
     { id: "messages", type: "roles", label: "Messages", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
@@ -106,6 +107,7 @@ export type Action =
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }
   | { do: "appeal"; appeal: number; accept: boolean; reason?: string }
+  | { do: "leave"; leave: number; approve: boolean; reason?: string }
   | { do: "warn" | "timeout" | "untimeout" | "kick" | "unban"; user: string; minutes?: number; reason?: string }
   /** Without minutes it is for good. wipe: how many hours of their messages go too. */
   | { do: "ban"; user: string; minutes?: number; wipe?: number; reason?: string }

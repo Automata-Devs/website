@@ -88,6 +88,9 @@ export const permission = {
 // Kick, ban, administrator, channels, server, audit log, messages, everyone, voice moderation, nicknames, roles, webhooks, emojis, events, threads, timeout.
 export const staff = [1, 2, 3, 4, 5, 7, 13, 17, 22, 23, 24, 27, 28, 29, 30, 33, 34, 40].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
 
+/** Whether someone counts as staff: by the roles chosen under Access on the dashboard, or by what their roles can do. */
+export const onTeam = (guild: Guild, staffRoles: string[], { user, roles }: Member) => !user.bot && (staffRoles.length ? roles.some((r) => staffRoles.includes(r)) : !!(powers(guild, user.id, roles) & staff));
+
 /** Why the bot must not hand out a role by itself, or undefined when it can. */
 export async function unsafe(env: Env, roles: string[]) {
   const [guild, me] = await Promise.all([guildOf(env), memberOf(env, env.DISCORD_CLIENT_ID)]);
