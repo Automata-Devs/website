@@ -97,7 +97,8 @@ export const features = [
     fields: [
       on(false),
       { id: "roles", type: "roles", label: "Roles that answer tickets", hint: "They are told when a ticket needs a person. Who takes it is added to the ticket.", default: [], max: 5 },
-      { id: "ai", type: "toggle", label: "Let the AI answer first", hint: "It knows our projects, the website and the questions of the FAQ. When off, staff are told about every new ticket.", default: true },
+      { id: "ai", type: "toggle", label: "Let the AI answer first", hint: "It knows our projects, the website, the questions of the FAQ and the names and topics of the channels. When off, staff are told about every new ticket.", default: true },
+      { id: "reads", type: "channels", label: "Channels the AI learns from", hint: "It reads the last 10 messages there for each answer, such as your rules. Choose channels where only staff write. It never uses channels that new members can’t see.", default: [], max: 5 },
       { id: "channel", type: "channel", label: "Ticket channel", hint: "Staff take tickets here, and see who opened and closed one. Leave empty to only call them in the staff channel.", default: "" },
       { id: "title", type: "text", label: "Title of the panel", default: "Need a hand?", max: 100 },
       { id: "text", type: "long", label: "Text of the panel", default: "Open a ticket that only you and our bot can read. An AI answers first, and someone from our staff joins if it can’t help.", max: 1000, mentions: true },
