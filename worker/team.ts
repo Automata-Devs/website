@@ -1,6 +1,6 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
 import { type Action, type Analytics, type Answers, type Application, type Applications, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
-import { cannotGive, fire, settle } from './bot/applications.ts';
+import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { act } from './bot/moderation.ts';
 import { loadEmojis, membersIntent } from './bot/sync.ts';
@@ -128,7 +128,7 @@ async function remove(env: Env, who: Asker, id: string, names: Map<string, strin
   else problems.push('I didn’t find the answers in the staff channel, so delete them there if they still exist.');
   // Whoever heard no already knows where they stand
   if (!decision || decision === 'approved') {
-    const told = await dm(env, user, message(card('apply', 'Your staff application was removed', `${role ? `You no longer have the role **${role.name}**. ` : ''}If you want to be on the **Automata Devs** staff team, please apply again: ${env.ORIGIN}/staff`))).catch(() => null);
+    const told = await dm(env, user, message(card('apply', 'Your staff application was removed', `${role ? `You no longer have the role **${role.name}**. ` : ''}If you want to be on the **Automata Devs** staff team, please apply again.`, [applyButton(env)]))).catch(() => null);
     if (!told) problems.push(`I couldn’t DM ${username}, so please tell them yourself.`);
   }
   return { text: [`Removed the application of ${username}.${role ? ` They no longer have ${role.name}.` : ''} They can apply again.`, ...problems].join(' '), log: { area: 'applications', feature: 'Applications', field: `Removed the one of ${username}` } };

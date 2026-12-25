@@ -248,6 +248,7 @@ test('the third warning gives a timeout', async () => {
   for (let i = 0; i < 3; i++) await command('warn', { user: ANN, reason: 'x' }, { who: MOD, permissions: String(1n << 40n) });
   assert.equal(calls.filter((c) => c.body?.communication_disabled_until).length, 1);
   assert.deepEqual(rows('cases').map((c) => c.kind), ['warn', 'warn', 'warn', 'timeout']);
+  assert.equal(calls.filter((c) => JSON.stringify(c.body ?? '').includes('You’re in a timeout')).length, 1);
   valid((await command('cases', { user: ANN }, { who: MOD, permissions: ALL })).data);
   await click(`case-delete:${ANN}:0`, { who: MOD, permissions: String(1n << 40n), values: ['1'] });
   assert.equal(rows('cases').length, 4);
@@ -541,6 +542,44 @@ test('an applicant gets a card with what their role does, for every role', async
     const sent = JSON.stringify(body);
     for (const said of [role.name, role.about, ...role.job, ...role.need, ...role.expect, '/roles']) assert.ok(sent.includes(said), said);
   }
+});
+
+test('every message about an application, the staff team or moderation is a card with the reason', async () => {
+  const reason = '*'.repeat(400);
+  const staff = { who: OWNER, permissions: ALL, message: { id: '9', content: '', embeds: [], components: [] } };
+  // What was sent in a DM since the last time
+  let from = 0;
+  const dms = () => { const found = calls.slice(from).filter((c, i, all) => all[i - 1]?.path === '/users/@me/channels').map((c) => c.body); from = calls.length; found.forEach(valid); return found.map((b) => JSON.stringify(b)); };
+  const check = (title, why = true) => { const found = dms(); assert.equal(found.length, 1, title); assert.ok(found[0].includes(title), found[0]); assert.equal(found[0].includes('Reason'), why, title); return found[0]; };
+
+  for (const [user, name] of [[ANN, 'Moderator'], [BOB, 'Boss']]) {
+    env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('${name}', '${user}')`);
+    const role = { ...guild.roles.find((r) => r.id === ROLE.staff), name };
+    await send({ ...base(OWNER, ALL), type: 5, message: staff.message, data: { custom_id: `approve:${name}`, components: [{ component: { custom_id: 'role', values: [role.id] } }, { component: { custom_id: 'reason', value: reason } }], resolved: { roles: { [role.id]: role } } } });
+    // Only roles from the website have something to open and close
+    assert.equal(check('You’re on the team!').includes('What we expect'), name === 'Moderator');
+  }
+  for (const again of ['yes', 'no']) {
+    env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('${again}', '${ANN}')`);
+    await submit(`deny:${again}`, { again, reason }, staff);
+    assert.equal(check(again === 'yes' ? 'Not this time' : 'Your application was denied').includes('Apply again'), again === 'yes');
+  }
+  await click('unblock:no', staff);
+  check('You can apply again', false);
+  await click('unblock:no', staff);
+  assert.equal(dms().length, 0);
+  await command('fire', { user: BOB, reason }, staff);
+  assert.match(check('no longer on the staff team'), /Apply again/);
+
+  const mod = { who: OWNER, permissions: ALL };
+  await command('warn', { user: ANN, reason }, mod); check('You got a warning');
+  await command('timeout', { user: ANN, length: '2h' }, mod); assert.match(check('You’re in a timeout', false), /Ends/);
+  await command('timeout', { user: ANN }, mod); check('Your timeout is over', false);
+  await command('kick', { user: ANN, reason }, mod); check('You were kicked');
+  await command('ban', { user: ANN, reason }, mod); assert.match(check('You were banned'), /Never/);
+  await settings('moderation', { dm: false });
+  await command('warn', { user: ANN, reason }, mod);
+  assert.equal(dms().length, 0);
 });
 
 test('an application: approve gives the role, deny doesn’t, and each is decided once', async () => {

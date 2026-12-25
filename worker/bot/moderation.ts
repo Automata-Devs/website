@@ -1,14 +1,23 @@
 import type { IconName } from '../../src/lib/icons.ts';
 import type { Settings } from '../../src/lib/settings.ts';
+import { site } from '../../src/lib/site.ts';
 import { discord, DiscordError, guildOf, memberOf, permission, rank } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
-import { born, button, card, cut, duration, DURATION, emoji, icon, line, message, plain, quote, row, text, when, type Component } from './ui.ts';
+import { because, born, button, card, cut, duration, DURATION, emoji, icon, line, linkButton, message, plain, quote, row, text, when, type Component } from './ui.ts';
 
 type Kind = 'warn' | 'timeout' | 'untimeout' | 'kick' | 'ban' | 'unban';
 type Case = { id: number; user_id: string; kind: Kind; reason: string | null; moderator_id: string; until: number | null; at: number };
 const said: Record<Kind, string> = { warn: 'warned', timeout: 'timed out', untimeout: 'no longer timed out', kick: 'kicked', ban: 'banned', unban: 'unbanned' };
 const looks: Record<Kind, IconName> = { warn: 'error', timeout: 'clock', untimeout: 'check', kick: 'logout', ban: 'blocked', unban: 'check' };
+/** What the member reads about it. The bot can't reach someone who isn't in the server, so an unban has none. */
+const news: Record<Exclude<Kind, 'unban'>, [title: string, text: string]> = {
+  warn: ['You got a warning', 'Staff of **Automata Devs** warned you. Please keep to the rules.'],
+  timeout: ['You’re in a timeout', 'You can’t write or talk in **Automata Devs** for a while.'],
+  untimeout: ['Your timeout is over', 'You can write and talk in **Automata Devs** again.'],
+  kick: ['You were kicked', 'You’re no longer in the **Automata Devs** server.'],
+  ban: ['You were banned', 'You’re no longer in the **Automata Devs** server, and you can’t come back while the ban lasts.'],
+};
 const MONTH = 30 * 86400e3;
 const reasonOption = { type: 3, name: 'reason', description: 'Why? The member can see this', max_length: 400 };
 const userOption = { type: 6, name: 'user', description: 'Who?', required: true };
@@ -20,6 +29,20 @@ async function record(env: Env, s: Settings, c: Omit<Case, 'id' | 'at'>): Promis
   const saved = (await env.DB.prepare('INSERT INTO cases (user_id, kind, reason, moderator_id, until, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *').bind(c.user_id, c.kind, c.reason, c.moderator_id, c.until, Date.now()).first<Case>())!;
   if (s.moderation.channel) await post(env, s.moderation.channel, message(card(looks[c.kind], `Case ${saved.id}`, `<@${c.user_id}> was **${said[c.kind]}** by <@${c.moderator_id}>${c.until ? ` until ${when(c.until, 'f')}` : ''}${c.reason ? `\n${quote(c.reason)}` : ''}\n-# ${c.user_id}`))).catch((error) => console.error('case channel', error));
   return saved;
+}
+
+/** Tells the member, if the settings say so. */
+async function tell({ env, settings, picked }: Use, kind: Exclude<Kind, 'unban'>, target: string, reason: string | null, until: number | null) {
+  if (!settings.moderation.dm || picked.users?.[target]?.bot) return null;
+  const [title, about] = news[kind];
+  const ends = until ? `${when(until, 'f')} (${when(until)})` : kind === 'ban' && 'Never';
+  return dm(env, target, message(card(looks[kind], title, about, [
+    ...(ends || reason ? [line()] : []),
+    ...(ends ? [text(`-# Ends\n${ends}`)] : []),
+    ...because(reason),
+    // The rules are a channel, which only members can open
+    ...(kind === 'warn' || kind === 'timeout' ? [row(linkButton(site.rules, 'Read the rules', 'shield'))] : []),
+  ]))).catch(() => null);
 }
 
 /** Whether this person may act on that member, and whether the bot can. */
@@ -48,8 +71,7 @@ export async function act(use: Use, kind: Kind, target: string, reason: string |
   const audit = `${use.user.username}: ${reason ?? 'no reason'}`;
 
   // Before a kick or ban, because afterwards the bot can't reach them anymore
-  const told = settings.moderation.dm && found && !use.picked.users?.[target]?.bot
-    ? await dm(env, target, message(card(looks[kind], `You were ${said[kind]}`, `This happened in **Automata Devs**${until ? ` and ends ${when(until)}` : ''}.${reason ? `\n${quote(reason)}` : ''}`))).catch(() => null) : null;
+  const told = found && kind !== 'unban' ? await tell(use, kind, target, reason, until) : null;
   try {
     if (kind === 'timeout' || kind === 'untimeout') await discord(env, 'PATCH', `${base}/members/${target}`, { communication_disabled_until: until && new Date(until).toISOString() }, audit);
     if (kind === 'kick') await discord(env, 'DELETE', `${base}/members/${target}`, undefined, audit);
@@ -84,7 +106,9 @@ async function escalate(use: Use, target: string, immune: boolean) {
     console.error('automatic timeout', error);
     return `${count} I couldn’t give the automatic timeout.`;
   }
-  await record(env, settings, { user_id: target, kind: 'timeout', reason: `${n} warnings in 30 days`, moderator_id: env.DISCORD_CLIENT_ID, until });
+  const reason = `${n} warnings in 30 days`;
+  await tell(use, 'timeout', target, reason, until);
+  await record(env, settings, { user_id: target, kind: 'timeout', reason, moderator_id: env.DISCORD_CLIENT_ID, until });
   return `${count} They also got a timeout until ${when(until, 'f')}.`;
 }
 
