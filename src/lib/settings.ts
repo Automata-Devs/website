@@ -188,10 +188,11 @@ export const features = [
     ],
   },
   {
-    id: "tools", area: "bot", name: "Everyday tools", about: "Reminders and polls.", icon: "clock",
+    id: "tools", area: "bot", name: "Everyday tools", about: "Reminders, polls and away messages.", icon: "clock",
     fields: [
       { id: "reminders", type: "toggle", label: "Reminders", default: true },
       { id: "polls", type: "toggle", label: "Polls", default: true },
+      { id: "afk", type: "toggle", label: "Away messages", hint: "With /afk, the bot tells people who mention a member that they’re away, until that member writes again.", default: true },
     ],
   },
   {

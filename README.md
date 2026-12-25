@@ -68,7 +68,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 
 | Part of the server | Commands |
 | --- | --- |
-| Everyone | `/help` `/projects` `/links` `/server` `/user` `/faq` `/roles` `/poll` `/remind` `/reminders` |
+| Everyone | `/help` `/projects` `/links` `/server` `/user` `/faq` `/roles` `/poll` `/remind` `/reminders` `/afk` |
 | Community | `/suggest` `/rank` `/leaderboard` `/giveaway` `/announce`, starboard, welcome messages, project updates |
 | Moderation | `/warn` `/timeout` `/kick` `/ban` `/unban` `/cases` `/clear` `/slowmode`, message reports, tickets, server log, AutoMod |
 | Staff | `/settings` `/panel` `/fire` `/loa request`, staff applications |
