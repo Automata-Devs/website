@@ -54,8 +54,8 @@ const RolePicker = ({ picked }: { picked?: string }) => (
     {roles.map((r) => (
       <label key={r.name} className="rule group relative flex cursor-pointer items-center gap-5 py-5 md:gap-8 md:py-7">
         <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
-        <span aria-hidden className={`relative grid size-10 shrink-0 place-items-center rounded-full border-2 border-foreground text-xl transition-colors duration-300 group-has-checked:bg-foreground group-has-checked:text-background md:size-14 md:text-3xl ${ring}`}>
-          <Icon name="check" className="size-[1.25em] scale-0 transition-transform duration-500 ease-glide group-has-checked:scale-100" />
+        <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground md:size-8 ${ring}`}>
+          <span className="size-3.5 scale-0 rounded-full bg-foreground transition-transform duration-300 ease-glide group-has-checked:scale-100 md:size-4" />
         </span>
         <span className="transition-transform duration-700 ease-glide group-hover:translate-x-2 group-has-checked:translate-x-2">
           <span className="block text-3xl leading-none font-extrabold tracking-tight md:text-5xl">{r.name}</span>
