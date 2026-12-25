@@ -64,12 +64,12 @@ export const features = [
     ],
   },
   {
-    id: "welcome", area: "bot", name: "Welcome", about: "Greets new members and gives them their first role.", icon: "welcome",
+    id: "welcome", area: "bot", name: "Welcome", about: "Greets new members and gives them their first role once they agree to the rules.", icon: "welcome",
     fields: [
       on(false),
-      { id: "channel", type: "channel", label: "Welcome channel", hint: "Leave empty to only give roles.", default: "" },
+      { id: "channel", type: "channel", label: "Welcome channel", hint: "Leave empty for no message.", default: "" },
       { id: "message", type: "long", label: "Welcome message", hint: "{user}, {name}, {server} and {count} are filled in.", default: "Good to have you here, {user}. You’re member number {count}.", max: 1000, mentions: true },
-      { id: "roles", type: "roles", label: "Roles for new members", hint: "Given once someone has accepted the server rules.", default: [], max: 5 },
+      { id: "roles", type: "roles", label: "Roles for new members", hint: "Given when someone agrees with the button under the rules in Discord, also while this is switched off. New members only see the other channels with these roles.", default: [], max: 5 },
       { id: "leave", type: "toggle", label: "Also say when someone leaves", default: false },
     ],
   },

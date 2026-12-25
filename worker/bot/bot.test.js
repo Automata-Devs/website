@@ -440,33 +440,46 @@ test('after a refused login, the bot tries again within minutes', async () => {
   assert.ok(alarm > Date.now() + 60e3 && alarm <= Date.now() + 5 * 60e3);
 });
 
-test('new members are greeted, and get their roles after the rules', async () => {
+test('new members are greeted, and get their roles when they agree to the rules', async () => {
   await settings('welcome', { on: true, channel: CHANNEL, roles: [ROLE.low], message: 'Hi {user}, number {count} {oops}' });
-  const hear = (name, data) => Presence.prototype.hear.call({ env }, name, data);
-  const user = { id: ANN, username: 'ann' };
-  await hear('GUILD_MEMBER_ADD', { user, roles: [], pending: true });
+  await Presence.prototype.hear.call({ env }, 'GUILD_MEMBER_ADD', { user: { id: ANN, username: 'ann' }, roles: [] });
   assert.match(JSON.stringify(sent(`/channels/${CHANNEL}/messages`)[0].body), new RegExp(`Hi <@${ANN}>, number 42 \\{oops\\}`));
-  const given = () => calls.filter((c) => c.path.includes('/roles/')).length;
-  assert.equal(given(), 0);
-  await hear('GUILD_MEMBER_UPDATE', { user, roles: [], pending: false });
-  await hear('GUILD_MEMBER_UPDATE', { user, roles: [], pending: false });
-  assert.equal(given(), 1);
+  const given = () => calls.filter((c) => c.path.includes('/roles/')).map((c) => c.path.split('/').at(-1));
+  assert.deepEqual(given(), []);
+  // Also while the welcome messages are off, or nobody new could get in
+  await settings('welcome', { on: false });
+  assert.match(result(await click('agree')), /Thanks for agreeing/);
+  assert.deepEqual(given(), [ROLE.low]);
+  members[ANN] = [ROLE.low];
+  assert.match(result(await click('agree')), /already agreed/);
+  assert.equal(given().length, 1);
+});
+
+test('the agree button says so when it can’t give the role', async () => {
+  assert.match(result(await click('agree')), /no role for new members/);
+  await settings('welcome', { roles: [ROLE.staff] });
+  assert.match(result(await click('agree')), /staff permissions/);
+  await settings('welcome', { roles: [ROLE.low] });
+  refuse = (method) => (method === 'PUT' ? 403 : null);
+  assert.match(result(await click('agree')), /Discord didn’t let me/);
 });
 
 test('the starboard never shows a private channel', async () => {
   await settings('starboard', { on: true, channel: STAFF, stars: 1 });
   const real = globalThis.fetch;
-  let deny = '1024';
+  let deny = '1024', more = [];
   mock.method(globalThis, 'fetch', async (input, init) => {
     const { pathname } = new URL(input);
     if (init?.method === 'GET' && pathname.endsWith('/messages/77')) return Response.json({ author: { id: ANN }, reactions: [{ count: 2, emoji: { name: '⭐' } }] });
-    if (init?.method === 'GET' && pathname.endsWith(`/channels/${CHANNEL}`)) return Response.json({ id: CHANNEL, type: 0, permission_overwrites: [{ id: G, allow: '0', deny }] });
+    if (init?.method === 'GET' && pathname.endsWith(`/channels/${CHANNEL}`)) return Response.json({ id: CHANNEL, type: 0, permission_overwrites: [{ id: G, allow: '0', deny }, ...more] });
     return real(input, init);
   });
   const star = () => Presence.prototype.hear.call({ env }, 'MESSAGE_REACTION_ADD', { guild_id: G, channel_id: CHANNEL, message_id: '77', emoji: { name: '⭐' } });
   await star();
   assert.equal(sent(`/channels/${STAFF}/messages`).length, 0);
-  deny = '0';
+  // Closed until someone agrees to the rules, which is not private
+  await settings('welcome', { roles: [ROLE.low] });
+  more = [{ id: ROLE.low, allow: '1024', deny: '0' }];
   await star(); await star();
   assert.equal(sent(`/channels/${STAFF}/messages`).length, 2); // The message itself and its card
 });
