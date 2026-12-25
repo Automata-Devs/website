@@ -6,6 +6,7 @@ import { discord, DiscordError, guildOf, memberOf, namesOf, permission, rank } f
 import type { Env } from '../env.ts';
 import type { Entry } from './log.ts';
 import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
+import { watchStaff } from './security.ts';
 import { because, born, button, card, cut, duration, DURATION, emoji, icon, line, linkButton, message, plain, quote, row, text, when, type Component } from './ui.ts';
 
 export type Kind = 'warn' | 'timeout' | 'untimeout' | 'kick' | 'ban' | 'unban';
@@ -40,7 +41,7 @@ export async function record(env: Env, s: Settings, c: Omit<Case, 'id' | 'at'>):
 }
 
 /** Tells the member, if the settings say so. `by` is a name and not a mention, because Discord shows no names of a server someone isn't in anymore. */
-async function tell({ env, settings, picked }: Use, kind: Exclude<Kind, 'unban'>, target: string, reason: string | null, until: number | null, by: string) {
+export async function tell({ env, settings, picked }: Pick<Use, 'env' | 'settings' | 'picked'>, kind: Exclude<Kind, 'unban'>, target: string, reason: string | null, until: number | null, by: string) {
   if (!settings.moderation.dm || picked.users?.[target]?.bot) return null;
   const [title, about] = news[kind];
   const ends = until ? `${when(until, 'f')} (${when(until)})` : kind === 'ban' && 'Never';
@@ -98,6 +99,7 @@ export async function act(use: Use, kind: Kind, target: string, reason: string |
   if (kind === 'ban' && until) await plan(env, 'unban', until, {}, target);
 
   const saved = await record(env, settings, { user_id: target, kind, reason, moderator_id: use.user.id, until });
+  if (kind === 'kick' || kind === 'ban') await watchStaff(env, settings, use.user.id).catch((error) => console.error('security', error));
   const more = kind === 'warn' ? await escalate(use, target, found!.outranked || found!.admin) : '';
   const silent = settings.moderation.dm && found && !told && kind !== 'untimeout' ? '\n-# I couldn’t DM them.' : '';
   return card(looks[kind], `Case ${saved.id}`, `<@${target}> is **${said[kind]}**${until ? ` until ${when(until, 'f')}` : ''}.${more}${silent}`);

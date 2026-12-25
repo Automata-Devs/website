@@ -41,6 +41,25 @@ export async function readSettings(env: Pick<Env, 'DB' | 'CHANNEL_ID'>): Promise
 type Rule = { id: string; name: string; trigger_type: number; enabled: boolean; exempt_roles: string[]; trigger_metadata: { keyword_filter?: string[]; presets?: number[]; mention_total_limit?: number }; actions: { type: number; metadata?: { channel_id?: string } }[] };
 const WORDS = 'Automata Devs: blocked words';
 const INVITES = 'Automata Devs: invites';
+const LINKS = 'Automata Devs: scam links';
+const SECRETS = 'Automata Devs: leaked secrets';
+/** Discord reads these as Rust does, at most 10 per rule and 260 characters each. */
+export const patterns = {
+  links: [
+    // discordnitro.com, but not discord.gift or discordapp.com
+    '(?i)\\b(?:discord|dlscord|steam|roblox)-?(?:free-?)?(?:nitro|gifts?|giveaways?|promo|robux)s?\\.[a-z]{2,}',
+    '(?i)\\b(?:dlscord|dlsc0rd|disc0rd|dicsord|discrod|diiscord|disscord|discorcl|steamcomnunity|steamcommunlty|steamcornmunity|stearncommunity|steancommunity|rob1ox|robiox|rolbox)[a-z0-9-]*\\.[a-z]{2,}',
+    '(?i)free\\s+(?:discord\\s+)?nitro\\b[\\s\\S]*https?://',
+    '(?i)\\[[^\\]\\n]*(?:https?://|discord\\.(?:com|gg|gift)|steamcommunity\\.com|roblox\\.com)[^\\]\\n]*\\]\\(<?https?://',
+  ],
+  secrets: [
+    '\\b[MNO][\\w-]{23,27}\\.[\\w-]{6}\\.[\\w-]{27,40}',
+    '(?i)discord(?:app)?\\.com/api/(?:v\\d+/)?webhooks/\\d+/[\\w-]{30,}',
+    '\\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|AKIA[0-9A-Z]{16}\\b)',
+    '-----BEGIN [A-Z ]*PRIVATE KEY-----',
+  ],
+};
+const LOGGERS = ['*grabify.link*', '*iplogger.org*', '*iplogger.com*', '*2no.co/*', '*yip.su/*'];
 const rulesOf = (env: Env) => discord<Rule[]>(env, 'GET', `/guilds/${env.GUILD_ID}/auto-moderation/rules`);
 
 const serverValues = (guild: Guild): Settings['server'] => ({
@@ -50,10 +69,10 @@ const serverValues = (guild: Guild): Settings['server'] => ({
 
 function automodValues(rules: Rule[], saved: Settings['automod']): Settings['automod'] {
   const on = (type: number, name?: string) => rules.find((r) => r.enabled && r.trigger_type === type && (!name || r.name === name));
-  const words = on(1, WORDS), invites = on(1, INVITES), spam = on(3), presets = on(4), mentions = on(5);
-  const any = words ?? invites ?? spam ?? presets ?? mentions;
+  const words = on(1, WORDS), invites = on(1, INVITES), spam = on(3), links = on(1, LINKS), secrets = on(1, SECRETS), presets = on(4), mentions = on(5);
+  const any = words ?? invites ?? links ?? secrets ?? spam ?? presets ?? mentions;
   return {
-    spam: !!spam, invites: !!invites, presets: (presets?.trigger_metadata.presets ?? []).map(String), words: words?.trigger_metadata.keyword_filter ?? [],
+    spam: !!spam, invites: !!invites, links: !!links, secrets: !!secrets, presets: (presets?.trigger_metadata.presets ?? []).map(String), words: words?.trigger_metadata.keyword_filter ?? [],
     mentions: mentions?.trigger_metadata.mention_total_limit ?? 0,
     channel: any ? any.actions.find((a) => a.type === 2)?.metadata?.channel_id ?? '' : saved.channel, roles: any?.exempt_roles ?? saved.roles,
   };
@@ -94,9 +113,11 @@ async function saveAutomod(env: Env, next: Settings['automod'], reason: string) 
   const wanted = [
     { type: 1, name: WORDS, on: next.words.length > 0, trigger_metadata: { keyword_filter: next.words } },
     { type: 1, name: INVITES, on: next.invites, trigger_metadata: { keyword_filter: ['*discord.gg/*', '*discord.com/invite/*'], allow_list: [`*discord.gg/${invite}*`, `*discord.com/invite/${invite}*`] } },
+    { type: 1, name: LINKS, on: next.links, trigger_metadata: { keyword_filter: LOGGERS, regex_patterns: patterns.links } },
+    { type: 1, name: SECRETS, on: next.secrets, trigger_metadata: { regex_patterns: patterns.secrets } },
     { type: 3, name: 'Automata Devs: spam', on: next.spam, trigger_metadata: {} },
     { type: 4, name: 'Automata Devs: known words', on: next.presets.length > 0, trigger_metadata: { presets: next.presets.map(Number) } },
-    { type: 5, name: 'Automata Devs: mentions', on: next.mentions > 0, trigger_metadata: { mention_total_limit: next.mentions } },
+    { type: 5, name: 'Automata Devs: mentions', on: next.mentions > 0, trigger_metadata: { mention_total_limit: next.mentions, mention_raid_protection_enabled: true } },
   ];
   for (const { type, name, on, trigger_metadata } of wanted) {
     // Discord allows one rule for spam, known words and mentions, so a rule staff made by hand is changed and not doubled
@@ -133,9 +154,10 @@ export async function saveSettings(env: Env, id: string, sent: unknown, user: Pe
       const [why] = (await unsafe(env, gives)).values();
       if (why) return { error: why.replaceAll('**', '') };
     }
-    const joins = (id === 'welcome' && as<'welcome'>().on) || (id === 'log' && as<'log'>().on && as<'log'>().events.includes('members'));
+    const joins = (id === 'welcome' && as<'welcome'>().on) || (id === 'log' && as<'log'>().on && as<'log'>().events.includes('members')) || (id === 'security' && as<'security'>().on && (as<'security'>().raid > 0 || as<'security'>().age > 0));
     if (joins && !(await membersIntent(env, true))) return { error: 'Discord doesn’t tell the bot who joins yet. Switch on Server Members Intent on the Bot page of the Discord Developer Portal, then save again.' };
-    if (id === 'tickets' && as<'tickets'>().on && as<'tickets'>().ai && !(await contentIntent(env))) return { error: 'Discord doesn’t let the bot read messages yet. Switch on Message Content Intent on the Bot page of the Discord Developer Portal, then save again.' };
+    const reads = (id === 'tickets' && as<'tickets'>().on && as<'tickets'>().ai) || (id === 'security' && as<'security'>().on && as<'security'>().spam);
+    if (reads && !(await contentIntent(env))) return { error: 'Discord doesn’t let the bot read messages yet. Switch on Message Content Intent on the Bot page of the Discord Developer Portal, then save again.' };
   } catch (error) {
     return { error: explain(error) };
   }

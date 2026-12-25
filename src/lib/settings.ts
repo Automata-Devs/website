@@ -85,6 +85,21 @@ export const features = [
     ],
   },
   {
+    id: "security", area: "bot", name: "Protection", about: "Stops raids, hacked accounts, and staff or bots that destroy the server.", icon: "shield",
+    fields: [
+      on(true),
+      { id: "channel", type: "channel", label: "Alert channel", hint: "Keep it private. Leave empty for the case channel. The owner also gets serious alerts in a DM.", default: "" },
+      { id: "trusted", type: "roles", label: "Trusted roles", hint: "People with these roles are never stopped. The owner never is.", default: [], max: 10 },
+      { id: "deletes", type: "number", label: "Deleted channels and roles, and new webhooks, before I step in", hint: "In one minute, by the same person or bot. A person loses their staff roles and a bot is removed. 0 is never.", default: 5, min: 0, max: 50 },
+      { id: "bans", type: "number", label: "Kicks and bans before I step in", hint: "In one minute, by the same person or bot. 0 is never.", default: 10, min: 0, max: 100 },
+      { id: "permissions", type: "toggle", label: "Undo dangerous permissions", hint: "When someone gives Administrator to a role, or staff permissions to everyone.", default: true },
+      { id: "bots", type: "toggle", label: "Only the owner and trusted roles can add bots", default: true },
+      { id: "raid", type: "number", label: "New members in a minute that count as a raid", hint: "Invites are then paused for an hour. Nobody is removed. 0 is never.", default: 20, min: 0, max: 200 },
+      { id: "age", type: "number", label: "Lowest age of a Discord account in days", hint: "Newer accounts are kicked and can come back later. 0 lets everyone in.", default: 0, min: 0, max: 365 },
+      { id: "spam", type: "toggle", label: "Stop hacked accounts", hint: "Whoever posts the same link or file in 3 channels within a minute gets a timeout of a day, and the messages are deleted.", default: true },
+    ],
+  },
+  {
     id: "reports", area: "bot", name: "Reports", about: "Members report a message to staff in private.", icon: "shield",
     fields: [
       on(true),
@@ -229,6 +244,8 @@ export const features = [
     fields: [
       { id: "spam", type: "toggle", label: "Block spam", default: false },
       { id: "invites", type: "toggle", label: "Block invites to other servers", default: false },
+      { id: "links", type: "toggle", label: "Block scam links", hint: "Fake Discord, Steam and Roblox addresses, free Nitro, links that hide where they go, and links that log IP addresses.", default: false },
+      { id: "secrets", type: "toggle", label: "Block leaked tokens and keys", hint: "Bot tokens, webhook addresses, GitHub and AWS keys and private keys, which others could abuse.", default: false },
       { id: "presets", type: "choices", label: "Block words Discord knows", default: [], options: [{ value: "1", label: "Swearing" }, { value: "2", label: "Sexual content" }, { value: "3", label: "Slurs" }] },
       { id: "words", type: "list", label: "Block these words", hint: "Use * for any ending, such as scam*.", default: [], max: 200, length: 60 },
       { id: "mentions", type: "number", label: "Most mentions in one message", hint: "0 is no limit.", default: 0, min: 0, max: 50 },
