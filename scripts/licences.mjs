@@ -12,5 +12,5 @@ const parts = folders.map((folder) => {
 parts.push(`shadcn/ui (MIT)\n\n${readFileSync("node_modules/react/LICENSE", "utf8").trim().replace(/^Copyright.*$/m, "Copyright (c) 2023 shadcn")}`);
 parts.push("Platform logos from simple-icons (CC0-1.0)\n\nThe Discord, GitHub, Instagram, X and YouTube logos are trademarks of those companies.");
 parts.push(`Channel icons from Discord's developer documentation (MIT)\n\n${readFileSync("node_modules/react/LICENSE", "utf8").trim().replace(/^Copyright.*$/m, "Copyright (c) 2016 Discord")}`);
-writeFileSync("out/licences.txt", `Open source software, typeface and icons used for the Automata Devs website.\n\n${parts.join(`\n\n${"-".repeat(72)}\n\n`)}\n`);
+writeFileSync("out/licences.txt", `Open source software, typefaces and icons used for the Automata Devs website.\n\n${parts.join(`\n\n${"-".repeat(72)}\n\n`)}\n`);
 console.log(`Licences written for ${folders.length} packages.`);

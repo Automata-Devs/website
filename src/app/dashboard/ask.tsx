@@ -65,7 +65,7 @@ export const Numbers = ({ of }: { of: [label: string, number: number | null][] }
     {of.map(([label, number]) => (
       <div key={label} className="flex flex-col-reverse justify-end">
         <dt>{label}</dt>
-        <dd className="text-name font-bold tabular-nums">{number === null ? "?" : <Rolling value={number} />}</dd>
+        <dd className="text-name font-bold">{number === null ? "?" : <Rolling value={number} />}</dd>
       </div>
     ))}
   </dl>
