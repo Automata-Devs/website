@@ -106,6 +106,13 @@ export const features = [
     ],
   },
   {
+    id: "leave", area: "bot", name: "Staff leave", about: "Staff ask for time off with /loa request or on the website.", icon: "event",
+    fields: [
+      on(true),
+      { id: "channel", type: "channel", label: "Leave channel", hint: "Requests are decided here. Everyone who sees the channel can read them. Leave empty for the staff channel.", default: "" },
+    ],
+  },
+  {
     id: "suggestions", area: "bot", name: "Suggestions", about: "Members suggest something, others vote and staff decide.", icon: "idea",
     fields: [
       on(true),

@@ -3,13 +3,14 @@ import { check } from '../src/lib/settings.ts';
 import { siteDefaults } from '../src/lib/website.ts';
 import { audit, auditLog, changes, readable } from './audit.ts';
 import { sentence } from './bot/kit.ts';
+import { mayAsk } from './bot/leave.ts';
 import { postPanel } from './bot/panels.ts';
 import { channelsOf, discord, guildOf, memberOf, permission } from './discord.ts';
 import { linker, named } from './mentions.ts';
 import { messages, postMessage } from './messages.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
-import { analytics, answersOf, appeals, applications, bansOf, casesOf, members, perform } from './team.ts';
+import { analytics, answersOf, appeals, applications, bansOf, casesOf, leave, members, perform } from './team.ts';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -37,18 +38,19 @@ async function enter(env, me) {
   const admin = guild.owner_id === me.id || guild.roles.some((r) => roles.includes(r.id) && BigInt(r.permissions) & permission.admin);
   const given = [...places, 'website', 'bot', 'server'];
   const areas = admin ? [...given, 'access'] : given.filter((area) => stored.access[area].some((id) => member.roles.includes(id)));
-  return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas, asker: { guild, member, staffRoles: stored.access.staff } } : { error: 'access', status: 403 };
+  return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas, asker: { guild, member, access: stored.access } } : { error: 'access', status: 403, asker: { guild, member, access: stored.access } };
 }
 
-/** Tells the website who is signed in and whether to show them the way to the dashboard. It guards nothing: every request to the dashboard is checked again. */
+/** Tells the website who is signed in and whether to show them the way to the dashboard and to the leave page for staff. It guards nothing: every request there is checked again. */
 export async function mayOpen(env, me) {
-  if (!me) return json({ name: null, open: false });
+  if (!me) return json({ name: null, open: false, staff: false });
   try {
     await ready(env);
-    return json({ name: me.name, open: !(await enter(env, me)).error });
+    const [{ error, asker }, settings] = await Promise.all([enter(env, me), readSettings(env)]);
+    return json({ name: me.name, open: !error, staff: settings.leave.on && !!asker && mayAsk(asker) });
   } catch (error) {
     console.error('dashboard access', error);
-    return json({ name: me.name, open: false });
+    return json({ name: me.name, open: false, staff: false });
   }
 }
 
@@ -85,6 +87,7 @@ const pageOf = (params) => Math.max(0, Number.parseInt(params.get('page'), 10) |
 // The people and the numbers, each only for who may see that part.
 const pages = {
   applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, pageOf(params))),
+  leave: (env, asker, params) => leave(env, asker, pageOf(params)),
   appeals: (env, asker, params) => appeals(env, asker, pageOf(params)),
   members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : params.has('banned') ? bansOf(env, asker) : members(env, asker)),
   messages: (env, asker) => messages(env, asker),

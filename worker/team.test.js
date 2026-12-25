@@ -1,6 +1,7 @@
 // What staff see and do with people on the dashboard. Discord and the database are stand-ins.
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
+import { addDays, kinds, reach, today } from '../src/lib/leave.ts';
 import worker from './index.js';
 import { ready } from './schema.ts';
 import { writeStored } from './settings.ts';
@@ -292,4 +293,49 @@ test('mentions in an appeal are saved as ids and shown as names, also to someone
   delete members[WHO.ann];
   const [shown] = (await mine(await outsider('ann'))).cases;
   assert.deepEqual([shown.reason, shown.appeal.text], ['Rude to @mod', 'Ask @helper']);
+});
+
+test('leave on the website: staff without the dashboard can ask, and the owner decides', async () => {
+  const post = async (path, who, sent, headers = {}) => {
+    const body = JSON.stringify(sent);
+    const response = await call(`/leave/${path}`, { method: 'POST', body, cookie: who && await pass(who), headers: { origin: site, 'content-length': String(body.length), ...headers } });
+    return (await response.json());
+  };
+  const me = async (who) => (await call('/leave/me', { cookie: who && await pass(who) })).json();
+  const good = { starts: today(), ends: addDays(today(), 6), kind: kinds[1], reach: reach[1], text: ' Ask @ann ', check: 'person' };
+  await writeStored(env, 'access', { staff: [ROLE.helper] }, { id: WHO.owner });
+  assert.equal((await see('helper', 'settings')).error, 'access');
+  assert.deepEqual((await (await call('/dashboard/access', { cookie: await pass('helper') })).json()), { name: 'helper', open: false, staff: true });
+  assert.deepEqual(await me(''), { name: null, staff: false, on: false, leave: [] });
+  assert.deepEqual(await me('ann'), { name: 'ann', staff: false, on: false, leave: [] });
+  assert.deepEqual(await me('helper'), { name: 'helper', staff: true, on: true, leave: [] });
+
+  assert.equal((await post('send', '', good)).error, 'signin');
+  assert.equal((await post('send', 'ann', good)).error, 'staff');
+  assert.equal((await post('send', 'helper', good, { origin: 'https://evil.test' })).error, 'failed');
+  assert.equal((await post('send', 'helper', { ...good, check: 'bot' })).error, 'check');
+  for (const bad of [{ starts: 'soon' }, { ends: addDays(today(), -1) }, { kind: 'x' }, { reach: null }, { text: 'x'.repeat(1001) }]) assert.equal((await post('send', 'helper', { ...good, ...bad })).error, 'answers');
+  assert.deepEqual(await post('send', 'helper', good), { ok: true });
+  assert.equal((await post('send', 'helper', good)).error, 'open');
+  assert.ok(did('POST', `/channels/${STAFF}/messages`));
+  const [mine] = (await me('helper')).leave;
+  assert.deepEqual([mine.text, mine.status], ['Ask @ann', 'open']);
+  assert.equal((await post('withdraw', 'owner', { id: mine.id })).error, 'decided');
+  assert.deepEqual(await post('withdraw', 'helper', { id: mine.id }), { ok: true });
+  assert.ok(did('DELETE', `/messages/${id(99)}`));
+  await post('send', 'helper', good);
+
+  const { id: leave } = (await me('helper')).leave[0];
+  assert.equal((await see('mod', 'leave')).status, 403);
+  assert.equal((await act('mod', { do: 'leave', leave, approve: true })).status, 403);
+  const [seen] = (await see('owner', 'leave')).leave;
+  assert.deepEqual([seen.name, seen.can, seen.text], ['helper', true, 'Ask @ann']);
+  assert.match((await act('owner', { do: 'leave', leave, approve: true, reason: 'Good luck' })).text, /^The leave of helper is approved\./);
+  const [done] = (await me('helper')).leave;
+  assert.deepEqual([done.status, done.answer], ['approved', 'Good luck']);
+  assert.equal((await post('withdraw', 'helper', { id: leave })).error, 'decided');
+  assert.match((await act('owner', { do: 'leave', leave, approve: false })).error, /already decided/);
+  await writeStored(env, 'leave', { on: false, channel: '' }, { id: WHO.owner });
+  assert.equal((await post('send', 'helper', good)).error, 'closed');
+  assert.equal((await (await call('/dashboard/access', { cookie: await pass('helper') })).json()).staff, false);
 });

@@ -3,6 +3,7 @@ import { projects, site } from '../../src/lib/site.ts';
 import { guildOf, type Member } from '../discord.ts';
 import { say, slow, update, whisper, type Command, type Part, type Use } from './kit.ts';
 import { born, card, cut, emoji, icon, line, linkButton, row, text, when, type Component } from './ui.ts';
+import { mayAsk, whoIs } from './leave.ts';
 import { commandsFor } from './parts.ts';
 
 const avatar = (user: { id: string; avatar?: string | null }) => user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.webp?size=256` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
@@ -29,11 +30,13 @@ const groups: [string, Record<string, IconName>][] = [
   ['For everyone', { projects: 'code', links: 'link', faq: 'question', server: 'home', user: 'people', help: 'bot' }],
   ['Join in', { suggest: 'idea', poll: 'poll', rank: 'levels', leaderboard: 'trophy', roles: 'roles', remind: 'clock', reminders: 'pending', afk: 'clock' }],
   ['Moderation', { warn: 'error', timeout: 'clock', kick: 'logout', ban: 'blocked', unban: 'check', clear: 'trash', slowmode: 'pending', cases: 'gavel' }],
-  ['Staff', { announce: 'promote', giveaway: 'gift', fire: 'close', panel: 'point', settings: 'style' }],
+  ['Staff', { announce: 'promote', giveaway: 'gift', fire: 'close', loa: 'event', panel: 'point', settings: 'style' }],
 ];
 
-function help(use: Use): Component {
-  const commands = commandsFor(use.settings).filter((c) => !c.type || c.type === 1).filter((c) => !c.default_member_permissions || use.can(BigInt(c.default_member_permissions)));
+async function help(use: Use): Promise<Component> {
+  // Discord can't hide /loa from people who aren't staff
+  const staff = mayAsk(await whoIs(use.env, use.member));
+  const commands = commandsFor(use.settings).filter((c) => !c.type || c.type === 1).filter((c) => !c.default_member_permissions || use.can(BigInt(c.default_member_permissions))).filter((c) => c.name !== 'loa' || staff);
   const shown = groups.map(([title, names]) => {
     const lines = Object.entries(names).flatMap(([name, look]) => commands.filter((c) => c.name === name).map((c) => `${icon(look)}\`/${c.name}\`  ${c.description}`));
     return lines.length ? `**${title}**\n${lines.join('\n')}` : '';
@@ -57,7 +60,7 @@ async function person(use: Use, id: string): Promise<Component> {
 }
 
 const commands: Command[] = [
-  { name: 'help', description: 'See what the bot can do', run: (use) => whisper(help(use)) },
+  { name: 'help', description: 'See what the bot can do', run: async (use) => whisper(await help(use)) },
   { name: 'projects', description: 'See what Automata Devs makes', run: () => say(overview()) },
   { name: 'links', description: 'Our website and social media', run: () => say(card('link', 'Find us here', undefined, [row(
     linkButton(site.url, 'Website', 'home'), linkButton(site.discord, 'Discord', 'discord'), linkButton(site.github, 'GitHub', 'github'),

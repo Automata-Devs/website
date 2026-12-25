@@ -21,6 +21,7 @@ import { AppealsPage } from "./appeals";
 import { AuditPage } from "./audit";
 import { Numbers, post, when } from "./ask";
 import { blank, MessagesPage } from "./messages";
+import { LeavePage } from "./leave";
 import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
@@ -29,6 +30,7 @@ type View = "overview" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "How the server is doing, and what staff changed." },
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
+  leave: { label: "Leave", icon: "event", about: "Who on the staff team asks for time off." },
   appeals: { label: "Appeals", icon: "gavel", about: "Who thinks a warning, timeout, kick or ban was wrong." },
   members: { label: "Members", icon: "people", about: "Everyone in the server, who is staff, and who is banned. Open someone to moderate them." },
   messages: { label: "Messages", icon: "messages", about: "Post in the server as the bot." },
@@ -245,6 +247,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
             <Overview data={data} />
           </>
         ) : view === "applications" ? <ApplicationsPage server={data.server} />
+        : view === "leave" ? <LeavePage />
         : view === "appeals" ? <AppealsPage />
         : view === "members" ? <MembersPage server={data.server} />
         : view === "messages" ? <MessagesPage draft={message} setDraft={setMessage} />

@@ -12,6 +12,7 @@ import { agreements, canApply, fileSize, filesProblem, maxAnswer, questions, ter
 import { roles } from "@/lib/roles";
 import { cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
+import { Missing, Pills, Required, Row } from "@/components/ui/question";
 import { Select } from "@/components/ui/select";
 import { SiteLink } from "@/components/live";
 import { useSite } from "@/lib/live";
@@ -29,36 +30,6 @@ const problems: Record<string, React.ReactNode> = {
   check: "We don’t know yet that you’re not a bot. Finish the check above, then send it again.",
   failed: "We couldn’t send your application. Your answers are still here, so wait a moment and try again.",
 };
-
-/** Shown under a question that still needs an answer. */
-const Missing = ({ id, show, children }: { id: string; show: boolean; children: React.ReactNode }) => (
-  <p id={`${id}-missing`} className="mt-3 flex items-center gap-2 font-bold empty:hidden">{show && <><Icon name="error" />{children}</>}</p>
-);
-
-/** Marks what has to be answered. Screen readers hear "required" from the field itself. */
-const Required = () => <span aria-hidden className="text-required"> *</span>;
-
-/** One question: the words on the left, the answer on the right. */
-const Row = ({ id, ask, hint, optional, group, children }: Pick<Question, "id" | "ask" | "hint" | "optional"> & { group?: boolean; children: React.ReactNode }) => (
-  <div className="grid gap-x-16 gap-y-4 border-t py-8 md:grid-cols-2" {...(group && { role: "radiogroup", "aria-required": !optional, "aria-labelledby": `${id}-ask`, "aria-describedby": `${id}-missing` })}>
-    <div className="max-w-[34ch]">
-      {group ? <p id={`${id}-ask`} className="text-item font-bold">{ask}{!optional && <Required />}</p> : <label htmlFor={id} className="block text-item font-bold">{ask}{!optional && <Required />}</label>}
-      {(hint || optional) && <p id={`${id}-hint`} className="mt-1 text-muted-foreground">{[hint, optional && "You can skip this one."].filter(Boolean).join(" ")}</p>}
-    </div>
-    <div className="min-w-0">{children}</div>
-  </div>
-);
-
-const Pills = ({ id, options, picked }: { id: string; options: string[]; picked?: string }) => (
-  <div className="flex flex-wrap gap-3">
-    {options.map((o) => (
-      <label key={o} className="relative">
-        <input type="radio" name={id} value={o} required defaultChecked={picked === o} className={cover} />
-        <span className={`${buttonVariants({ variant: "outline" })} min-w-16 peer-checked:bg-size-[100%_100%] peer-checked:text-background ${ring}`}>{o}</span>
-      </label>
-    ))}
-  </div>
-);
 
 const RolePicker = ({ picked }: { picked?: string }) => {
   const open = useSite().applications.roles;
