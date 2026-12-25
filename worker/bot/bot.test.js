@@ -1081,3 +1081,25 @@ test('/role add all asks first, skips bots and who has it, and goes on later whe
   assert.equal(rows('jobs').length, 0);
   assert.equal(rows('dashboard_log').filter((r) => r.fields.includes('Gave News to everyone')).length, 1);
 });
+
+test('/role add unverified only reaches members who miss a role for new members', async () => {
+  const boss = { who: OWNER, permissions: ALL };
+  const ask = (role) => command('role', { role }, { ...boss, group: 'add', sub: 'unverified' });
+  const gave = () => calls.filter((c) => c.method === 'PUT').map((c) => c.path.match(/members\/(\d+)/)[1]);
+  const VERIFIED = id(24);
+  guild.roles.push({ id: VERIFIED, name: 'Verified', position: 2, permissions: '0', managed: false });
+  members[OWNER] = [VERIFIED]; members[MOD] = [ROLE.staff, VERIFIED];
+  assert.match(result(await ask(ROLE.low)), /can’t tell who is verified/);
+  await settings('welcome', { roles: [VERIFIED] });
+  // That would skip the bot check
+  assert.match(result(await ask(VERIFIED)), /passed the bot check/);
+
+  const asked = result(await ask(ROLE.low));
+  assert.match(asked, /Give it to 2 members/);
+  // Bob passes the bot check before the click
+  members[BOB] = [ROLE.staff, VERIFIED];
+  await click(asked.match(/role-all:\d+/)[0], boss);
+  assert.deepEqual(gave(), [ANN]);
+  members[ANN] = [ROLE.low];
+  assert.match(result(await ask(ROLE.low)), /nobody who isn’t verified/);
+});
