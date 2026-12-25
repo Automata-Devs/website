@@ -5,6 +5,7 @@ export const site = {
   description: "Automata Devs makes bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.",
   github: "https://github.com/Automata-Devs",
   discord: "https://discord.gg/P9Qb2SzSaU",
+  rules: "https://discord.com/channels/1564206080894967919/1580862591780003920",
   email: "automatadevs@gmail.com",
   socials: [
     { icon: "instagram", name: "Instagram", href: "https://www.instagram.com/automatadevs" },

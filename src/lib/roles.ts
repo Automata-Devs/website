@@ -1,7 +1,7 @@
 import type { IconName } from "./icons";
 
 export type Guide = { job?: string[]; need: string[]; expect: string[] };
-/** `was` is an earlier name. The form, Discord and older applications can still use it. */
+/** `was` is an earlier name. Discord and older applications can still use it. */
 export type Role = Guide & { name: string; was?: string; icon: IconName; about: string };
 
 /** What each role in the form does. Shown on /roles, on the status page and in the bot's DMs (worker/index.js). */

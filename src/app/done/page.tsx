@@ -7,7 +7,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Application sent", robots: { index: false } };
 
-/** Jotform sends people here after the form. */
+/** The form sends people here. */
 export default function Done() {
   return (
     <StaffPage

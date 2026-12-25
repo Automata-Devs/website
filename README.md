@@ -33,15 +33,16 @@ npm run lint
 Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds two things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application:** `worker/index.js`. It runs for `/staff/me`, `/verify/check`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/roles`, `/done` and `/verify`, are normal website pages that ask the Worker who is signed in.
+- **The staff application:** `worker/index.js`. It runs for `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
 
-Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN`, `JOTFORM_API_KEY` and `SIGNING_SECRET` are only stored in Cloudflare.
+Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.
 
-If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, the redirect and interactions addresses in the Discord Developer Portal, and the webhook and thank-you page in Jotform.
+If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, and the redirect and interactions addresses in the Discord Developer Portal.
 
 ## Change things
 
 - **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
+- **Questions and terms of the staff application:** `src/lib/application.ts`, used by the form and by the Worker that checks the answers.
 - **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/lib/icons.ts` and its preview in `src/components/demos/`.
 - **Colours and type sizes:** the top of `src/app/globals.css`.
 - **Pages:** `src/app/`.
