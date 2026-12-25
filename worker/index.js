@@ -1,7 +1,7 @@
 import { canApply, readAnswers } from '../src/lib/application.ts';
 import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
-import { dashboard, readSite } from './dashboard.js';
+import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
 import { readSettings } from './settings.ts';
 
@@ -165,6 +165,7 @@ async function respond(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
+  if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && url.pathname === '/dashboard/post')) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {

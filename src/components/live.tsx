@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useSite } from "@/lib/live";
 import { projects } from "@/lib/site";
 import type { Site } from "@/lib/website";
@@ -30,11 +29,10 @@ export const NextProject = ({ slug, className }: { slug: string; className: stri
   return <Link href={`/projects/${next.slug}`} className={className}>{next.name}</Link>;
 };
 
-/** The line staff can put at the top of the website. The dashboard shows it in the form instead. */
+/** The line staff can put at the top of the website. */
 export const Announcement = () => {
   const { on, text, label, href } = useSite().announcement;
-  const path = usePathname();
-  if (!on || !text || path.startsWith("/dashboard")) return null;
+  if (!on || !text) return null;
   return (
     <aside aria-label="Announcement" className="ink">
       <p className="page flex flex-wrap items-center justify-center gap-x-6 py-2 text-center text-pretty">

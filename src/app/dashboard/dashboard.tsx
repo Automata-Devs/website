@@ -1,20 +1,80 @@
 "use client";
 
 import { Accordion } from "@base-ui/react/accordion";
+import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { problems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
-import { Star } from "@/components/logo";
+import { Logo, Star } from "@/components/logo";
+import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
+import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
 import { channelsOf, Select, Setting } from "./setting";
 
-const views: Record<"overview" | Area, string> = { overview: "Overview", website: "Website", bot: "Bot", server: "Server", access: "Access" };
-type View = keyof typeof views;
+type View = "overview" | Area;
+const views: Record<View, { label: string; icon: IconName; about: string }> = {
+  overview: { label: "Overview", icon: "shield", about: "How the server is doing, and what staff changed." },
+  website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
+  bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
+  server: { label: "Server", icon: "discord", about: "The settings of the Discord server itself." },
+  access: { label: "Access", icon: "lock", about: "Which roles can open what here." },
+};
+
+/** Links to the sections. For menu.tsx they are normal links, because Next's don’t announce a new #hash. */
+const Sections = ({ views: shown, current }: { views: View[]; current?: View }) => shown.map((v) => <MenuLink key={v} plain href={`#${v}`} icon={views[v].icon} here={v === current}>{views[v].label}</MenuLink>);
+
+const Name = () => <p className="flex min-h-11 items-center gap-3 font-bold"><Logo className="w-12" />Staff dashboard</p>;
+
+/** The dashboard's own surroundings: its menu beside it, or behind a button on a small screen. */
+function Shell({ name, shown = [], view, children }: { name?: string; shown?: View[]; view?: View; children: React.ReactNode }) {
+  const links = (
+    <>
+      <MenuGroup title="Sections"><Sections views={shown} current={view} /></MenuGroup>
+      <MenuGroup title={name && `Signed in as ${name}`}>
+        {/* Both load a page, so the browser asks first when there are unsaved changes. */}
+        <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
+        {name && <MenuLink plain href="/logout?to=dashboard" icon="close">Sign out</MenuLink>}
+      </MenuGroup>
+      <MenuGroup>
+        <MenuLink plain href="/impressum">Impressum</MenuLink>
+        <MenuLink plain href="/privacy">Privacy</MenuLink>
+      </MenuGroup>
+    </>
+  );
+  return (
+    <div className="flex min-h-svh flex-col side:flex-row">
+      <header className="ink sticky top-0 z-40 side:h-svh side:w-76 side:shrink-0 side:overflow-y-auto">
+        <div className="page flex h-18 items-center justify-between gap-4 side:hidden">
+          <Name />
+          {name && <Menu label="Dashboard">{links}</Menu>}
+        </div>
+        <div className="px-4 pb-6 max-side:hidden">
+          <div className="flex h-24 items-center pl-4"><Name /></div>
+          {name && <nav aria-label="Dashboard" className="grid gap-5">{links}</nav>}
+        </div>
+      </header>
+      <main className="min-w-0 grow">{children}</main>
+    </div>
+  );
+}
+
+/** What people see who aren't in: no sections, only the way back. */
+const Door = ({ children }: { children: React.ReactNode }) => (
+  <div className="flex min-h-svh flex-col">
+    <header className="ink">
+      <div className="page flex h-18 items-center justify-between gap-4">
+        <Name />
+        <Link href="/" className={buttonVariants()}><Icon name="home" /><span className="sm:hidden">Website</span><span className="max-sm:hidden">Back to the website</span></Link>
+      </div>
+    </header>
+    <main className="page sections">{children}</main>
+  </div>
+);
 
 const SignIn = ({ children }: { children: React.ReactNode }) => <a href="/login?to=dashboard" className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</a>;
 const SwitchAccount = () => <a href="/logout?to=dashboard" className={buttonVariants({ size: "lg", variant: "outline" })}>Use another account</a>;
@@ -92,7 +152,7 @@ function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeat
 
   return (
     <Accordion.Item value={feature.id} className="border-t-2 border-foreground">
-      <Accordion.Header>
+      <Accordion.Header render={<h2 />}>
         <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-5 text-left md:gap-6">
           <Icon name={feature.icon} className="size-8" />
           <span className="min-w-0 flex-1">
@@ -164,6 +224,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   const view = shown.find((v) => v === hash) ?? "overview";
   const dirty = Object.values(drafts).some((draft) => Object.keys(draft).length);
 
+  useEffect(() => { scrollTo(0, 0); }, [view]);
   useEffect(() => {
     if (!dirty) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -182,28 +243,30 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   };
 
   return (
-    <div className="page grid grid-cols-1 gap-10 pt-6 pb-(--section) md:pt-10">
-      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-2">
-        <h1 className="text-name">Dashboard</h1>
-        <p className="flex flex-wrap items-center gap-x-6">Signed in as {data.user.name}. <a href="/logout?to=dashboard" className="text-link">Sign out</a></p>
+    <Shell name={data.user.name} shown={shown} view={view}>
+      <div className="page grid grid-cols-1 gap-10 pt-6 pb-(--section) md:pt-10">
+        <div>
+          <h1 className="text-name">{views[view].label}</h1>
+          <p className="mt-2 text-item">{views[view].about}</p>
+        </div>
+        {view === "overview" ? (
+          <>
+            {/* On a small screen the menu is closed, so the sections are here too. */}
+            <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={data.areas} /></MenuGroup></nav>
+            <Overview data={data} />
+          </>
+        ) : (
+          <section key={view}>
+            {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
+            <Accordion.Root multiple defaultValue={view === "access" ? ["access"] : []} className="border-b-2 border-foreground">
+              {all.filter(({ area, id }) => area === view && data.values[id]).map((feature) => (
+                <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} send={send} />
+              ))}
+            </Accordion.Root>
+          </section>
+        )}
       </div>
-      <nav aria-label="Dashboard" className="flex flex-wrap gap-2">
-        {shown.map((v) => (
-          <a key={v} href={`#${v}`} aria-current={v === view ? "page" : undefined} className={buttonVariants({ variant: v === view ? "default" : "outline" })}>{views[v]}</a>
-        ))}
-      </nav>
-      {view === "overview" ? <Overview data={data} /> : (
-        <section key={view}>
-          <h2 className="sr-only">{views[view]}</h2>
-          {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
-          <Accordion.Root multiple defaultValue={view === "access" ? ["access"] : []} className="border-b-2 border-foreground">
-            {all.filter(({ area, id }) => area === view && data.values[id]).map((feature) => (
-              <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} send={send} />
-            ))}
-          </Accordion.Root>
-        </section>
-      )}
-    </div>
+    </Shell>
   );
 }
 
@@ -222,11 +285,12 @@ export function Dashboard() {
 
   if (state?.data) return <Panel data={state.data} setData={(change) => setState((now) => now?.data && { data: change(now.data) })} />;
 
-  const problem = state?.error === "signin" ? new URLSearchParams(location.search).get("problem") : null;
+  if (!state) return <Shell><p role="status" className="page py-10 text-item">One moment.</p></Shell>;
+
+  const problem = state.error === "signin" ? new URLSearchParams(location.search).get("problem") : null;
   return (
-    <div aria-busy={!state} className="page sections">
-      {!state ? <Opening title={["Staff", "dashboard"]} icon="shield" text={<p>One moment.</p>} />
-        : state.error === "join" || problem === "join" ? (
+    <Door>
+      {state.error === "join" || problem === "join" ? (
           <Opening title={["Join the", "server", "first"]} icon="discord" text={<p>The dashboard is for staff of the Automata Devs server, and this account isn’t in it.</p>}
             actions={<><SiteLink to="discord" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Join the server</SiteLink><SwitchAccount /></>} />
         ) : state.error === "access" ? (
@@ -235,6 +299,6 @@ export function Dashboard() {
           <Opening title={["Staff", "dashboard"]} icon="shield" text={<p>{problem && Object.hasOwn(problems, problem) ? problems[problem] : "Change the website, the bot and the Discord server in one place. Your roles in the server decide what you can open."}</p>}
             actions={<><SignIn>Continue with Discord</SignIn><SignInNote /></>} />
         ) : <Opening title={["That", "didn’t", "work"]} icon="error" text={<p>Discord or our own server didn’t answer. Wait a moment and try again.</p>} actions={<Button size="lg" onClick={() => location.reload()}>Try again</Button>} />}
-    </div>
+    </Door>
   );
 }

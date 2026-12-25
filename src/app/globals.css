@@ -28,6 +28,8 @@
 }
 
 @theme inline {
+  /* From here the dashboard has its menu beside it. A phone that asks for the desktop site is 980px wide. */
+  --breakpoint-side: 60rem;
   /* 56px on phones, 112px on desktop. */
   --text-page: clamp(3.25rem, 2.13rem + 6.09vw, 7rem);
   --text-page--line-height: 0.92;

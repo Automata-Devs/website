@@ -3,24 +3,36 @@
 import { useSyncExternalStore } from "react";
 import { siteDefaults, type Site } from "@/lib/website";
 
-let site: Site = siteDefaults;
-let asked = false;
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  if (!asked) {
-    asked = true;
-    fetch("/site.json", { signal: AbortSignal.timeout(8000) })
-      .then((res) => (res.ok ? (res.json() as Promise<Site>) : siteDefaults))
-      .then((answer) => {
-        site = answer;
-        listeners.forEach((tell) => tell());
-      })
-      .catch(() => {}); // The defaults are already on the page.
-  }
-  return () => void listeners.delete(listener);
+/** Asks the Worker once per page load, and only when something on the page needs the answer. */
+function ask<T>(path: string, fallback: T) {
+  let now = fallback;
+  let asked = false;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      if (!asked) {
+        asked = true;
+        fetch(path, { signal: AbortSignal.timeout(8000) })
+          .then((res) => (res.ok ? (res.json() as Promise<T>) : fallback))
+          .then((answer) => {
+            now = answer;
+            listeners.forEach((tell) => tell());
+          })
+          .catch(() => {}); // The fallback is already on the page.
+      }
+      return () => void listeners.delete(listener);
+    },
+    get: () => now,
+    first: () => fallback,
+  };
 }
 
+const site = ask<Site>("/site.json", siteDefaults);
+const access = ask("/dashboard/access", { open: false });
+
 /** The website settings from the dashboard. Pages are built with the defaults and change once the Worker has answered. */
-export const useSite = () => useSyncExternalStore(subscribe, () => site, () => siteDefaults);
+export const useSite = () => useSyncExternalStore(site.subscribe, site.get, site.first);
+
+/** Whether this person can open the staff dashboard. Nobody else gets to see a link to it. */
+export const useDashboardOpen = () => useSyncExternalStore(access.subscribe, access.get, access.first).open;
