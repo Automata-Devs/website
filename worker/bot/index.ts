@@ -24,8 +24,9 @@ async function answer(event: Event, env: Env, ctx: Waiting): Promise<Answer> {
   if (event.guild_id !== env.GUILD_ID || !member) return whisper(card('error', 'Not here', 'I only work in the Automata Devs server.'));
   const [settings] = await Promise.all([readSettings(env), loadEmojis(env)]);
 
-  // /giveaway start has its options one level deeper
-  const first = data.options?.[0];
+  // /giveaway start has its options one level deeper, and /role add all two
+  const top = data.options?.[0];
+  const first = top?.type === 2 ? top.options?.[0] : top;
   const sub = first?.type === 1 ? first : undefined;
   const options = sub?.options ?? data.options ?? [];
   const [name, ...args] = (data.custom_id ?? '').split(':');
