@@ -222,7 +222,7 @@ async function respond(request, env, ctx) {
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
-  if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
+  if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act', '/dashboard/messages'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {
     if (['/login', '/callback', '/apply'].includes(url.pathname) && !(await env.SIGNIN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) return problem('busy', pageOf(goBack(url) ?? cookie(request, COOKIE).split('.')[2]));
