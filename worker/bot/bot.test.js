@@ -56,7 +56,10 @@ beforeEach(async () => {
       if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
       if (path.endsWith('/emojis')) return Response.json({ items: [] });
       if (path.endsWith('/rules')) return Response.json(rules);
-      if (/^\/channels\/\d+\/messages$/.test(path)) return Response.json(said);
+      if (/^\/channels\/\d+\/messages$/.test(path)) {
+        const { limit = 50, before } = Object.fromEntries(url.searchParams);
+        return Response.json(said.filter((m) => !before || BigInt(m.id) < BigInt(before)).slice(0, Number(limit)));
+      }
       const member = path.match(/members\/(\d+)$/)?.[1];
       if (member) return members[member] ? Response.json({ user: { id: member, username: 'x' }, roles: members[member] }) : Response.json({}, { status: 404 });
     }
@@ -966,4 +969,30 @@ test('what staff do in Discord is in the audit log, and what fails is not', asyn
   env.db.exec("UPDATE dashboard_log SET at = datetime('now', '-91 days') WHERE area = 'members'");
   await tick(env);
   assert.equal(log().length, 2);
+});
+
+test('/purge deletes as many messages as asked, also of one person far back, and leaves what must stay', async () => {
+  const staff = { who: MOD, permissions: ALL };
+  const at = (days, n) => String((BigInt(Date.now() - days * 86400e3 - 1420070400000) << 22n) - BigInt(n));
+  const from = (who, days, n, more) => ({ id: at(days, n), type: 0, author: { id: who }, pinned: false, ...more });
+  const pinned = from(BOB, 1, 0, { pinned: true }), renamed = from(BOB, 1, 1, { type: 4 }), old = from(ANN, 15, 0);
+  const bobs = Array.from({ length: 150 }, (_, n) => from(BOB, 1, n + 2)), anns = [from(ANN, 2, 0), from(ANN, 2, 1), from(ANN, 2, 2)];
+  said = [pinned, renamed, ...bobs, ...anns, old];
+  const bulk = () => sent(`/channels/${CHANNEL}/messages/bulk-delete`).at(-1);
+
+  assert.match(result(await command('purge', { amount: 100 }, staff)), /deleted 100 messages\./);
+  assert.deepEqual(bulk().body.messages, bobs.slice(0, 100).map((m) => m.id));
+  assert.match(decodeURIComponent(bulk().reason), /^\/purge by user/);
+  assert.match(result(await command('purge', { amount: 2, user: ANN }, staff)), /deleted 2 messages of <@/);
+  assert.deepEqual(bulk().body.messages, anns.slice(0, 2).map((m) => m.id));
+  // One message can't go through the bulk route, and the old one stays
+  said = [pinned, anns[2], old];
+  assert.match(result(await command('purge', { amount: 50 }, staff)), /deleted 1 message\./);
+  assert.equal(calls.filter((c) => c.method === 'DELETE' && c.path === `/channels/${CHANNEL}/messages/${anns[2].id}`).length, 1);
+  said = [pinned, renamed, old];
+  const before = calls.filter((c) => c.method === 'DELETE' || c.path.endsWith('bulk-delete')).length;
+  assert.match(result(await command('purge', { amount: 50 }, staff)), /nothing I can delete/);
+  assert.equal(calls.filter((c) => c.method === 'DELETE' || c.path.endsWith('bulk-delete')).length, before);
+  assert.equal(rows('dashboard_log').length, 3);
+  assert.equal(commandsFor(await readSettings(env)).find((c) => c.name === 'purge').default_member_permissions, String(1n << 13n));
 });

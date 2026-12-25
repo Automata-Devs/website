@@ -158,6 +158,27 @@ async function command(use: Use, kind: Kind, length?: number, wipe?: number) {
   return answer;
 }
 
+/** The most messages Discord gives or deletes at once. */
+const BATCH = 100;
+/** Notes from Discord itself that nobody can delete, such as a new channel name or the start of a thread. */
+const FIXED = [1, 2, 3, 4, 5, 21];
+/** The newest messages in the channel that can be deleted, at most `amount` and all from `user` if given. */
+async function deletable(use: Use, amount: number, user?: string) {
+  // Discord refuses to delete messages of more than 14 days old together
+  const oldest = Date.now() - 14 * 86400e3 + 60e3;
+  const ids: string[] = [];
+  let before = '';
+  // shortcut: looks at the newest 1,000 messages, look further when someone's messages are missed in a busy channel
+  for (let page = 0; page < 10 && ids.length < amount; page++) {
+    const found = await discord<{ id: string; type: number; author: { id: string }; pinned: boolean }[]>(use.env, 'GET', `/channels/${use.channel}/messages?limit=${BATCH}${before}`);
+    ids.push(...found.filter((m) => !m.pinned && !FIXED.includes(m.type) && (!user || m.author.id === user) && born(m.id) > oldest).map((m) => m.id));
+    const last = found.at(-1);
+    if (!last || found.length < BATCH || born(last.id) <= oldest) break;
+    before = `&before=${last.id}`;
+  }
+  return ids.slice(0, amount);
+}
+
 const commands: Command[] = [
   { name: 'warn', description: 'Warn a member', needs: permission.timeout, options: [userOption, { ...reasonOption, required: true }], run: (use) => slow(use, () => command(use, 'warn')) },
   { name: 'timeout', description: 'Stop a member from chatting for a while', needs: permission.timeout,
@@ -171,19 +192,17 @@ const commands: Command[] = [
   { name: 'unban', description: 'Lift a ban', needs: permission.ban, options: [{ type: 6, name: 'user', description: 'Who? Paste their user ID', required: true }, reasonOption], run: (use) => slow(use, () => command(use, 'unban')) },
   { name: 'cases', description: 'See the cases of a member', needs: permission.timeout, options: [userOption], run: async (use) => whisper(await history(use, who(use))) },
   { name: 'Show cases', type: 2, needs: permission.timeout, run: async (use) => whisper(await history(use, use.event.data.target_id!)) },
-  { name: 'clear', description: 'Delete the newest messages in this channel', needs: permission.messages,
-    options: [{ type: 4, name: 'amount', description: 'How many messages to look at', required: true, min_value: 1, max_value: 100 }, { type: 6, name: 'user', description: 'Only messages of this person' }],
+  { name: 'purge', description: 'Delete the newest messages in this channel', needs: permission.messages,
+    options: [{ type: 4, name: 'amount', description: 'How many messages to delete', required: true, min_value: 1, max_value: BATCH }, { type: 6, name: 'user', description: 'Only messages of this person' }],
     run: (use) => slow(use, async () => {
-      const found = await discord<{ id: string; author: { id: string }; pinned: boolean }[]>(use.env, 'GET', `/channels/${use.channel}/messages?limit=${use.values.amount}`);
-      // Discord refuses to delete messages of more than 14 days old together
-      const oldest = Date.now() - 14 * 86400e3 + 60e3;
-      const ids = found.filter((m) => !m.pinned && (!use.values.user || m.author.id === use.values.user) && born(m.id) > oldest).map((m) => m.id);
+      const ids = await deletable(use, Number(use.values.amount), use.values.user as string | undefined);
       if (!ids.length) throw new Problem('There’s nothing I can delete. Pinned messages and messages of more than 14 days old stay.');
-      const reason = `/clear by ${use.user.username}`;
+      const reason = `/purge by ${use.user.username}`;
       if (ids.length === 1) await discord(use.env, 'DELETE', `/channels/${use.channel}/messages/${ids[0]}`, undefined, reason);
       else await discord(use.env, 'POST', `/channels/${use.channel}/messages/bulk-delete`, { messages: ids }, reason);
-      await audit(use.env, use.user, 'bot', 'moderation', `Deleted ${ids.length} message${ids.length === 1 ? '' : 's'} in <#${use.channel}>`);
-      return card('trash', 'All clear', `I deleted ${ids.length} message${ids.length === 1 ? '' : 's'}. Pinned messages stay.`);
+      const count = `${ids.length} message${ids.length === 1 ? '' : 's'}`;
+      await audit(use.env, use.user, 'bot', 'moderation', `Deleted ${count}${use.values.user ? ` of ${use.picked.users?.[who(use)]?.username ?? `User ${who(use)}`}` : ''} in <#${use.channel}>`);
+      return card('trash', 'All clear', `I deleted ${count}${use.values.user ? ` of <@${who(use)}>` : ''}. Pinned messages and messages of more than 14 days old stay.`);
     }) },
   { name: 'slowmode', description: 'Limit how often members can write in this channel', needs: permission.channels,
     options: [{ type: 4, name: 'seconds', description: 'Time between messages. 0 switches it off', required: true, min_value: 0, max_value: 21600 }],

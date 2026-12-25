@@ -72,7 +72,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 | --- | --- |
 | Everyone | `/help` `/projects` `/links` `/server` `/user` `/faq` `/roles` `/poll` `/remind` `/reminders` `/afk` |
 | Community | `/suggest` `/rank` `/leaderboard` `/giveaway` `/announce`, starboard, welcome messages, project updates |
-| Moderation | `/warn` `/timeout` `/kick` `/ban` `/unban` `/cases` `/clear` `/slowmode`, message reports, tickets, server log, AutoMod |
+| Moderation | `/warn` `/timeout` `/kick` `/ban` `/unban` `/cases` `/purge` `/slowmode`, message reports, tickets, server log, AutoMod |
 | Staff | `/settings` `/panel` `/fire` `/loa request`, staff applications |
 
 - **Settings:** `src/lib/settings.ts` lists every setting with its default. `/settings` in Discord and the staff dashboard both draw their forms from it, and `worker/settings.ts` checks and saves. Add a field there and it shows up in both.
