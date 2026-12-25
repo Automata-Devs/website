@@ -1,10 +1,9 @@
 "use client";
 
-import { animate, motion, useInView, useMotionValue, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { animate, motion, useInView, useMotionValue, useReducedMotion, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useId, useRef } from "react";
-import { shapes } from "@/components/logo";
 
-/** The star's flight. It writes the parts that are marked, one after another, and ends on the corner. */
+/** The way of the pencil's tip. It writes the parts that are marked, one after another, and rests on the sheet. */
 const flightPath = [
   { d: "M20 420C-20 200 80 130 190 165" },
   { d: "M190 165L330 165", writes: true },
@@ -14,13 +13,13 @@ const flightPath = [
   { d: "M190 345L400 345", writes: true },
   { d: "M400 345C460 345 190 390 190 435" },
   { d: "M190 435L228 473L312 388", writes: true },
-  { d: "M312 388C480 230 620 330 620 200C620 120 560 90 505 75" },
+  { d: "M312 388C400 290 560 330 530 420C510 480 450 470 425 445" },
 ];
 const route = flightPath.map(({ d }, i) => (i ? d.replace(/^M[-\d. ]+/, "") : d)).join("");
 const written = flightPath.flatMap(({ d, writes }, i) => (writes ? [{ d, i }] : []));
-const home = { x: 505, y: 75 };
-/** Where the star sits in the logo, to move it from there. */
-const inLogo = { x: 852.5, y: 459.5 };
+const home = { x: 425, y: 445 };
+/** Points down, with its tip at 0 0. */
+const pencil = "M-34 -74L-7 -12Q0 2 7 -12L34 -74V-226H-34ZM-34 -246H34V-268A22 22 0 0 0 12 -290H-12A22 22 0 0 0 -34 -268Z";
 /** Three soft corners and one hard one, like our icons. */
 const sheet = "M204 40H436A84 84 0 0 1 520 124V456A84 84 0 0 1 436 540H130A10 10 0 0 1 120 530V124A84 84 0 0 1 204 40Z";
 
@@ -33,7 +32,7 @@ function Written({ d, i, flight, ends }: { d: string; i: number; flight: MotionV
   return <motion.path d={d} fill="none" stroke="#000" strokeWidth={40} style={{ pathLength: drawn, opacity }} />;
 }
 
-/** An application that the star from the logo fills in, before it settles on the corner. The home page has the logo itself here. */
+/** An application that a pencil fills in, before it comes to rest. The home page has the logo itself here. */
 export function ApplicationFigure({ className }: { className?: string }) {
   const id = useId();
   const still = useReducedMotion();
@@ -43,7 +42,6 @@ export function ApplicationFigure({ className }: { className?: string }) {
   /** How far along the flight each part ends. */
   const ends = useRef(flightPath.map((_, i) => i + 1));
   const flight = useMotionValue(0);
-  const { scrollY } = useScroll();
 
   useEffect(() => {
     let sum = 0;
@@ -62,24 +60,25 @@ export function ApplicationFigure({ className }: { className?: string }) {
   }, [still, seen, flight]);
 
   const point = (t: number) => routeRef.current?.getPointAtLength(t * ends.current[ends.current.length - 1]) ?? home;
-  const x = useTransform(flight, (t) => point(t).x - home.x);
-  const y = useTransform(flight, (t) => point(t).y - home.y);
-  const scale = useTransform(flight, [0, 0.06, 0.72, 1], [0, 0.62, 0.62, 1.5]);
-  const halo = useTransform(scale, (s) => s * 1.4);
-  const rotate = useTransform(() => flight.get() * 360 + (still ? 0 : Math.min(scrollY.get() / 5, 180)));
-  const place = `translate(${home.x - inLogo.x} ${home.y - inLogo.y})`;
+  const x = useTransform(flight, (t) => point(t).x);
+  const y = useTransform(flight, (t) => point(t).y);
+  const scale = useTransform(flight, [0, 0.06, 0.85, 1], [0, 0.8, 0.8, 1.2]);
+  // Rocks a little while it writes.
+  const rotate = useTransform(flight, (t) => 40 + 7 * Math.sin(t * 50) * (1 - t));
+  // Turns around the tip.
+  const place = { x, y, rotate, scale, originX: 0.5, originY: 1 };
 
   return (
-    <svg ref={svgRef} aria-hidden viewBox="60 -40 570 590" fill="currentColor" className={`overflow-visible ${className}`}>
+    <svg ref={svgRef} aria-hidden viewBox="100 20 590 540" fill="currentColor" className={`overflow-visible ${className}`}>
       <path ref={routeRef} d={route} fill="none" />
       <mask id={id} maskUnits="userSpaceOnUse" x="-100" y="-150" width="900" height="800">
         <rect x="-100" y="-150" width="900" height="800" fill="#fff" />
         {written.map((part) => <Written key={part.i} {...part} flight={flight} ends={ends} />)}
-        <g transform={place}><motion.path d={shapes.star} fill="#000" style={{ x, y, rotate, scale: halo }} /></g>
+        <motion.path d={pencil} fill="#000" stroke="#000" strokeWidth={34} strokeLinejoin="round" style={place} />
       </mask>
       <g className="fade-up" style={{ animationDuration: "1s", animationTimingFunction: "ease-out" }}>
         <path d={sheet} mask={`url(#${id})`} />
-        <g transform={place}><motion.path d={shapes.star} style={{ x, y, rotate, scale }} /></g>
+        <motion.path d={pencil} style={place} />
       </g>
     </svg>
   );
