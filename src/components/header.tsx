@@ -30,7 +30,6 @@ export function Header() {
           <MenuGroup title="Staff">
             <MenuLink href="/roles" icon="roles">Staff roles</MenuLink>
             <MenuLink href="/staff" icon="apply">Staff application</MenuLink>
-            <MenuLink href="/dashboard" icon="lock">Staff dashboard</MenuLink>
           </MenuGroup>
           <MenuGroup beside>
             <MenuLink href="/impressum">Impressum</MenuLink>

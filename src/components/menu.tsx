@@ -46,12 +46,13 @@ export const MenuGroup = ({ title, beside, children }: { title?: string; beside?
   </div>
 );
 
-/** A filled row with an arrow, so it reads as a button. Goes in a MenuGroup, on a dark background. `here` marks the current page, by default the one at `href`. */
-export function MenuLink({ href, icon, here, children }: { href: string; icon?: IconName; here?: boolean; children: React.ReactNode }) {
+/** A filled row with an arrow, so it reads as a button. Goes in a MenuGroup, on a dark background. `here` marks the current page, by default the one at `href`. `plain` makes it a normal link, for a place the Worker answers or a #section. */
+export function MenuLink({ href, icon, here, plain, children }: { href: string; icon?: IconName; here?: boolean; plain?: boolean; children: React.ReactNode }) {
   const path = usePathname();
+  const A = plain ? "a" : Link;
   return (
     <li>
-      <Link
+      <A
         href={href}
         aria-current={(here ?? path === href) ? "page" : undefined}
         className="group flex min-h-12 items-center gap-3 rounded-2xl bg-card px-4 font-bold transition-[background-color,color,scale] duration-300 ease-glide hover:bg-border active:scale-97 active:duration-100 aria-[current]:bg-foreground aria-[current]:text-background"
@@ -59,7 +60,7 @@ export function MenuLink({ href, icon, here, children }: { href: string; icon?: 
         {icon && <Icon name={icon} />}
         <span className="grow">{children}</span>
         <Icon name="arrow" className="size-4 transition-[translate] duration-300 ease-glide group-hover:translate-x-1 group-aria-[current]:hidden" />
-      </Link>
+      </A>
     </li>
   );
 }
