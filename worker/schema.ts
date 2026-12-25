@@ -1,0 +1,37 @@
+import type { Env } from './env.ts';
+
+// Every table except `applications`, which is older. Only ever add to this list: it runs against the live database.
+const tables = [
+  'CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT, updated_at INTEGER)',
+  // Who changed what on the dashboard.
+  'CREATE TABLE IF NOT EXISTS dashboard_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, user_id TEXT NOT NULL, name TEXT NOT NULL, area TEXT NOT NULL, feature TEXT NOT NULL, fields TEXT NOT NULL)',
+  // What the bot remembers for itself, such as the ids of its emojis.
+  'CREATE TABLE IF NOT EXISTS bot_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  // Things to do later: reminders, the end of a giveaway or ban, and drafts that expire.
+  'CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, at INTEGER NOT NULL, user_id TEXT, data TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)',
+  'CREATE INDEX IF NOT EXISTS jobs_at ON jobs (at)',
+  'CREATE TABLE IF NOT EXISTS cases (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, moderator_id TEXT NOT NULL, until INTEGER, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS cases_user ON cases (user_id, at)',
+  'CREATE TABLE IF NOT EXISTS levels (user_id TEXT PRIMARY KEY, xp INTEGER NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS levels_xp ON levels (xp)',
+  "CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, thread_id TEXT, claimed_by TEXT, status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS tickets_open ON tickets (user_id) WHERE status = 'open'",
+  "CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reason TEXT, decided_by TEXT, at INTEGER NOT NULL)",
+  'CREATE TABLE IF NOT EXISTS votes (suggestion_id INTEGER NOT NULL, user_id TEXT NOT NULL, vote INTEGER NOT NULL, PRIMARY KEY (suggestion_id, user_id))',
+  "CREATE TABLE IF NOT EXISTS giveaways (id INTEGER PRIMARY KEY AUTOINCREMENT, prize TEXT NOT NULL, winners INTEGER NOT NULL, ends_at INTEGER NOT NULL, host_id TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT, status TEXT NOT NULL DEFAULT 'open', won_by TEXT NOT NULL DEFAULT '[]')",
+  'CREATE TABLE IF NOT EXISTS giveaway_entries (giveaway_id INTEGER NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (giveaway_id, user_id))',
+  'CREATE TABLE IF NOT EXISTS starred (message_id TEXT PRIMARY KEY)',
+];
+
+const done = new WeakMap<object, Promise<unknown>>();
+
+/** Creates the tables that are missing, once per running copy of the Worker. Await it before the first query. */
+export function ready(env: Pick<Env, 'DB'>) {
+  let work = done.get(env.DB);
+  if (!work) {
+    work = env.DB.batch(tables.map((sql) => env.DB.prepare(sql)));
+    done.set(env.DB, work);
+    work.catch(() => done.delete(env.DB));
+  }
+  return work;
+}

@@ -1,0 +1,161 @@
+import { guide, parts, type Role as Guide } from '../../src/lib/roles.ts';
+import { API, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeRole, type Role } from '../discord.ts';
+import type { Env } from '../env.ts';
+import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
+import { card, EPHEMERAL, input, label, type Component } from './ui.ts';
+
+// Where the staff application starts on the website.
+const START = '/staff';
+const words = (content: string, components: Component[] = [], extra = {}) => ({ content, components, allowed_mentions: { parse: [] }, ...extra });
+export const guideText = (r: Guide) => `**${r.name}:** ${r.about}\n${parts.map(([key, title]) => `\n**${title}**\n${r[key]!.map((l) => `- ${l}`).join('\n')}`).join('\n')}`;
+const no = (why: string) => show(card('error', 'That didn’t work', why));
+const unblockRow = (id: string) => [{ type: 1, components: [{ type: 2, style: 2, label: 'Remove from blacklist', custom_id: `unblock:${id}` }] }];
+
+/** Posts a new application in the staff channel. The answers are only there, never in the database. */
+export async function postApplication(env: Env, channel: string, id: string, user: { id: string; username: string }, role: string, fields: object[]) {
+  await post(env, channel, words(`New staff application from <@${user.id}>`, [{ type: 1, components: [
+    { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}` },
+    { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}` },
+  ] }], { embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields }] }));
+  return () => dm(env, user.id, words(`Thanks for applying to the **Automata Devs** staff team! We’ve received your application. I’ll message you here when there’s a decision.\n\nThis is the role you applied for.\n\n${guideText(guide(role)!)}\n\nAll roles: <${env.ORIGIN}/roles>`));
+}
+
+/** Why the bot can't give or take the role, or undefined when it can. */
+const locked = (env: Env, role?: Role) => {
+  if (role?.managed || role?.id === env.GUILD_ID) return 'Discord doesn’t let anyone give or take it';
+  if (BigInt(role?.permissions ?? -1) & permission.admin) return 'it has Administrator';
+};
+
+/** Whether the role is above the bot's own highest role. */
+async function above(env: Env, role: Role) {
+  try {
+    const check = Promise.all([memberOf(env, env.DISCORD_CLIENT_ID), guildOf(env)]);
+    // A form has to be answered within 3 seconds
+    const [me, guild] = await Promise.race([check, new Promise<never>((_, fail) => setTimeout(() => fail(new Error('role check is slow')), 1500))]);
+    return role.position >= rank(guild, me.roles);
+  } catch (error) {
+    // Discord refuses such a role itself, and then the staff member gets a note
+    console.warn(String(error));
+    return false;
+  }
+}
+
+/** Runs /fire and returns the private answer for the person who used it. */
+async function fire(use: Use): Promise<Component> {
+  const { env, values, picked: { users = {}, members = {}, roles = {} } } = use;
+  const id = String(values.user), given = values.role as string | undefined, target = `<@${id}>`;
+  if (id === use.user.id) throw new Problem('You can’t fire yourself.');
+  if (users[id]?.bot) throw new Problem('That’s a bot.');
+  if (BigInt(members[id]?.permissions ?? 0) & permission.admin) throw new Problem(`${target} has Administrator, so I won’t touch their roles. Remove them by hand.`);
+  const why = given && locked(env, roles[given]);
+  if (why) throw new Problem(`I can’t take <@&${given}>, because ${why}.`);
+
+  const current = await env.DB.prepare("SELECT id, decision, role_id FROM applications WHERE user_id = ? AND (decision IS NULL OR (decision <> 'denied' AND decision <> 'fired'))").bind(id).first<{ id: string; decision: string | null; role_id: string | null }>();
+  if (current && !current.decision) throw new Problem(`${target} has an open application. Decide on that one first.`);
+  const roleId = given ?? (current?.decision === 'approved' ? current.role_id : null);
+  // Approved before roles were saved: take them off the team, and leave their roles to the staff
+  if (!roleId && current?.decision !== 'approved') throw new Problem(`${target} isn’t on the team as far as I know. To remove them anyway, run the command again and fill in \`role\`.`);
+
+  const reason = (values.reason as string | undefined)?.trim();
+  if (roleId) {
+    await takeRole(env, id, roleId, `Removed from staff by ${use.user.username}`).catch((error) => {
+      // 404: they already left the server
+      if (error instanceof DiscordError && error.status === 404) return;
+      throw new Problem(`I couldn’t take <@&${roleId}> from ${target}, so I changed nothing. I need the Manage Roles permission, and my own role must be above that role.`);
+    });
+  }
+
+  const again = values.can_apply_again !== false;
+  const status = again ? 'fired' : 'fired_blocked';
+  const key = current?.id ?? `fire-${use.event.id}`;
+  await (current
+    ? env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ? WHERE id = ?').bind(status, use.user.id, key)
+    : env.DB.prepare('INSERT INTO applications (decision, decided_by, id, user_id) VALUES (?, ?, ?, ?)').bind(status, use.user.id, key, id)).run();
+
+  const because = reason ? `\n**Reason:** ${reason}` : '';
+  const logged = await post(env, use.settings.applications.channel, words(
+    `${target} was **removed from the team** by <@${use.user.id}>\nRole taken: ${roleId ? `<@&${roleId}>` : 'none'}\nCan apply again: ${again ? 'yes' : 'no'}${because}`,
+    again ? [] : unblockRow(key),
+  )).catch((error) => { console.error(error); return null; });
+  const told = await dm(env, id, words(`You’ve been removed from the **Automata Devs** staff team. ${again ? `You’re welcome to apply again: ${env.ORIGIN}${START}` : 'You can’t apply again. If you think this is a mistake, contact a moderator in the server.'}${reason ? `\n${because}` : ''}`)).catch(() => null);
+  const kept = (members[id]?.roles ?? []).map((r) => `<@&${r}>`).join(' ');
+  return card('check', 'Off the team', `${target} is off the team.${!roleId && kept ? ` I didn’t take a role, because I don’t know which one was for staff. They still have: ${kept}. Remove the staff role by hand.` : ''}${told ? '' : ' I couldn’t DM them, so please tell them yourself.'}${logged ? '' : ' I couldn’t post this in the staff channel.'}`);
+}
+
+/** Approve and deny are a button first and a form after that, with the same id. */
+async function decide(use: Use, action: 'approve' | 'deny'): Promise<Answer> {
+  const { env, event } = use;
+  const id = use.args.join(':');
+  if (!use.can(permission.server)) return no('You need the Manage Server permission to decide on applications.');
+  // Approving gives a role, so it also takes Administrator or Manage Roles
+  if (action === 'approve' && !use.can(permission.roles)) return no('You need the Manage Roles permission to approve, because approving gives a role.');
+
+  if (event.type === 3) {
+    return form(`${action}:${id}`, action === 'approve' ? 'Approve application' : 'Deny application', [
+      action === 'approve'
+        ? label('Role', { type: 6, custom_id: 'role', placeholder: 'Choose a role' }, 'They get this role right away.')
+        : label('Can they apply again?', { type: 21, custom_id: 'again', options: [
+          { label: 'Yes, they can apply again', value: 'yes', default: true },
+          { label: 'No, blacklist them', value: 'no', description: 'They can’t send another application.' },
+        ] }),
+      label('Reason (optional)', input('reason', { long: true, max: 1000, optional: true }), 'The applicant sees this in their DM.'),
+    ]);
+  }
+
+  const reason = (use.values.reason as string | undefined)?.trim();
+  const roleId = (use.values.role as string[] | undefined)?.[0];
+  const role = roleId ? use.picked.roles?.[roleId] : undefined;
+  if (action === 'approve') {
+    if (!role) return no('Choose a role first.');
+    const why = locked(env, role) ?? ((await above(env, role)) ? 'it’s above my own role. Move my role above it in Server Settings > Roles, or choose another role' : undefined);
+    if (why) return no(`I can’t give **${role.name}**, because ${why}.`);
+  }
+  // [value]: forms that were opened before the last update still answer with a list
+  const status = action === 'approve' ? 'approved' : [use.values.again].flat()[0] === 'no' ? 'blacklisted' : 'denied';
+  const row = await env.DB.prepare('UPDATE applications SET decision = ?, decided_by = ?, role = ?, role_id = ? WHERE id = ? AND decision IS NULL RETURNING user_id').bind(status, use.user.id, role?.name ?? null, role ? roleId! : null, id).first<{ user_id: string }>();
+  if (!row) return no('Someone already decided on this application.');
+
+  const text = {
+    approved: `Good news! Your application to the **Automata Devs** staff team was **approved**. Your role is **${role?.name}**. The team will contact you with the next steps.`,
+    denied: `Your application to the **Automata Devs** staff team wasn’t accepted this time. It’s not the end of the world! You can improve your answers and apply again: ${env.ORIGIN}${START}`,
+    blacklisted: 'Your application to the **Automata Devs** staff team was **denied**, and you can’t apply again. If you think this is a mistake, contact a moderator in the server.',
+  }[status] + (reason ? `\n\n**Reason:** ${reason}` : '')
+    + (role ? `\n\n${guide(role.name) ? guideText(guide(role.name)!) : `What each role does: <${env.ORIGIN}/roles>`}` : '');
+  const note = (content: string) => fetch(`${API}/webhooks/${env.DISCORD_CLIENT_ID}/${event.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(words(content, [], { flags: EPHEMERAL })) });
+  use.later((async () => {
+    if (role) {
+      await giveRole(env, row.user_id, roleId!, `Staff application approved by ${use.user.username}`).catch(async (error) => {
+        console.error(error);
+        await note(`I couldn’t give <@${row.user_id}> the role <@&${roleId}>. Please give it by hand. I need the Manage Roles permission, and my own role must be above that role in the server settings.`);
+      });
+    }
+    if (!(await dm(env, row.user_id, words(text)).catch(() => null))) await note(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
+  })());
+  const outcome = { approved: `**approved** as <@&${roleId}>`, denied: '**denied**', blacklisted: '**denied and blacklisted**' }[status];
+  return { type: 7, data: words(`Application from <@${row.user_id}> ${outcome} by <@${use.user.id}>${reason ? `\n**Reason:** ${reason}` : ''}`, status === 'blacklisted' ? unblockRow(id) : [], { embeds: event.message!.embeds }) };
+}
+
+export const applications: Part = {
+  id: 'applications',
+  // Closing the form must not stop staff from deciding on what is already there
+  on: () => true,
+  commands: [{
+    name: 'fire', description: 'Remove someone from the staff team', needs: permission.server | permission.roles,
+    options: [
+      { type: 6, name: 'user', description: 'Who to remove', required: true },
+      { type: 5, name: 'can_apply_again', description: 'Can they apply again? Default: yes' },
+      { type: 3, name: 'reason', description: 'They see this in their DM', max_length: 1000 },
+      { type: 8, name: 'role', description: 'Role to take away. Only needed if this bot didn’t give it' },
+    ],
+    run: (use) => slow(use, () => fire(use)),
+  }],
+  actions: {
+    approve: (use) => decide(use, 'approve'),
+    deny: (use) => decide(use, 'deny'),
+    unblock: async (use) => {
+      if (!use.can(permission.server)) return no('You need the Manage Server permission to decide on applications.');
+      const freed = await use.env.DB.prepare("UPDATE applications SET decision = CASE decision WHEN 'fired_blocked' THEN 'fired' ELSE 'denied' END WHERE id = ? AND decision IN ('blacklisted', 'fired_blocked') RETURNING user_id").bind(use.args.join(':')).first();
+      return freed ? { type: 7, data: words(`${use.event.message!.content}\n**Removed from the blacklist** by <@${use.user.id}>`, [], { embeds: use.event.message!.embeds }) } : no('This person isn’t on the blacklist anymore.');
+    },
+  },
+};

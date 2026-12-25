@@ -1,0 +1,161 @@
+import type { Settings } from '../../src/lib/settings.ts';
+import { discord, DiscordError, guildOf, memberOf, permission, rank } from '../discord.ts';
+import type { Env } from '../env.ts';
+import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
+import { born, button, card, cut, duration, DURATION, line, message, plain, quote, row, text, when, type Component } from './ui.ts';
+
+type Kind = 'warn' | 'timeout' | 'untimeout' | 'kick' | 'ban' | 'unban';
+type Case = { id: number; user_id: string; kind: Kind; reason: string | null; moderator_id: string; until: number | null; at: number };
+const said: Record<Kind, string> = { warn: 'warned', timeout: 'timed out', untimeout: 'no longer timed out', kick: 'kicked', ban: 'banned', unban: 'unbanned' };
+const MONTH = 30 * 86400e3;
+const reasonOption = { type: 3, name: 'reason', description: 'Why? The member can see this', max_length: 400 };
+const userOption = { type: 6, name: 'user', description: 'Who?', required: true };
+
+const caseText = (c: Case) => `**#${c.id}**  ${said[c.kind][0].toUpperCase()}${said[c.kind].slice(1)}${c.until ? ` until ${when(c.until, 'f')}` : ''}  ·  ${when(c.at)} by <@${c.moderator_id}>${c.reason ? `\n${quote(cut(c.reason, 200))}` : ''}`;
+
+/** Saves a case and shows it to staff. */
+async function record(env: Env, s: Settings, c: Omit<Case, 'id' | 'at'>): Promise<Case> {
+  const saved = (await env.DB.prepare('INSERT INTO cases (user_id, kind, reason, moderator_id, until, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *').bind(c.user_id, c.kind, c.reason, c.moderator_id, c.until, Date.now()).first<Case>())!;
+  if (s.moderation.channel) await post(env, s.moderation.channel, message(card('gavel', `Case ${saved.id}`, `<@${c.user_id}> was **${said[c.kind]}** by <@${c.moderator_id}>${c.until ? ` until ${when(c.until, 'f')}` : ''}${c.reason ? `\n${quote(c.reason)}` : ''}\n-# ${c.user_id}`))).catch((error) => console.error('case channel', error));
+  return saved;
+}
+
+/** Whether this person may act on that member, and whether the bot can. */
+async function allowed(use: Use, target: string) {
+  const { env } = use;
+  if (target === use.user.id) throw new Problem('You can’t do that to yourself.');
+  if (target === env.DISCORD_CLIENT_ID) throw new Problem('I’d rather not.');
+  const member = use.picked.members?.[target];
+  const [guild, me] = await Promise.all([guildOf(env), memberOf(env, env.DISCORD_CLIENT_ID)]);
+  if (target === guild.owner_id) throw new Problem('That’s the owner of the server.');
+  if (!member) return undefined;
+  const theirs = rank(guild, member.roles);
+  if (use.user.id !== guild.owner_id && rank(guild, use.member.roles) <= theirs) throw new Problem('Their highest role is as high as yours or higher.');
+  return { outranked: rank(guild, me.roles) <= theirs, admin: !!(BigInt(member.permissions ?? 0) & permission.admin) };
+}
+
+async function act(use: Use, kind: Kind, target: string, reason: string | null, length?: number, wipe = 0): Promise<Component> {
+  const { env, settings } = use;
+  const found = kind === 'unban' ? undefined : await allowed(use, target);
+  if (!found && !['ban', 'unban'].includes(kind)) throw new Problem('They aren’t in this server.');
+  if (found?.outranked && kind !== 'warn') throw new Problem('Their highest role is above mine. Move my role up in Server Settings, Roles.');
+  if (found?.admin && kind === 'timeout') throw new Problem('Discord doesn’t allow a timeout for administrators.');
+  const until = length ? Date.now() + length : null;
+  const base = `/guilds/${env.GUILD_ID}`;
+  const audit = `${use.user.username}: ${reason ?? 'no reason'}`;
+
+  // Before a kick or ban, because afterwards the bot can't reach them anymore
+  const told = settings.moderation.dm && found && !use.picked.users?.[target]?.bot
+    ? await dm(env, target, message(card('gavel', `You were ${said[kind]}`, `This happened in **Automata Devs**${until ? ` and ends ${when(until)}` : ''}.${reason ? `\n${quote(reason)}` : ''}`))).catch(() => null) : null;
+  try {
+    if (kind === 'timeout' || kind === 'untimeout') await discord(env, 'PATCH', `${base}/members/${target}`, { communication_disabled_until: until && new Date(until).toISOString() }, audit);
+    if (kind === 'kick') await discord(env, 'DELETE', `${base}/members/${target}`, undefined, audit);
+    if (kind === 'ban') await discord(env, 'PUT', `${base}/bans/${target}`, { delete_message_seconds: wipe * 3600 }, audit);
+    if (kind === 'unban') await discord(env, 'DELETE', `${base}/bans/${target}`, undefined, audit);
+  } catch (error) {
+    // It didn't happen, so take the message back
+    if (told) await discord(env, 'DELETE', `/channels/${told.channel_id}/messages/${told.id}`).catch(() => {});
+    if (kind === 'unban' && error instanceof DiscordError && error.status === 404) throw new Problem('They aren’t banned.');
+    throw error;
+  }
+  // A new ban or an unban replaces the planned end of an older ban
+  if (kind === 'ban' || kind === 'unban') await env.DB.prepare("DELETE FROM jobs WHERE kind = 'unban' AND user_id = ?").bind(target).run();
+  if (kind === 'ban' && until) await plan(env, 'unban', until, {}, target);
+
+  const saved = await record(env, settings, { user_id: target, kind, reason, moderator_id: use.user.id, until });
+  const more = kind === 'warn' ? await escalate(use, target, found!.outranked || found!.admin) : '';
+  const silent = settings.moderation.dm && found && !told && kind !== 'untimeout' ? '\n-# I couldn’t DM them.' : '';
+  return card('gavel', `Case ${saved.id}`, `<@${target}> is **${said[kind]}**${until ? ` until ${when(until, 'f')}` : ''}.${more}${silent}`);
+}
+
+/** Enough warnings in 30 days become a timeout. */
+async function escalate(use: Use, target: string, immune: boolean) {
+  const { env, settings: { moderation }, settings } = use;
+  const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND kind = 'warn' AND at > ?").bind(target, Date.now() - MONTH).first<{ n: number }>())!;
+  const count = `\nThat’s warning ${n} in 30 days.`;
+  if (!moderation.warnings || n % moderation.warnings || immune) return count;
+  const until = Date.now() + moderation.minutes * 60e3;
+  try {
+    await discord(env, 'PATCH', `/guilds/${env.GUILD_ID}/members/${target}`, { communication_disabled_until: new Date(until).toISOString() }, `${n} warnings`);
+  } catch (error) {
+    console.error('automatic timeout', error);
+    return `${count} I couldn’t give the automatic timeout.`;
+  }
+  await record(env, settings, { user_id: target, kind: 'timeout', reason: `${n} warnings in 30 days`, moderator_id: env.DISCORD_CLIENT_ID, until });
+  return `${count} They also got a timeout until ${when(until, 'f')}.`;
+}
+
+const PAGE = 5;
+async function history(use: Use, target: string, page = 0): Promise<Component> {
+  const { results } = await use.env.DB.prepare('SELECT * FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?').bind(target, PAGE + 1, page * PAGE).all<Case>();
+  if (!results.length && !page) return card('check', 'A clean record', `<@${target}> has no cases.`);
+  const shown = results.slice(0, PAGE);
+  return card('gavel', 'Cases', `<@${target}>  ·  page ${page + 1}`, [line(), text(shown.map(caseText).join('\n\n') || 'Nothing here.'),
+    ...(use.can(permission.server) && shown.length ? [row({ type: 3, custom_id: `case-delete:${target}:${page}`, placeholder: 'Delete a case', options: shown.map((c) => ({ label: `Delete case ${c.id}`, value: String(c.id), description: cut(`${said[c.kind]}${c.reason ? `: ${c.reason}` : ''}`, 100) })) })] : []),
+    ...(page || results.length > PAGE ? [row(button(`cases:${target}:${page - 1}`, 'Newer', 'plain', undefined, !page), button(`cases:${target}:${page + 1}`, 'Older', 'plain', undefined, results.length <= PAGE))] : [])]);
+}
+
+const why = (use: Use) => (use.values.reason as string | undefined)?.trim() || null;
+const who = (use: Use) => String(use.values.user);
+function lengthOf(use: Use, max?: number) {
+  const typed = use.values.length as string | undefined;
+  if (!typed) return undefined;
+  const ms = duration(typed, max);
+  if (!ms) throw new Problem(`${DURATION}${max ? ' Discord allows at most 28 days.' : ''}`);
+  return ms;
+}
+
+const commands: Command[] = [
+  { name: 'warn', description: 'Warn a member', needs: permission.timeout, options: [userOption, { ...reasonOption, required: true }], run: (use) => slow(use, () => act(use, 'warn', who(use), why(use))) },
+  { name: 'timeout', description: 'Stop a member from chatting for a while', needs: permission.timeout,
+    options: [userOption, { type: 3, name: 'length', description: 'Such as 30m, 2h or 7d. Leave empty to end their timeout' }, reasonOption],
+    run: (use) => slow(use, async () => { const length = lengthOf(use, 28 * 86400e3); return act(use, length ? 'timeout' : 'untimeout', who(use), why(use), length); }) },
+  { name: 'kick', description: 'Remove a member. They can come back', needs: permission.kick, options: [userOption, reasonOption], run: (use) => slow(use, () => act(use, 'kick', who(use), why(use))) },
+  { name: 'ban', description: 'Ban someone, for good or for a while', needs: permission.ban,
+    options: [userOption, { type: 3, name: 'length', description: 'Such as 7d. Leave empty for good' }, reasonOption,
+      { type: 4, name: 'delete_messages', description: 'Also delete their messages', choices: [{ name: 'From the last hour', value: 1 }, { name: 'From the last day', value: 24 }, { name: 'From the last 7 days', value: 168 }] }],
+    run: (use) => slow(use, async () => act(use, 'ban', who(use), why(use), lengthOf(use), Number(use.values.delete_messages ?? 0))) },
+  { name: 'unban', description: 'Lift a ban', needs: permission.ban, options: [{ type: 6, name: 'user', description: 'Who? Paste their user ID', required: true }, reasonOption], run: (use) => slow(use, () => act(use, 'unban', who(use), why(use))) },
+  { name: 'cases', description: 'See the cases of a member', needs: permission.timeout, options: [userOption], run: async (use) => whisper(await history(use, who(use))) },
+  { name: 'Show cases', type: 2, needs: permission.timeout, run: async (use) => whisper(await history(use, use.event.data.target_id!)) },
+  { name: 'clear', description: 'Delete the newest messages in this channel', needs: permission.messages,
+    options: [{ type: 4, name: 'amount', description: 'How many messages to look at', required: true, min_value: 1, max_value: 100 }, { type: 6, name: 'user', description: 'Only messages of this person' }],
+    run: (use) => slow(use, async () => {
+      const found = await discord<{ id: string; author: { id: string }; pinned: boolean }[]>(use.env, 'GET', `/channels/${use.channel}/messages?limit=${use.values.amount}`);
+      // Discord refuses to delete messages of more than 14 days old together
+      const oldest = Date.now() - 14 * 86400e3 + 60e3;
+      const ids = found.filter((m) => !m.pinned && (!use.values.user || m.author.id === use.values.user) && born(m.id) > oldest).map((m) => m.id);
+      if (!ids.length) throw new Problem('There’s nothing I can delete. Pinned messages and messages of more than 14 days old stay.');
+      const audit = `/clear by ${use.user.username}`;
+      if (ids.length === 1) await discord(use.env, 'DELETE', `/channels/${use.channel}/messages/${ids[0]}`, undefined, audit);
+      else await discord(use.env, 'POST', `/channels/${use.channel}/messages/bulk-delete`, { messages: ids }, audit);
+      return card('check', 'All clear', `I deleted ${ids.length} message${ids.length === 1 ? '' : 's'}. Pinned messages stay.`);
+    }) },
+  { name: 'slowmode', description: 'Limit how often members can write in this channel', needs: permission.channels,
+    options: [{ type: 4, name: 'seconds', description: 'Time between messages. 0 switches it off', required: true, min_value: 0, max_value: 21600 }],
+    run: (use) => slow(use, async () => {
+      const seconds = Number(use.values.seconds);
+      await discord(use.env, 'PATCH', `/channels/${use.channel}`, { rate_limit_per_user: seconds }, `/slowmode by ${use.user.username}`);
+      return card('pending', seconds ? 'Slowmode is on' : 'Slowmode is off', seconds ? `Members can send one message every ${seconds} seconds here.` : 'Members can write as often as they like here.');
+    }) },
+];
+
+export const moderation: Part = {
+  id: 'moderation', commands,
+  actions: {
+    cases: async (use) => (use.can(permission.timeout) ? { type: 7, data: message(await history(use, use.args[0], Math.max(0, Number(use.args[1]) || 0))) } : whisper(card('lock', 'Staff only'))),
+    'case-delete': async (use) => {
+      if (!use.can(permission.server)) return whisper(card('lock', 'You can’t delete cases', 'That needs the Manage Server permission.'));
+      const [target, page] = use.args;
+      const gone = await use.env.DB.prepare('DELETE FROM cases WHERE id = ? AND user_id = ? RETURNING *').bind(Number(use.event.data.values![0]), target).first<Case>();
+      if (gone && use.settings.moderation.channel) use.later(post(use.env, use.settings.moderation.channel, message(card('gavel', `Case ${gone.id} was deleted`, `<@${use.user.id}> deleted it. <@${target}> was ${said[gone.kind]}${gone.reason ? ` for: ${plain(gone.reason)}` : ''}.`))).catch((error) => console.error(error)));
+      return { type: 7, data: message(await history(use, target, Number(page) || 0)) };
+    },
+  },
+  jobs: {
+    unban: async ({ env, settings }, _data: object, job) => {
+      await discord(env, 'DELETE', `/guilds/${env.GUILD_ID}/bans/${job.user_id}`, undefined, 'The ban ended').catch((error) => { if (error.status !== 404) throw error; });
+      await record(env, settings, { user_id: job.user_id!, kind: 'unban', reason: 'The ban ended', moderator_id: env.DISCORD_CLIENT_ID, until: null });
+    },
+  },
+};
