@@ -98,5 +98,5 @@ const de: Clause[] = [
 ];
 
 export default function Privacy() {
-  return <LegalPage title={["Privacy"]} en={{ title: "Privacy policy", clauses: en }} de={{ title: "Datenschutzerklärung", clauses: de }} />;
+  return <LegalPage title="Privacy" en={{ title: "Privacy policy", clauses: en }} de={{ title: "Datenschutzerklärung", clauses: de }} />;
 }

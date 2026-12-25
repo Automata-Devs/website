@@ -1,31 +1,31 @@
 "use client";
 
+import { Accordion } from "@base-ui/react/accordion";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
-import { Seen } from "@/components/seen";
-import { RoleGuide } from "@/components/staff-page";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { RoleGuide } from "@/components/role-guide";
 import { roles } from "@/lib/roles";
 
-/** The staff roles, opening the same way as the projects on the home page. */
+/** The staff roles. Several can stay open: closing one above would push the one you just opened off the screen. */
 export const RoleList = () => (
-  <Accordion multiple defaultValue={[roles[0].name]} className="border-b-2 border-foreground">
+  <Accordion.Root multiple hiddenUntilFound defaultValue={[roles[0].name]} className="mt-6 border-b-2 border-foreground md:mt-8">
     {roles.map((r) => (
-      <Seen key={r.name} className="rule">
-        <AccordionItem value={r.name} className="fade-up">
-          <AccordionTrigger className="gap-5 py-6 md:gap-8 md:py-8">
-            <Icon name={r.icon} className="size-10 md:size-16" />
-            <span className="flex flex-1 flex-col gap-2 transition-transform duration-700 ease-glide group-hover/accordion-trigger:translate-x-2">
-              <span className="text-heading leading-[0.95] font-extrabold tracking-[-0.012em]">{r.name}</span>
-              <span className="text-lg leading-snug font-medium md:text-2xl">{r.about}</span>
+      <Accordion.Item key={r.name} value={r.name} className="border-t-2 border-foreground">
+        <Accordion.Header>
+          <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-6 text-left md:gap-8 md:py-8">
+            <Icon name={r.icon} className="size-8 md:size-12" />
+            <span className="flex-1">
+              <span className="block text-section">{r.name}</span>
+              <span className="mt-1 block text-body font-normal tracking-normal">{r.about}</span>
             </span>
-            <Star className="size-8 shrink-0 transition-transform duration-700 ease-glide group-aria-expanded/accordion-trigger:scale-140 group-aria-expanded/accordion-trigger:rotate-180 md:size-12" />
-          </AccordionTrigger>
-          <AccordionContent className="pt-4 pb-12 md:pl-24 lg:pb-16">
-            <RoleGuide guide={r} />
-          </AccordionContent>
-        </AccordionItem>
-      </Seen>
+            <Star className="size-8 shrink-0 transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90 md:size-10" />
+          </Accordion.Trigger>
+        </Accordion.Header>
+        {/* "fold" is what the layout opens when there is no JavaScript. */}
+        <Accordion.Panel className="fold h-(--accordion-panel-height) overflow-hidden transition-[height] duration-350 ease-glide data-ending-style:h-0 data-starting-style:h-0">
+          <div className="pb-8 md:pb-12 md:pl-20"><RoleGuide guide={r} /></div>
+        </Accordion.Panel>
+      </Accordion.Item>
     ))}
-  </Accordion>
+  </Accordion.Root>
 );

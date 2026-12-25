@@ -65,7 +65,7 @@ function Poll() {
           >
             <span
               aria-hidden
-              className="absolute inset-y-0 left-0 rounded-lg bg-[#335fff]/42 transition-[width] duration-500 ease-glide"
+              className="absolute inset-y-0 left-0 rounded-lg bg-[#335fff]/42 transition-[width] duration-200"
               style={{ width: `${share * 100}%` }}
             />
             <span className="relative">{label}</span>
@@ -91,7 +91,7 @@ export function TeamChatDemo() {
   const feed = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (sent.length) feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
+    if (sent.length) feed.current?.scrollTo({ top: feed.current.scrollHeight });
   }, [sent]);
 
   const send = (e: React.FormEvent) => {
@@ -103,13 +103,13 @@ export function TeamChatDemo() {
   };
 
   return (
-    <div className="flex h-[33rem] flex-col overflow-hidden rounded-xl bg-[#191a1f] font-[Builder_Sans,Helvetica_Neue,Helvetica,Arial,sans-serif] text-sm leading-snug text-[#f7f7f8]">
+    <div className="mx-auto w-full max-w-2xl flex h-[33rem] flex-col overflow-hidden rounded-panel bg-[#191a1f] font-[Builder_Sans,Helvetica_Neue,Helvetica,Arial,sans-serif] text-sm leading-snug text-[#f7f7f8]">
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[#282931] bg-[#121215] px-3 text-[#bcbec8]">
         <Glyph d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />
         <span className="flex-1 text-base font-bold text-[#f7f7f8]">Team Chat</span>
         <Glyph d="M12 17v5M9 3h6M10 3v7l-4 4v3h12v-3l-4-4V3" />
       </div>
-      <div ref={feed} data-lenis-prevent tabIndex={0} role="log" aria-label="Sample chat" className="flex-1 overflow-y-auto overscroll-contain py-2">
+      <div ref={feed} tabIndex={0} role="log" aria-label="Sample chat" className="flex-1 overflow-y-auto overscroll-contain py-2">
         <Message>
           <p>
             I moved the bridge, look at <span className="rounded bg-[#335fff]/35 px-0.5 text-[#ebf1ff]">#OldBridge</span>

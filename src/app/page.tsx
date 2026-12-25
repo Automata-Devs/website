@@ -1,12 +1,12 @@
-import { AnimatedLogo } from "@/components/animated-logo";
+import Link from "next/link";
+import { ViewTransition } from "react";
 import { Icon } from "@/components/icon";
-import { Lines } from "@/components/lines";
-import { ProjectList } from "@/components/project-list";
-import { Seen } from "@/components/seen";
+import { Star } from "@/components/logo";
+import { Opening } from "@/components/opening";
+import { OpeningLogo } from "@/components/opening-logo";
 import { StaffWanted } from "@/components/staff-wanted";
 import { buttonVariants } from "@/components/ui/button";
-import { site } from "@/lib/site";
-import Link from "next/link";
+import { projects, site } from "@/lib/site";
 
 const organization = {
   "@context": "https://schema.org",
@@ -23,31 +23,49 @@ export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organization) }} />
-      <section className="shell relative flex flex-col justify-between gap-10 overflow-x-clip pt-8 pb-16 md:min-h-[min(100svh-6rem,60vw)] md:pt-10 md:pb-14">
-        <h1 className="relative text-hero leading-[0.86] md:text-hero-wide">
-          <Lines>{["Bots,", "plugins,", "mods"]}</Lines>
-        </h1>
-        <AnimatedLogo className="w-3/5 md:drift md:absolute md:top-1/2 md:right-[2.5%] md:w-[47%] md:-translate-y-1/2" />
-        <div className="relative flex flex-col items-start gap-7">
-          <p className="fade-up max-w-[31ch] md:max-lg:max-w-[42vw] [--i:3] text-lead leading-snug font-semibold">
-            We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.
-          </p>
-          <div className="fade-up flex flex-wrap gap-3 [--i:4]">
-            <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects<Icon name="arrow" className="size-[1.25em] rotate-90" /></Link>
-            <a href={site.discord} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="discord" />Join our Discord</a>
-          </div>
-        </div>
-      </section>
+      <div className="page sections">
+        <Opening
+          animate
+          title={["Bots,", "plugins,", "mods"]}
+          figure={<OpeningLogo className="w-1/2 md:row-span-2 md:w-full" />}
+          text={<p>We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web.</p>}
+          actions={
+            <>
+              <Link href="#projects" className={buttonVariants({ size: "lg" })}>See our projects</Link>
+              <a href={site.discord} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="discord" />Join our Discord</a>
+            </>
+          }
+        />
 
-      <section id="projects" className="shell pt-12 pb-24 md:pb-36">
-        <Seen>
-          <h2 className="text-heading leading-none"><Lines>{["Projects"]}</Lines></h2>
-          <p className="fade-up mt-3 mb-10 max-w-[52ch] text-xl [--i:1]">Open one to see what it looks like.</p>
-        </Seen>
-        <ProjectList />
-      </section>
+        <section id="projects">
+          <h2 className="text-section">Projects</h2>
+          <ul className="mt-6 border-b-2 border-foreground md:mt-8">
+            {projects.map((p) => (
+              // The link covers its whole row.
+              <li
+                key={p.slug}
+                className="group relative grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-2 border-t-2 border-foreground py-6 has-focus-visible:outline-3 has-focus-visible:outline-offset-4 md:grid-cols-[1fr_1fr_auto] md:py-8"
+              >
+                <h3 className="text-name">
+                  <Link href={`/projects/${p.slug}`} className="outline-none after:absolute after:inset-0">
+                    <ViewTransition name={`project-${p.slug}`} share="name" default="none">
+                      <span className="inline-block">{p.name}</span>
+                    </ViewTransition>
+                  </Link>
+                </h3>
+                <div className="max-md:col-span-2">
+                  <p className="flex items-center gap-2 font-bold"><Icon name={p.slug} className="size-6" />{p.kind}</p>
+                  {/* The first sentence. The rest is on the page of the project. */}
+                  <p className="prose mt-1">{p.summary.split(/(?<=\.) /)[0]}</p>
+                </div>
+                <Star className="star-turn size-8 max-md:col-start-2 max-md:row-start-1 md:size-10" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
-      <StaffWanted logo />
+      <StaffWanted />
     </>
   );
 }

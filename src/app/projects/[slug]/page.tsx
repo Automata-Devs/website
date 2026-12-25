@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
-import { Band } from "@/components/band";
 import { Demo } from "@/components/demos";
-import { FeatureList } from "@/components/feature-list";
+import { Ending } from "@/components/ending";
 import { Icon } from "@/components/icon";
-import { Lines } from "@/components/lines";
 import { Star } from "@/components/logo";
-import { Seen } from "@/components/seen";
+import { Rows } from "@/components/rows";
 import { buttonVariants } from "@/components/ui/button";
 import { projects } from "@/lib/site";
 
@@ -31,81 +29,64 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
 
   return (
     <>
-      <div className="shell pt-8 pb-20 md:pt-14 md:pb-32">
-        <h1 className="text-hero-wide leading-[0.86] max-md:text-[clamp(2.75rem,16vw,7rem)]">
-          <ViewTransition name={`project-${project.slug}`} share="name" default="none">
-            <span className="inline-block">{project.name}</span>
-          </ViewTransition>
-        </h1>
-        <div className="mt-10 grid grid-cols-1 gap-12 md:mt-16 lg:grid-cols-2 lg:gap-20">
-          <div className="fade-up flex flex-col items-start gap-6 [--i:1]">
-            <p className="flex items-center gap-4 text-xl font-semibold md:gap-5">
-              <Icon name={project.slug} className="size-14 md:size-20" />
-              {project.kind}
-            </p>
-            <p className="max-w-[34ch] text-lead leading-snug font-medium">{project.summary}</p>
-            <p className="max-w-[46ch] text-xl font-semibold">{project.status}</p>
-            <div className="flex flex-wrap gap-3">
-              {project.get && (
-                <a href={project.get.href} className={buttonVariants({ size: "lg" })}>
-                  <Icon name={project.get.icon} />
-                  {project.get.label}
-                </a>
-              )}
-              <a
-                href={project.source}
-                className={buttonVariants({ size: "lg", variant: project.get ? "outline" : "default" })}
-              >
-                <Icon name="code" />
-                View the code
-              </a>
+      <div className="page sections">
+        <section>
+          <h1 className="text-page">
+            <ViewTransition name={`project-${project.slug}`} share="name" default="none">
+              <span className="inline-block">{project.name}</span>
+            </ViewTransition>
+          </h1>
+          <div className="mt-8 grid grid-cols-1 gap-12 md:mt-12 md:grid-cols-2 md:gap-16">
+            <div>
+              <p className="flex items-center gap-4 text-item font-bold">
+                <Icon name={project.slug} className="size-12" />
+                {project.kind}
+              </p>
+              <p className="prose mt-6 text-item">{project.summary}</p>
+              <p className="prose mt-4">{project.status}</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                {project.get && <a href={project.get.href} className={buttonVariants({ size: "lg" })}><Icon name={project.get.icon} />{project.get.label}</a>}
+                <a href={project.source} className={buttonVariants({ size: "lg", variant: project.get ? "outline" : "default" })}>View the code</a>
+              </div>
             </div>
-            <a href={project.privacy} className="inline-flex min-h-11 items-center font-semibold underline decoration-2 underline-offset-4">{project.name} privacy policy</a>
-          </div>
-          <div className="fade-up [--i:3]">
             <Demo slug={project.slug} />
           </div>
-        </div>
+        </section>
 
-        <Seen>
-          <h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["What it does"]}</Lines></h2>
-        </Seen>
-        <FeatureList items={project.features} />
+        <section>
+          <h2 className="text-section">What it does</h2>
+          <Rows items={project.features} />
+        </section>
 
-        <Seen>
-          <h2 className="mt-24 text-heading leading-none md:mt-36"><Lines>{["How to start"]}</Lines></h2>
-        </Seen>
-        <Seen className="rule mt-8 grid gap-10 pt-6 md:mt-12 lg:grid-cols-2 lg:gap-20 lg:pt-9">
-          <div className="fade-up">
-            <h3 className="text-2xl leading-tight">What you need</h3>
-            <ul className="mt-4 flex max-w-[52ch] flex-col gap-3 text-xl leading-snug">
-              {project.needs.map((line) => <li key={line} className="flex gap-3"><Icon name="check" className="mt-[0.15em] size-[1.1em]" />{line}</li>)}
-            </ul>
+        <section>
+          <h2 className="text-section">How to start</h2>
+          <div className="mt-6 grid gap-x-16 gap-y-8 border-t pt-6 md:mt-8 md:grid-cols-2">
+            <div className="prose">
+              <h3 className="text-item">What you need</h3>
+              <ul className="mt-2 flex flex-col gap-2">
+                {project.needs.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+              <a href={project.privacy} className="text-link mt-4">{project.name} privacy policy</a>
+            </div>
+            <div className="prose">
+              <h3 className="text-item">Steps</h3>
+              <ol className="mt-2 flex list-decimal flex-col gap-2 pl-6">
+                {project.steps.map((line) => <li key={line}>{line}</li>)}
+              </ol>
+            </div>
           </div>
-          <div className="fade-up [--i:1]">
-            <h3 className="text-2xl leading-tight">Steps</h3>
-            <ol className="mt-4 flex max-w-[52ch] list-decimal flex-col gap-3 pl-6 text-xl leading-snug">
-              {project.steps.map((line) => <li key={line} className="pl-1">{line}</li>)}
-            </ol>
-          </div>
-        </Seen>
+        </section>
       </div>
 
-      <Band>
-      <Link href={`/projects/${next.slug}`} className="group block">
-        <span className="shell flex items-center justify-between gap-6 py-16 md:py-28">
-          <span>
-            <span className="block text-xl font-semibold">Next project</span>
-            <span className="mt-2 block text-title leading-[0.9] font-extrabold tracking-[-0.01em] transition-transform duration-700 ease-glide group-hover:translate-x-3">
-              <ViewTransition name={`project-${next.slug}`} share="name" default="none">
-                <span className="inline-block">{next.name}</span>
-              </ViewTransition>
-            </span>
-          </span>
-          <Star className="size-14 shrink-0 transition-transform duration-700 ease-glide group-hover:scale-125 group-hover:rotate-180 md:size-28" />
-        </span>
-      </Link>
-      </Band>
+      <div className="group relative has-focus-visible:outline-3 has-focus-visible:-outline-offset-4">
+        <Ending>
+          <p>
+            <span className="block">Next project</span>
+            <Link href={`/projects/${next.slug}`} className="text-name font-bold outline-none after:absolute after:inset-0">{next.name}</Link>
+          </p>
+          <Star className="star-turn size-10 md:size-14" />
+        </Ending>
+      </div>
     </>
   );
 }
