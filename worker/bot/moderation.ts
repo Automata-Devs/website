@@ -100,6 +100,15 @@ export async function act(use: Use, kind: Kind, target: string, reason: string |
   return card(looks[kind], `Case ${saved.id}`, `<@${target}> is **${said[kind]}**${until ? ` until ${when(until, 'f')}` : ''}.${more}${silent}`);
 }
 
+/** Deletes a case with its appeal, and tells staff. Needs the Manage Server permission. */
+export async function forget({ env, settings, user, later }: Pick<Use, 'env' | 'settings' | 'user' | 'later'>, target: string, id: number) {
+  const gone = await env.DB.prepare('DELETE FROM cases WHERE id = ? AND user_id = ? RETURNING *').bind(id, target).first<Case>();
+  if (!gone) return null;
+  await env.DB.prepare('DELETE FROM appeals WHERE case_id = ?').bind(gone.id).run();
+  if (settings.moderation.channel) later(post(env, settings.moderation.channel, message(card('trash', `Case ${gone.id} was deleted`, `<@${user.id}> deleted it. <@${target}> was ${said[gone.kind]}${gone.reason ? ` for: ${plain(gone.reason)}` : ''}.`))).catch((error) => console.error(error)));
+  return gone;
+}
+
 /** Enough warnings in 30 days become a timeout. */
 async function escalate(use: Use, target: string, immune: boolean) {
   const { env, settings: { moderation }, settings } = use;
@@ -181,9 +190,7 @@ export const moderation: Part = {
     'case-delete': async (use) => {
       if (!use.can(permission.server)) return whisper(card('lock', 'You can’t delete cases', 'That needs the Manage Server permission.'));
       const [target, page] = use.args;
-      const gone = await use.env.DB.prepare('DELETE FROM cases WHERE id = ? AND user_id = ? RETURNING *').bind(Number(use.event.data.values![0]), target).first<Case>();
-      if (gone) await use.env.DB.prepare('DELETE FROM appeals WHERE case_id = ?').bind(gone.id).run();
-      if (gone && use.settings.moderation.channel) use.later(post(use.env, use.settings.moderation.channel, message(card('trash', `Case ${gone.id} was deleted`, `<@${use.user.id}> deleted it. <@${target}> was ${said[gone.kind]}${gone.reason ? ` for: ${plain(gone.reason)}` : ''}.`))).catch((error) => console.error(error)));
+      await forget(use, target, Number(use.event.data.values![0]));
       return { type: 7, data: message(await history(use, target, Number(page) || 0)) };
     },
   },

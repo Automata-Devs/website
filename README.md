@@ -49,7 +49,7 @@ The dashboard has its own menu and none of the website's header and footer: `src
 
 - **Website settings:** `src/lib/website.ts`. Pages are built with the defaults from there and `src/lib/site.ts`, and `useSite()` in `src/lib/live.ts` replaces them with what staff saved. A change is visible within about a minute. Link previews, search engines and visitors without JavaScript see the defaults.
 - **Bot and server settings:** `src/lib/settings.ts`.
-- **Applications, members and analytics:** `worker/team.ts`. The answers of an application stay in the staff channel, and the dashboard reads them there. Actions such as a kick need the same permission as in Discord and run the bot's own code, so both follow the same rules. The analytics table `stats` has one row per day and nothing about who. Seeing members needs the Server Members Intent, which the bot switches on by itself when Discord allows it.
+- **Applications, members and analytics:** `worker/team.ts`. The answers of an application stay in the staff channel, and the dashboard reads them there. Actions such as a kick need the same permission as in Discord and run the bot's own code, so both follow the same rules. The analytics table `stats` has one row per day and nothing about who. Bans come from Discord itself, so bans given there are in the list too. Seeing members needs the Server Members Intent, which the bot switches on by itself when Discord allows it.
 - **A new setting:** add a field to one of those lists. The dashboard draws it and the Worker checks it, without other code.
 
 Everyone who can change something also sees the last changes and who made them. Those are deleted after 90 days.

@@ -26,6 +26,7 @@ beforeEach(async () => {
     if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
     if (path === '/users/@me') return Response.json({ id: WHO[init.headers.authorization.replace('Bearer ', '')], username: init.headers.authorization.replace('Bearer ', '') });
     if (method === 'GET') {
+      if (path.endsWith('/bans')) return Response.json(Object.keys(bans).map((user) => ({ reason: 'By hand', user: { id: user, username: nameOf(user) } })));
       if (path.includes('/bans/')) { const by = bans[path.split('/').at(-1)]; return by ? Response.json({ reason: 'By hand' }) : Response.json({}, { status: 404 }); }
       if (path.endsWith('/audit-logs')) return Response.json({ audit_log_entries: Object.entries(bans).map(([target_id, user_id]) => ({ id: String(BigInt(Date.now() - 1420070400000) << 22n), user_id, target_id })) });
       if (path === '/applications/@me') return Response.json({ flags: 0 });
@@ -33,6 +34,7 @@ beforeEach(async () => {
       if (path === `/guilds/${G}/members`) return intent ? Response.json(Object.keys(members).map(person)) : Response.json({ code: 50001 }, { status: 403 });
       const [, user] = path.match(/\/members\/(\d+)$/) ?? [];
       if (user) return members[user] ? Response.json(person(user)) : Response.json({}, { status: 404 });
+      if (path === `/users/${id(77)}`) return Response.json({}, { status: 404 });
       if (path.startsWith('/users/')) return Response.json({ id: path.slice(7), username: nameOf(path.slice(7)) });
       if (path === `/channels/${STAFF}/messages`) return Response.json(posts);
       if (path === `/guilds/${G}`) return Response.json({ id: G, name: 'Server', owner_id: WHO.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
@@ -123,6 +125,40 @@ test('roles, warnings, timeouts and kicks work and are in the log', async () => 
   assert.deepEqual((await see('mod', `members?id=${WHO.ann}`)).cases.map((c) => [c.kind, c.by]), [['kick', 'mod'], ['timeout', 'mod'], ['warn', 'mod']]);
   const { log } = await see('owner', 'settings');
   assert.deepEqual(log[0].fields, ['Kicked ann']);
+});
+
+test('a ban can end by itself, also hits someone outside the server, and can be lifted', async () => {
+  const ban = { do: 'ban', user: WHO.ann };
+  for (const minutes of [0, 1.5, 525601, 'soon', null]) assert.match((await act('owner', { ...ban, minutes })).error, /1 minute to 1 year/);
+  assert.match((await act('owner', { ...ban, wipe: 5 })).error, /which messages/);
+  assert.match((await act('owner', { ...ban, user: id(77) })).error, /doesn’t know anyone/);
+  assert.match((await act('owner', { do: 'kick', user: id(50) })).error, /aren’t in the server/);
+  assert.equal(calls.length, 0);
+
+  assert.match((await act('owner', { ...ban, minutes: 1440, wipe: 24, reason: 'Spam' })).text, /ann is banned until \d{4}-/);
+  assert.equal(calls.find((c) => c.method === 'PUT').body.delete_message_seconds, 86400);
+  delete members[WHO.ann];
+  bans[WHO.ann] = WHO.owner;
+  const [shown] = (await see('owner', 'members?banned')).bans;
+  assert.deepEqual([shown.name, shown.reason], ['ann', 'By hand']);
+  assert.ok(Math.abs(shown.until - Date.now() - 86400e3) < 60e3);
+
+  assert.match((await act('owner', { ...ban, user: id(50) })).text, /gone is banned\./);
+  // Moderators here can't ban
+  assert.match((await see('mod', 'members?banned')).error, /Ban Members/);
+  assert.equal((await act('mod', { do: 'unban', user: WHO.ann })).status, 403);
+  assert.match((await act('owner', { do: 'unban', user: WHO.ann, reason: 'Sorry' })).text, /ann is unbanned\./);
+  assert.ok(did('DELETE', `/bans/${WHO.ann}`));
+  assert.equal(env.db.prepare("SELECT count(*) AS n FROM jobs WHERE kind = 'unban'").get().n, 0);
+  assert.deepEqual((await see('owner', `members?id=${WHO.ann}`)).cases.map((c) => [c.kind, c.by]), [['unban', 'owner'], ['ban', 'owner']]);
+});
+
+test('deleting a case needs Manage Server and the right member', async () => {
+  await act('mod', { do: 'warn', user: WHO.ann, reason: 'Spam' });
+  assert.equal((await act('mod', { do: 'forget', user: WHO.ann, case: 1 })).status, 403);
+  assert.match((await act('owner', { do: 'forget', user: WHO.helper, case: 1 })).error, /no longer exists/);
+  assert.equal((await act('owner', { do: 'forget', user: WHO.ann, case: 1 })).text, 'Deleted case 1 of ann.');
+  assert.deepEqual((await see('mod', `members?id=${WHO.ann}`)).cases, []);
 });
 
 test('applications: the answers come from the staff channel, and a decision there or here counts once', async () => {

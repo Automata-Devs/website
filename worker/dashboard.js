@@ -7,7 +7,7 @@ import { discord, guildOf, memberOf, permission } from './discord.ts';
 import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
-import { analytics, answersOf, appeals, applications, casesOf, members, perform } from './team.ts';
+import { analytics, answersOf, appeals, applications, bansOf, casesOf, members, perform } from './team.ts';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -83,7 +83,7 @@ async function show(_, env, me) {
 const pages = {
   applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0))),
   appeals: (env, asker, params) => appeals(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0)),
-  members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : members(env, asker)),
+  members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : params.has('banned') ? bansOf(env, asker) : members(env, asker)),
   analytics: (env, asker) => analytics(env, asker),
 };
 async function look(request, env, me) {

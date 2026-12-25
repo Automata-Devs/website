@@ -71,6 +71,11 @@ export type Person = { id: string; name: string; shown?: string; bot: boolean; j
 /** What GET /dashboard/members answers. */
 export type Members = { members: Person[]; can: Can; /** Roles this person can give and take. */ give: string[] };
 
+/** Someone who is banned. `until` is only there when the ban ends by itself. */
+export type Banned = { id: string; name: string; shown?: string; reason: string | null; until: number | null };
+/** What GET /dashboard/members?banned answers. */
+export type Bans = { bans: Banned[] };
+
 export type Case = ShownCase & { appeal: Status | null };
 
 export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null };
@@ -88,6 +93,10 @@ export type Action =
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }
   | { do: "appeal"; appeal: number; accept: boolean; reason?: string }
-  | { do: "warn" | "timeout" | "untimeout" | "kick" | "ban"; user: string; minutes?: number; reason?: string }
+  | { do: "warn" | "timeout" | "untimeout" | "kick" | "unban"; user: string; minutes?: number; reason?: string }
+  /** Without minutes it is for good. wipe: how many hours of their messages go too. */
+  | { do: "ban"; user: string; minutes?: number; wipe?: number; reason?: string }
+  /** Deletes a case. */
+  | { do: "forget"; user: string; case: number }
   | { do: "give" | "take"; user: string; role: string }
   | { do: "fire"; user: string; role?: string; again: boolean; reason?: string };
