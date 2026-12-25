@@ -11,6 +11,7 @@ import { readServer, readSettings, saveSettings, writeStored } from '../settings
 import { signPass } from '../pass.ts';
 import { database } from '../stand-in.js';
 import { runJobs, tick } from './index.ts';
+import { ask } from './assistant.ts';
 import { levelOf, needed } from './levels.ts';
 import { send as sendAppeal } from './appeals.ts';
 import { postApplication } from './applications.ts';
@@ -412,6 +413,27 @@ test('the AI answers a ticket until it can’t help or the member wants a person
   const before = asked().length;
   await open('Hi');
   assert.deepEqual([asked().length, called()], [before, 5]);
+});
+
+test('the AI knows the server, but nothing private', async () => {
+  const list = [{ id: id(30), type: 0, name: 'rules', position: 0, topic: 'Read these' }, { id: id(31), type: 0, name: 'general', position: 1 }, { id: id(32), type: 0, name: 'team', position: 2, topic: 'Secret plans', permission_overwrites: [{ id: G, allow: '0', deny: '1024' }] }];
+  const real = globalThis.fetch;
+  mock.method(globalThis, 'fetch', async (input, init) => {
+    const { pathname } = new URL(input);
+    if (pathname.endsWith(`/guilds/${G}/channels`)) return Response.json(list);
+    if (pathname.endsWith(`/channels/${id(30)}/messages`)) return Response.json([{ timestamp: '2026-12-25T10:00:00Z', content: '', components: [{ type: 17, components: [{ type: 10, content: `<:x_2:123> Be kind in <#${id(31)}>, says <@&${ROLE.staff}>` }, { type: 1, components: [{ type: 2, label: 'Terms', url: 'https://discord.com/terms' }] }] }] }]);
+    if (pathname.endsWith('/messages')) return Response.json([{ content: 'hidden words' }]);
+    return real(input, init);
+  });
+  await settings('tickets', { reads: [id(30), id(32)] });
+  answers = [`Read #rules, then say hi in **#general**. Not #team. [Terms](https://discord.com/terms)`];
+  const answer = await ask(env, await readSettings(env), [{ role: 'user', content: `What is <#${id(31)}>?` }]);
+  assert.equal(answer, `Read <#${id(30)}>, then say hi in **<#${id(31)}>**. Not #team. [Terms](https://discord.com/terms)`);
+  const [system, question] = calls.find((c) => c.method === 'AI').body;
+  assert.match(system.content, /#rules \(no category\): Read these\n#general/);
+  assert.match(system.content, /\(2026-12-25\) Be kind in #general, says @Moderator\nTerms: https:\/\/discord.com\/terms/);
+  assert.doesNotMatch(system.content, /Secret plans|#team|hidden words/);
+  assert.equal(question.content, 'What is #general?');
 });
 
 test('the bot only reads messages while the AI answers tickets', async () => {
