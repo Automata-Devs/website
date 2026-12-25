@@ -4,7 +4,7 @@ import type { Env } from '../env.ts';
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 /** Shorter than the 30 seconds Cloudflare gives work after an answer, so staff can still be called. */
-const PATIENCE = 20e3;
+const PATIENCE = 15e3;
 export type Turn = { role: 'user' | 'assistant'; content: string };
 
 /** Everything the AI knows. It has no tools and sees no database, so whatever a member writes, it can only answer or call staff. */

@@ -25,7 +25,7 @@ const id = (n) => String(1564206080894967000n + BigInt(n));
 const G = id(1), BOT = id(2), OWNER = id(3), MOD = id(4), ANN = id(5), BOB = id(6), CHANNEL = id(7), STAFF = id(8);
 const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23) };
 const ALL = String(0x8);
-let env, calls, guild, members, waits, refuse, rules, flags, said, overwrites, answers;
+let env, calls, guild, members, waits, refuse, rules, flags, said, answers;
 
 beforeEach(async () => {
   const { db, DB } = database();
@@ -33,7 +33,7 @@ beforeEach(async () => {
     { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false },
     { id: ROLE.staff, name: 'Moderator', position: 5, permissions: String(1n << 40n), managed: false }, { id: ROLE.bot, name: 'Bot', position: 8, permissions: '0', managed: true }, { id: ROLE.high, name: 'Boss', position: 9, permissions: '0', managed: false }] };
   members = { [BOT]: [ROLE.bot], [OWNER]: [], [MOD]: [ROLE.staff], [ANN]: [], [BOB]: [ROLE.staff] };
-  calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; overwrites = []; answers = [];
+  calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; answers = [];
   const AI = { run: async (model, { messages }) => { const next = answers.shift(); calls.push({ method: 'AI', path: model, body: messages }); if (!next) throw new Error('out of capacity'); return { choices: [{ message: { content: next }, finish_reason: 'stop' }] }; } };
   env = { AI, db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's', TURNSTILE_SECRET: 't', SUBMIT_LIMIT: { limit: async () => ({ success: true }) },
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
@@ -52,7 +52,6 @@ beforeEach(async () => {
       if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
       if (path.endsWith('/emojis')) return Response.json({ items: [] });
       if (path.endsWith('/rules')) return Response.json(rules);
-      if (path === `/channels/${CHANNEL}`) return Response.json({ id: CHANNEL, type: 0, permission_overwrites: overwrites });
       if (/^\/channels\/\d+\/messages$/.test(path)) return Response.json(said);
       const member = path.match(/members\/(\d+)$/)?.[1];
       if (member) return members[member] ? Response.json({ user: { id: member, username: 'x' }, roles: members[member] }) : Response.json({}, { status: 404 });
@@ -307,10 +306,10 @@ test('a ticket: one open ticket each, only for its member until staff take it', 
   await settings('tickets', { on: true, ai: false, roles: [ROLE.staff], channel: STAFF });
   assert.deepEqual(await postPanel(env, 'tickets', CHANNEL), { ok: true });
   valid((await click('ticket')).data);
-  // A role with Manage Threads would see every ticket
-  overwrites = [{ id: G, type: 0, allow: '0', deny: '3072' }, { id: ROLE.staff, type: 0, allow: String((1n << 34n) | 1024n), deny: '0' }];
   assert.match(result(await submit('ticket-open', { topic: ['Question'], question: 'Help **me**' })), /Continue in/);
-  assert.deepEqual(calls.filter((c) => c.path.includes('/permissions/')).map((c) => [c.path.split('/').at(-1), c.body.allow, c.body.deny]), [[BOT, String(1n << 34n), '0'], [G, '0', String((1n << 34n) | 3072n)], [ROLE.staff, '1024', '0']]);
+  const made = sent(`/guilds/${G}/channels`)[0].body;
+  assert.equal(made.name, 'ticket-1');
+  assert.deepEqual(made.permission_overwrites.map((o) => [o.id, !!(BigInt(o.allow) & 1024n), !!(BigInt(o.deny) & 1024n)]), [[G, false, true], [BOT, true, false], [ANN, true, false]]);
   assert.match(result(await submit('ticket-open', { topic: ['Question'], question: 'Again' })), /already have an open ticket/);
   const thread = rows('tickets')[0].thread_id, first = sent(`/channels/${thread}/messages`)[0].body;
   valid(first);
@@ -321,17 +320,27 @@ test('a ticket: one open ticket each, only for its member until staff take it', 
   assert.deepEqual(call.allowed_mentions, { parse: [], roles: [ROLE.staff] });
   assert.doesNotMatch(JSON.stringify(sent(`/channels/${STAFF}/messages`)), /Help/);
   assert.match(result(await click('ticket-claim:1')), /Staff only/);
-  refuse = (method, path) => (path.includes('/thread-members/') ? 403 : null);
+  refuse = (method, path) => (path.includes('/permissions/') ? 403 : null);
   assert.match(result(await click('ticket-claim:1', { who: BOB })), /didn’t let me/);
   refuse = () => null;
   assert.match(result(await click('ticket-claim:1', { who: BOB })), /is helping/);
-  assert.ok(calls.some((c) => c.method === 'PUT' && c.path === `/channels/${thread}/thread-members/${BOB}`));
+  assert.ok(calls.some((c) => c.method === 'PUT' && c.path === `/channels/${thread}/permissions/${BOB}`));
   assert.match(result(await click('ticket-claim:1', { who: BOB })), /Too late/);
   assert.match(result(await click('ticket-close:1', { who: OWNER })), /isn’t your ticket/);
   assert.match(result(await submit('ticket-closed:1', { why: 'my secret' })), /Ticket closed/);
   assert.match(result(await submit('ticket-closed:1', { why: '' })), /already closed/);
   assert.doesNotMatch(JSON.stringify(sent(`/channels/${STAFF}/messages`)), /my secret/);
-  assert.ok(calls.some((c) => c.body?.locked && c.body.archived));
+  // The member can read it for a day, then it's gone
+  assert.equal(sent(`/channels/${thread}/permissions/${ANN}`).at(-1).body.deny, '2048');
+  assert.ok(!calls.some((c) => c.method === 'DELETE'));
+  env.db.prepare("UPDATE jobs SET at = 0 WHERE kind = 'ticket-delete'").run();
+  await runJobs(env);
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === `/channels/${thread}`));
+  // Nothing is left behind when opening fails
+  refuse = (method, path) => (method === 'POST' && path.endsWith('/messages') ? 500 : null);
+  await submit('ticket-open', { topic: ['Question'], question: 'Hi' });
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, 2);
+  assert.equal(rows('tickets').length, 1);
 });
 
 test('the AI answers a ticket until it can’t help or the member wants a person', async (t) => {
@@ -353,15 +362,16 @@ test('the AI answers a ticket until it can’t help or the member wants a person
   answers = ['Click Chat. See https://github.com/Automata-Devs/team-chat-plugin. Not https://evil.test/x', 'Then restart Studio.', 'STAFF', 'never'];
   const one = await open('How do I *open* it?\nThanks');
   assert.equal(asked()[0].body.at(-1).content, 'Topic: Question\nHow do I *open* it?\nThanks');
-  valid(posted(one));
-  assert.equal(posted(one).components[0].content, 'Click Chat. See https://github.com/Automata-Devs/team-chat-plugin. Not (link removed)');
-  said = [{ id: '2', type: 0, author: { id: BOT, bot: true }, content: '', components: posted(one).components }, ...said];
+  assert.equal(posted(one).components, undefined);
+  assert.ok(sent(`/channels/${one.thread_id}/typing`).length);
+  assert.equal(posted(one).content, 'Click Chat. See https://github.com/Automata-Devs/team-chat-plugin. Not (link removed)');
+  said = [{ id: '2', type: 0, author: { id: BOT, bot: true }, content: posted(one).content }, ...said];
   await write(one.thread_id, 'Hm', { author: { id: BOB } });
   await write(id(999), 'Elsewhere');
   assert.equal(asked().length, 1);
   await write(one.thread_id, 'Nothing happens');
   assert.deepEqual(asked()[1].body.slice(1).map((m) => m.role), ['user', 'assistant', 'user']);
-  assert.match(posted(one).components[0].content, /restart/);
+  assert.match(posted(one).content, /restart/);
   // An older message leaves the answer to the newer one
   await bot.hear('MESSAGE_CREATE', { id: '0', type: 0, channel_id: one.thread_id, content: 'old', author: { id: ANN } });
   assert.equal(asked().length, 2);
@@ -386,7 +396,9 @@ test('the AI answers a ticket until it can’t help or the member wants a person
   assert.equal(called(), 3);
   await submit('ticket-closed:3', { why: '' });
   answers = ['Hi'];
-  await write((await open('Hi')).thread_id, '');
+  const four = await open('Hi');
+  await write(four.thread_id, '', { attachments: [{}] });
+  assert.match(posted(four).content, /only read text/);
   assert.equal(called(), 4);
   await submit('ticket-closed:4', { why: '' });
   for (let i = 0; i < 150; i++) env.db.prepare("INSERT INTO ticket_steps (ticket_id, kind, at) VALUES (99, 'answer', ?)").run(Date.now());
