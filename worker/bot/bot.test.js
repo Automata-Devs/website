@@ -14,7 +14,7 @@ import { signPass } from '../pass.ts';
 import { database } from '../stand-in.js';
 import { runJobs, tick } from './index.ts';
 import { ask } from './assistant.ts';
-import { levelOf, needed } from './levels.ts';
+import { gain, levelOf, needed } from './levels.ts';
 import { send as sendAppeal } from './appeals.ts';
 import { postApplication } from './applications.ts';
 import { daysLike } from './leave.ts';
@@ -683,12 +683,16 @@ test('an announcement is shown first and posted once', async () => {
 
 test('levels: XP once a minute, rewards on the way, and numbers that fit', async () => {
   for (const level of [1, 2, 5, 50]) assert.deepEqual([levelOf(needed(level) - 1), levelOf(needed(level))], [level - 1, level]);
-  await settings('levels', { on: true, xp: 100, rewards: [{ level: 1, role: ROLE.low }] });
+  assert.deepEqual([1, 2, 3, 5].map(needed), [100, 255, 475, 1150]);
+  for (let i = 0; i < 200; i++) assert.ok(gain(20) >= 15 && gain(20) <= 25 && gain(1) === 1);
+  mock.method(Math, 'random', () => 0.99);
+  await settings('levels', { on: true, xp: 80, rewards: [{ level: 1, role: ROLE.low }] });
   const { hear } = Presence.prototype;
   const listen = { env };
   const say = () => hear.call(listen, 'MESSAGE_CREATE', { guild_id: G, type: 0, channel_id: CHANNEL, author: { id: ANN }, member: { roles: [] } });
   await say(); await say();
   assert.equal(rows('levels')[0].xp, 100);
+  Math.random.mock.restore();
   assert.deepEqual(calls.filter((c) => c.path.includes('/roles/')).map((c) => c.path.split('/').at(-1)), [ROLE.low]);
   assert.match(JSON.stringify(sent(`/channels/${CHANNEL}/messages`)), /Level 1/);
   valid((await command('rank')).data); valid((await command('leaderboard')).data);
