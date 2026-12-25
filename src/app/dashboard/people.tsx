@@ -8,6 +8,7 @@ import { Mentions } from "@/components/mentions";
 import { Button } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
+import { fileSize } from "@/lib/application";
 import { MentionField } from "@/components/ui/mention-field";
 import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when, type Note } from "./ask";
@@ -114,7 +115,7 @@ function Remove({ application: { id, name, decision }, done }: { application: Ap
   const { act, busy, note } = useAct(done);
   return (
     <div className="grid gap-3 border-t pt-6">
-      <p className="text-base text-muted-foreground">Removing deletes the application and its answers. {name} can then apply again{decision === "approved" && ", and loses the staff role from this application"}.</p>
+      <p className="text-base text-muted-foreground">Removing deletes the application with its answers and files. {name} can then apply again{decision === "approved" && ", and loses the staff role from this application"}.</p>
       <div><Sure disabled={busy} ask="Remove it? This can’t be undone." onClick={() => act({ do: "remove", application: id })}>Remove application</Sure></div>
       <Status note={note} />
     </div>
@@ -133,6 +134,15 @@ function AnswerList({ id }: { id: string }) {
           <dd className="wrap-anywhere whitespace-pre-wrap"><Mentions>{value}</Mentions></dd>
         </div>
       ))}
+      {data.files.length > 0 && (
+        <div className="grid gap-x-16 md:grid-cols-[14rem_1fr]">
+          <dt className="font-bold">Files</dt>
+          <dd>
+            <ul className="grid gap-2">{data.files.map(({ name, size, url }) => <li key={url} className="wrap-anywhere"><a href={url} target="_blank" rel="noreferrer" className="text-link">{name}</a> ({fileSize(size)})</li>)}</ul>
+            <p className="mt-2 text-base text-muted-foreground">These come from the applicant, so only open what you expect.</p>
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }

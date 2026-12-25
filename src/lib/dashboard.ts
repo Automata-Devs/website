@@ -82,7 +82,7 @@ export type Case = ShownCase & { appeal: Status | null };
 export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null };
 /** What GET /dashboard/applications answers. */
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
-export type Answers = { answers: { name: string; value: string }[] | null };
+export type Answers = { answers: { name: string; value: string }[] | null; files: { name: string; size: number; url: string }[] };
 
 export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
 /** What GET /dashboard/analytics answers. Oldest day first. */

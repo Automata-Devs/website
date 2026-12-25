@@ -32,7 +32,8 @@ beforeEach(() => {
     if (path === '/users/@me') return Response.json(users[init.headers.authorization.split(' ')[1]]);
     const member = Object.values(users).find(({ id }) => path === `/guilds/g/members/${id}`);
     if (member) return member === users.outsider ? Response.json({}, { status: 404 }) : Response.json({ user: member });
-    posts.push({ path, body: JSON.parse(init.body) });
+    const form = init.body instanceof FormData;
+    posts.push({ path, body: JSON.parse(form ? init.body.get('payload_json') : init.body), files: form ? [...init.body.entries()].filter(([name]) => name.startsWith('files[')).map(([, file]) => file) : [] });
     return Response.json({ id: 'message' });
   });
 });
@@ -131,6 +132,50 @@ test('an application is refused without a sign-in, from another site, incomplete
   await submit(cookie, { check: 'person' });
   assert.equal((await submit(cookie)).status, 429);
   assert.equal(posts.length, 0);
+});
+
+// As the form page sends it.
+const submitFiles = async (cookie, files, length) => {
+  const form = new FormData();
+  form.append('answers', JSON.stringify(answers));
+  for (const file of files) form.append('files', file);
+  const { headers, body } = new Response(form);
+  const bytes = await new Response(body).arrayBuffer();
+  return call('/submit', { method: 'POST', cookie, body: bytes, headers: { origin: site, 'content-type': headers.get('content-type'), 'content-length': String(length ?? bytes.byteLength) } });
+};
+const file = (name, content = '%PDF-1.7') => new File([content], name);
+const word = 'PK\x03\x04 [Content_Types].xml word/document.xml';
+
+test('files go to the staff channel with the application, and nowhere else', async () => {
+  const cookie = await pass('ann');
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal((await submitFiles(cookie, [file('my \u202Efdp/CV.PDF'), file('letter.docx', word), file('a.jpeg', jpg)])).status, 200);
+  const sent = posts.filter(({ path }) => path === '/channels/c/messages');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body.embeds[0].title, 'ann');
+  assert.deepEqual(sent[0].files.map((f) => [f.name, f.type]), [['my _fdp_CV.pdf', 'application/pdf'], ['letter.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'], ['a.jpeg', 'image/jpeg']]);
+  assert.equal(await sent[0].files[1].text(), word);
+  assert.deepEqual(sent[0].body.attachments.map((a) => a.filename), sent[0].files.map((f) => f.name));
+  assert.doesNotMatch(JSON.stringify(env.db.prepare('SELECT * FROM applications').all()), /CV|letter/);
+  // Files are optional
+  assert.equal((await submitFiles(await pass('bob'), [])).status, 200);
+  assert.equal((await submitFiles(await pass('bob'), [file('a.png', png)])).status, 409);
+});
+
+test('files of another kind, too many or too big are refused', async () => {
+  env.SUBMIT_LIMIT = { limit: async () => ({ success: true }) };
+  const cookie = await pass('ann');
+  const bad = [
+    [file('cv.exe')], [file('cv.pdf.html')], [file('cv')], [file('cv.pdf', 'MZ')], [file('cv.pdf', '')], [file('cv.png')], [file('cv.docx', 'PK\x03\x04 other')], [file('cv.docx', `${word} word/vbaProject.bin`)],
+    [file('ok.pdf'), file('bad.pdf', '<html>')], Array.from({ length: 4 }, () => file('cv.pdf')), [file('cv.constructor')],
+  ];
+  for (const files of bad) assert.deepEqual(await (await submitFiles(cookie, files)).json(), { error: 'files' }, files[0].name);
+  // A little over 10 MB still fits in the request, a lot over is refused before it is read
+  assert.equal((await submitFiles(cookie, [file('cv.pdf', `%PDF-${'x'.repeat(10e6)}`)])).status, 400);
+  assert.equal((await submitFiles(cookie, [file('cv.pdf')], 11e6)).status, 413);
+  assert.equal((await submit(cookie, { ...answers, files: ['cv.pdf'] })).status, 400);
+  assert.equal(posts.length, 0);
+  assert.equal((await me(cookie)).application, null);
 });
 
 test('an application is refused when the check against bots is missing or not passed', async () => {
