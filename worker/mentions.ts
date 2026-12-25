@@ -1,11 +1,12 @@
 // On the website a mention is "@username" or "#channel". Discord wants an id, so this changes one into the other.
-import { byName, split, type Mention } from '../src/lib/mentions.ts';
+import { byName, split, type ChannelKind, type Mention } from '../src/lib/mentions.ts';
 import { everyone } from './bot/sync.ts';
-import { discord, guildOf, permission, powers, type Channel, type Guild, type Member } from './discord.ts';
+import { channelsOf, guildOf, permission, powers, type Channel, type Guild, type Member } from './discord.ts';
 import type { Env } from './env.ts';
 
 type Known = Mention & { id: string };
-const CATEGORY = 4;
+// Discord's numbers for the types of channels. 15 is a forum and 16 one for media
+const kinds: Record<number, ChannelKind> = { 2: 'voice', 5: 'news', 13: 'stage', 15: 'forum', 16: 'forum' };
 
 /** Whether this member sees the channel in Discord. */
 export function sees(guild: Guild, { user, roles }: Member, { permission_overwrites: rules = [] }: Channel) {
@@ -24,18 +25,26 @@ export function sees(guild: Guild, { user, roles }: Member, { permission_overwri
 async function known(env: Env, member: Member): Promise<Known[]> {
   const [guild, channels, people] = await Promise.all([
     guildOf(env),
-    discord<(Channel & { name: string; position: number })[]>(env, 'GET', `/guilds/${env.GUILD_ID}/channels`),
+    channelsOf(env),
     // Channels still work when Discord doesn't show who is in the server
     everyone(env).catch((error) => { console.error('mentions', error); return []; }),
   ]);
   return [
-    ...people.filter((m) => !m.user.bot).map(({ user }): Known => ({ id: user.id, sign: '@', name: user.username, ...(user.global_name && { shown: user.global_name }) })),
-    ...channels.filter((c) => c.type !== CATEGORY && sees(guild, member, c)).sort((a, b) => a.position - b.position).map((c): Known => ({ id: c.id, sign: '#', name: c.name })),
+    ...people.filter((m) => !m.user.bot).map(({ user }): Known => ({ id: user.id, sign: '@', name: user.username, ...(user.global_name && { shown: user.global_name }), picture: `/mentions/picture/${user.id}/${user.avatar ?? Number((BigInt(user.id) >> 22n) % 6n)}` })),
+    ...channels.filter((c) => sees(guild, member, c)).map((c): Known => ({ id: c.id, sign: '#', name: c.name, kind: kinds[c.type] ?? 'text', ...(c.group && { group: c.group }) })),
   ];
 }
 
 /** What the fields on the website offer. */
-export const mentions = async (env: Env, member: Member): Promise<Mention[]> => (await known(env, member)).map(({ sign, name, shown }) => ({ sign, name, shown }));
+export const mentions = async (env: Env, member: Member): Promise<Mention[]> => (await known(env, member)).map(({ sign, name, shown, picture, kind, group }) => ({ sign, name, shown, picture, kind, group }));
+
+/** A member's profile picture, or one of Discord's six standard ones. It goes through us, so Discord doesn't see who looks. */
+export async function picture(path: string) {
+  const [, user, image] = path.match(/^\/mentions\/picture\/(\d{17,20})\/([0-5]|(?:a_)?[0-9a-f]{32})$/) ?? [];
+  const found = user && await fetch(`https://cdn.discordapp.com/${image.length === 1 ? `embed/avatars/${image}.png` : `avatars/${user}/${image}.webp?size=64`}`);
+  if (!found || !found.ok) return new Response('Not found', { status: 404 });
+  return new Response(found.body, { headers: { 'content-type': found.headers.get('content-type') ?? 'image/webp', 'cache-control': 'public, max-age=86400' } });
+}
 
 /**
  * Gets what it takes to change the names in these texts into mentions. The function it returns changes one text,

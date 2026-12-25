@@ -6,7 +6,7 @@ import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
-import { linker, mentions, named } from './mentions.ts';
+import { linker, mentions, named, picture } from './mentions.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit } from './team.ts';
 import { readFiles } from './uploads.ts';
@@ -239,6 +239,7 @@ async function respond(request, env, ctx) {
   if (take) return take(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
+  if (request.method === 'GET' && url.pathname.startsWith('/mentions/picture/')) return picture(url.pathname).catch((error) => { console.error(error); return new Response('Bad gateway', { status: 502 }); });
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act', '/dashboard/messages'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });

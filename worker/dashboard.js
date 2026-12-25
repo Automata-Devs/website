@@ -3,7 +3,7 @@ import { check } from '../src/lib/settings.ts';
 import { siteDefaults } from '../src/lib/website.ts';
 import { sentence } from './bot/kit.ts';
 import { postPanel } from './bot/panels.ts';
-import { discord, guildOf, memberOf, permission } from './discord.ts';
+import { channelsOf, discord, guildOf, memberOf, permission } from './discord.ts';
 import { linker, named } from './mentions.ts';
 import { messages, postMessage } from './messages.ts';
 import { ready } from './schema.ts';
@@ -56,7 +56,7 @@ async function show(_, env, me) {
   const { error, status, guild, user, areas, asker } = await enter(env, me);
   if (error) return json({ error, name: me?.name ?? null }, status);
   const [channels, values, bot, server, open, log] = await Promise.all([
-    discord(env, 'GET', `/guilds/${env.GUILD_ID}/channels`),
+    channelsOf(env),
     readStored(env, own),
     readSettings(env),
     areas.includes('server') ? readServer(env) : {},
@@ -71,7 +71,7 @@ async function show(_, env, me) {
       name: guild.name, members: guild.approximate_member_count, online: guild.approximate_presence_count,
       // Nobody can hand out the role for everyone or one that belongs to a bot.
       roles: guild.roles.filter((r) => r.id !== env.GUILD_ID && !r.managed).sort((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name })),
-      channels: channels.sort((a, b) => a.position - b.position).map(({ id, name, type }) => ({ id, name, type })),
+      channels: channels.map(({ id, name, type }) => ({ id, name, type })),
     },
     values: await named(env, asker.member, Object.fromEntries(Object.entries({ ...values, ...bot, ...live }).filter(([id]) => visible.includes(id)))),
     serverError,

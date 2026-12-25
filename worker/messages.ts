@@ -3,7 +3,7 @@ import { limits, type Messages } from '../src/lib/dashboard.ts';
 import { announce, checkExtras, publish } from './bot/announcements.ts';
 import { Problem, sentence } from './bot/kit.ts';
 import { loadEmojis } from './bot/sync.ts';
-import { discord, type Channel } from './discord.ts';
+import { channelsOf } from './discord.ts';
 import type { Env } from './env.ts';
 import { linker, sees } from './mentions.ts';
 import { readSettings } from './settings.ts';
@@ -11,8 +11,7 @@ import type { Asker } from './team.ts';
 
 /** Text and announcement channels that this person sees in Discord. Only the bot has to be allowed to write there. */
 async function open(env: Env, { guild, member }: Asker) {
-  const channels = await discord<(Channel & { name: string; position: number })[]>(env, 'GET', `/guilds/${env.GUILD_ID}/channels`);
-  return channels.filter((c) => [0, 5].includes(c.type) && sees(guild, member, c)).sort((a, b) => a.position - b.position);
+  return (await channelsOf(env)).filter((c) => [0, 5].includes(c.type) && sees(guild, member, c));
 }
 
 /** What the page needs to know before someone writes. */

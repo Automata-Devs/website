@@ -41,9 +41,21 @@ export type Guild = { id: string; name: string; owner_id: string; description: s
 export type User = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
 export type Member = { user: User; roles: string[]; permissions?: string; joined_at: string; pending?: boolean; communication_disabled_until?: string | null };
 export type Channel = { id: string; type: number; parent_id?: string | null; name?: string; permission_overwrites?: { id: string; allow: string; deny: string }[] };
+export type Listed = Channel & { name: string; position: number };
 export type Sent = { id: string; channel_id: string };
 
 export const guildOf = (env: Env, counts = false) => discord<Guild>(env, 'GET', `/guilds/${env.GUILD_ID}${counts ? '?with_counts=true' : ''}`);
+const CATEGORY = 4, voices = [2, 13];
+/** The channels of the server in the order of Discord's own list: by category, and voice channels last in each. */
+export async function channelsOf(env: Env) {
+  const all = await discord<Listed[]>(env, 'GET', `/guilds/${env.GUILD_ID}/channels`);
+  const above = new Map(all.filter((c) => c.type === CATEGORY).map((c) => [c.id, c]));
+  // Channels without a category are at the top
+  const place = (c: Listed) => { const group = above.get(c.parent_id ?? ''); return [group?.position ?? -1, Number(group?.id ?? 0), voices.includes(c.type) ? 1 : 0, c.position, Number(c.id)]; };
+  return all.filter((c) => c.type !== CATEGORY)
+    .map((c) => ({ ...c, group: above.get(c.parent_id ?? '')?.name, place: place(c) }))
+    .sort((a, b) => { const i = a.place.findIndex((n, at) => n !== b.place[at]); return i < 0 ? 0 : a.place[i] - b.place[i]; });
+}
 /** Everyone in the server. Discord only allows this with the Server Members Intent. */
 export async function membersOf(env: Env): Promise<Member[]> {
   const all: Member[] = [];
