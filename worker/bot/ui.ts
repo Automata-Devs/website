@@ -48,14 +48,14 @@ export const input = (custom_id: string, options: { long?: boolean; max: number;
 
 /** Text from members, shown exactly as they typed it. */
 export const plain = (value: string) => value.replace(/[\\*_~`|>#[\]()<\-]/g, '\\$&');
-/** Text from members where line breaks and links should keep working. */
-export const quote = (value: string) => value.split('\n').map((l) => `> ${l.replace(/[\\*_~`|#]/g, '\\$&')}`).join('\n');
+/** Text from members where line breaks, links and mentions should keep working. */
+export const quote = (value: string) => value.split('\n').map((l) => `> ${l.replace(/[\\*_~`|]|#(?!\d+>)/g, '\\$&')}`).join('\n');
 /** The reason in a message to the person it is about. */
 export const because = (reason?: string | null): Component[] => (reason ? [text(`-# Reason\n${quote(reason)}`)] : []);
 export const when = (ms: number, style: 'R' | 'f' | 'D' | 'T' = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 /** When something in Discord was made, which is part of its id. */
 export const born = (id: string) => Number((BigInt(id) >> 22n) + 1420070400000n);
-export const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
+export const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1).replace(/<[@#]\d*$/, '')}…` : value);
 
 const units = { m: 60e3, h: 3600e3, d: 86400e3, w: 604800e3 };
 /** Reads "30m", "2 hours" or "1d 12h" as milliseconds. */

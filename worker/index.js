@@ -4,6 +4,7 @@ import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
+import { linker, mentions } from './mentions.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit } from './team.ts';
 
@@ -148,7 +149,11 @@ async function submit(request, env, ctx) {
   const member = await lookup(env, me.id);
   if (member.status === 404) return json({ error: 'join' }, 403);
   if (!member.ok) throw new Error(`member lookup ${member.status}`);
-  const { user } = await member.json();
+  const person = await member.json();
+  const { user } = person;
+  // An answer that would get too long for Discord keeps the names as text
+  const link = await linker(env, person, answers.fields).catch((error) => { console.error('mentions', error); return (text) => text; });
+  const fields = answers.fields.map(({ name, value }) => ({ name, value: link(value, 1024) }));
 
   // One statement, so sending twice at once can't add two applications.
   const id = crypto.randomUUID();
@@ -157,7 +162,7 @@ async function submit(request, env, ctx) {
 
   let thank;
   try {
-    thank = await postApplication(env, applications.channel, id, user, answers.role, answers.fields);
+    thank = await postApplication(env, applications.channel, id, user, answers.role, fields);
   } catch (error) {
     // The team never saw it, so they must be able to send it again
     await env.DB.prepare('DELETE FROM applications WHERE id = ?').bind(id).run();
@@ -167,12 +172,23 @@ async function submit(request, env, ctx) {
   return json({ ok: true });
 }
 
+// Who and what a text field can mention. Only for members of the server, and only the channels they see in Discord too.
+async function mentionable(request, env) {
+  const me = await session(request, env);
+  if (!me) return json({ error: 'signin' }, 401);
+  if (!(await env.SAVE_LIMIT.limit({ key: `mentions:${me.id}` })).success) return json({ error: 'busy' }, 429);
+  const member = await lookup(env, me.id);
+  if (!member.ok) return json({ error: 'join' }, member.status === 404 ? 403 : 502);
+  return json(await mentions(env, await member.json()));
+}
+
 const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === 'POST' && url.pathname === '/submit') return submit(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
+  if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });

@@ -6,6 +6,7 @@ import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
+import { MentionField } from "@/components/ui/mention-field";
 import type { Action, Answers, Application, Applications, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when, type Note } from "./ask";
 import { rolesOf, Select } from "./setting";
@@ -65,7 +66,7 @@ const Reason = ({ value, hint, max, onChange }: { value: string; hint: string; m
     <div>
       <label htmlFor={id} className="font-bold">Reason</label>
       <p id={`${id}-hint`} className="text-base text-muted-foreground">{hint}</p>
-      <textarea id={id} aria-describedby={`${id}-hint`} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} className={`${box} mt-2 block field-sizing-content max-h-[40svh] min-h-24 resize-none`} />
+      <MentionField id={id} aria-describedby={`${id}-hint`} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} className="mt-2 max-h-[40svh]" />
     </div>
   );
 };
