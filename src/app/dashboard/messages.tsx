@@ -28,7 +28,7 @@ const Line = ({ label, id, hint, children }: { label: string; id: string; hint?:
 
 /** The draft lives in the dashboard, so it is still there after a look at another part. */
 export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (draft: Draft) => void }) {
-  const { data, error } = useAnswer<Messages>("/dashboard/messages", 15000);
+  const { data, error } = useAnswer<Messages>("/dashboard/messages");
   const [posting, setPosting] = useState(false);
   if (!data) return <Waiting error={error} />;
   if (!data.channels.length) return <p>There are no channels here that you can see in Discord.</p>;

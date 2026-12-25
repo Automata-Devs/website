@@ -15,6 +15,6 @@ export type Env = {
   DISCORD_BOT_TOKEN: string;
   SIGNING_SECRET: string;
   TURNSTILE_SECRET: string;
-  /** Only while the dashboard reads: how old, in ms, what Discord said may be. */
-  KEEP?: number;
+  /** Only while the dashboard reads: usernames may be a few minutes old. */
+  KEEP?: boolean;
 };

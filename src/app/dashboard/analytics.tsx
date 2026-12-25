@@ -63,7 +63,7 @@ const List = ({ title, hint, names, of }: { title: string; hint: string; names: 
 );
 
 export function AnalyticsPage() {
-  const { data, error } = useAnswer<Analytics>("/dashboard/analytics", 15000);
+  const { data, error } = useAnswer<Analytics>("/dashboard/analytics", "counts visits");
   const [length, setLength] = useState(30);
   if (!data) return <Waiting error={error} />;
   const days = data.days.slice(-length);

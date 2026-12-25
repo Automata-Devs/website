@@ -14,10 +14,10 @@ const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other',
 let env, posts;
 
 beforeEach(() => {
-  const { db, DB } = database();
+  const { PRESENCE, db, DB } = database();
   const limit = (max) => { const seen = {}; return { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
   env = {
-    db, DB, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', TURNSTILE_SECRET: 'turnstile', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
+    db, DB, PRESENCE, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', TURNSTILE_SECRET: 'turnstile', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
     ASSETS: { fetch: async () => new Response('404 page', { headers: { 'content-security-policy': 'page' } }) },
   };

@@ -40,11 +40,13 @@ const done = new WeakMap<object, Promise<unknown>>();
 
 /** Creates the tables that are missing, once per running copy of the Worker. Await it before the first query. */
 export function ready(env: Pick<Env, 'DB'>) {
-  let work = done.get(env.DB);
+  // worker/live.ts gives each request a database of its own around the real one
+  const db = (env.DB as { raw?: object }).raw ?? env.DB;
+  let work = done.get(db);
   if (!work) {
     work = env.DB.batch(tables.map((sql) => env.DB.prepare(sql)));
-    done.set(env.DB, work);
-    work.catch(() => done.delete(env.DB));
+    done.set(db, work);
+    work.catch(() => done.delete(db));
   }
   return work;
 }

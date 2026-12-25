@@ -7,8 +7,9 @@ import { postApplication } from './bot/applications.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { mayAsk, myLeave, request as askLeave, whoIs, withdraw } from './bot/leave.ts';
 import { admit, LINK_MINUTES } from './bot/members.ts';
-import { dashboard, mayOpen, readSite, reading } from './dashboard.js';
+import { dashboard, mayOpen, readSite } from './dashboard.js';
 import { headers as security } from './headers.js';
+import { tell, watch } from './live.ts';
 import { linker, mentions, named, picture } from './mentions.ts';
 import { b64, readPass, signPass } from './pass.ts';
 import { ready } from './schema.ts';
@@ -266,6 +267,16 @@ async function mentionable(request, env) {
 
 const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
+// Connects an open page to the news of worker/live.ts. The news says only that something changed, so everyone who is signed in may have it.
+async function listen(request, env) {
+  if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+  if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'failed' }, 403);
+  const me = await session(request, env);
+  if (!me) return json({ error: 'signin' }, 401);
+  if (!(await env.SAVE_LIMIT.limit({ key: `live:${me.id}` })).success) return json({ error: 'busy' }, 429);
+  return presence(env).fetch(new Request(`https://presence/live?user=${me.id}`, { headers: { upgrade: 'websocket' } }));
+}
+
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
   const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal, '/leave/send': leave, '/leave/withdraw': takeBack, '/verify/check': verify }[url.pathname];
@@ -273,6 +284,7 @@ async function respond(request, env, ctx) {
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
   if (request.method === 'GET' && url.pathname.startsWith('/mentions/picture/')) return picture(url.pathname).catch((error) => { console.error(error); return new Response('Bad gateway', { status: 502 }); });
+  if (request.method === 'GET' && url.pathname === '/live') return listen(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act', '/dashboard/messages'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
@@ -293,9 +305,9 @@ async function respond(request, env, ctx) {
     if (url.pathname === '/leave/me') {
       const me = await session(request, env);
       if (!me) return json({ error: 'signin' }, 401);
-      const [found, member] = await Promise.all([myLeave(reading(request, env), me), lookup(env, me.id)]);
+      const [found, member] = await Promise.all([myLeave(env, me), lookup(env, me.id)]);
       if (!found) return json({ error: 'access' }, 403);
-      return json(member.ok ? await named(reading(request, env), await member.json(), found).catch((error) => { console.error('mentions', error); return found; }) : found);
+      return json(member.ok ? await named(env, await member.json(), found).catch((error) => { console.error('mentions', error); return found; }) : found);
     }
     if (url.pathname === LEAVE) return redirect(`${DASHBOARD}#my-leave`);
     // Another website can't sign anyone out.
@@ -320,12 +332,21 @@ async function respond(request, env, ctx) {
 
 const handler = {
   // Every minute: what is due, such as reminders. Every 15 minutes: keeps the bot online and its commands up to date.
-  async scheduled(event, env) {
-    if (event.cron === '* * * * *') return runJobs(env);
-    await Promise.all([tick(env), countMembers(env).catch((error) => console.error('members', error))]);
+  async scheduled(event, given) {
+    const { env, news } = watch(given);
+    try {
+      if (event.cron === '* * * * *') return await runJobs(env);
+      await Promise.all([tick(env), countMembers(env).catch((error) => console.error('members', error))]);
+    } finally {
+      await tell(given, news);
+    }
   },
-  async fetch(request, env, ctx) {
-    const answer = await respond(request, env, ctx);
+  async fetch(request, given, ctx) {
+    const { env, news } = watch(given);
+    // Some work goes on after the answer, and only then it is written down
+    const later = { waitUntil: (work) => ctx.waitUntil(Promise.resolve(work).finally(() => tell(given, news))) };
+    const answer = await respond(request, env, later);
+    if (news.size) ctx.waitUntil(tell(given, news));
     if (answer.webSocket) return answer;
     const secured = new Response(answer.body, answer);
     for (const [name, value] of Object.entries(security)) if (!secured.headers.has(name)) secured.headers.set(name, value);

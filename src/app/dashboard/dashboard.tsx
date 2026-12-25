@@ -186,15 +186,14 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   const unposted = !!(message.title || message.text || message.link || message.picture);
 
   useEffect(() => { scrollTo(0, 0); }, [view]);
-  // Asked at once in another section, and then again and again. The sections with settings and the overview show most of it, so there it is
-  // more often. Not while something is saved, so an older answer can't undo what was just saved. Drafts are apart and stay.
-  const every = view === "overview" || settings.includes(view) ? 5000 : 30000;
-  const last = useRef(view);
+  // Not while something is saved, so an older answer can't undo what was just saved. Drafts are apart and stay.
+  const loaded = useRef(true);
   useEffect(() => {
     if (saving) return;
-    const moved = last.current !== view;
-    last.current = view;
-    return follow<Data>("/dashboard/settings", every, (answer, missed) => {
+    // The first answer was there before this.
+    const first = !loaded.current;
+    loaded.current = false;
+    return follow<Data>("/dashboard/settings", "counts", (answer, missed) => {
       if (!("error" in answer)) {
         setLost(undefined);
         // Without an answer from Discord its settings are missing, so the ones from before stay.
@@ -202,8 +201,8 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
       }
       if (shut(answer.error)) return onShut(answer);
       if (missed > 1 || answer.error === "signin") setLost(trouble(answer.error));
-    }, moved);
-  }, [view, every, saving, setData, onShut]);
+    }, first);
+  }, [saving, setData, onShut]);
   useEffect(() => {
     if (!unposted) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
