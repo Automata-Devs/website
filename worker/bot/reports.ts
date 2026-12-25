@@ -21,8 +21,8 @@ export const reports: Part = {
     report: (use) => slow(use, async () => {
       const m = await takeDraft<Reported>(use.env, use.user.id, use.args[0]);
       const { channel, role } = use.settings.reports;
-      await post(use.env, channel, message(card('shield', 'Reported message', `**From** <@${m.author}> in <#${m.channel}>\n**Reported by** <@${use.user.id}>\n${quote(String(use.values.why))}`, [
-        line(), text(`${m.content ? quote(m.content) : '-# No text'}${m.files ? `\n-# ${m.files} attachment${m.files === 1 ? '' : 's'}` : ''}`),
+      await post(use.env, channel, message(card('shield', 'Reported message', `**From** <@${m.author}> in <#${m.channel}>\n**Reported by** <@${use.user.id}>\n${cut(quote(String(use.values.why)), 1200)}`, [
+        line(), text(`${m.content ? cut(quote(m.content), 2200) : '-# No text'}${m.files ? `\n-# ${m.files} attachment${m.files === 1 ? '' : 's'}` : ''}`),
         row(linkButton(`https://discord.com/channels/${use.env.GUILD_ID}/${m.channel}/${m.id}`, 'Go to the message'), button('report-done', 'Mark as handled', 'good', 'check')),
         ...(role ? [text(`-# <@&${role}>`)] : []),
       ]), role ? { roles: [role] } : {}));

@@ -25,15 +25,16 @@ npm run dev     # http://localhost:3000
 npm run build   # production build, also checks the types
 npm run preview # website and staff application together, as on Cloudflare
 npm run lint
-npm test        # the staff application
+npm test        # the staff application and the bot
 ```
 
 ## Hosting
 
-Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds two things:
+Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds three things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application, the bot and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/post`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
+- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/post`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
+- **The Discord bot:** `worker/bot/`, see below.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.
 
@@ -49,6 +50,24 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 
 Everyone who can change something also sees the last changes and who made them. Those are deleted after 90 days.
 
+## The Discord bot
+
+Every feature is one file in `worker/bot/` that exports a `Part`: its commands, buttons and forms, the events it listens to and its planned work. `parts.ts` is the list.
+
+| Part of the server | Commands |
+| --- | --- |
+| Everyone | `/help` `/projects` `/links` `/server` `/user` `/faq` `/roles` `/poll` `/remind` `/reminders` |
+| Community | `/suggest` `/rank` `/leaderboard` `/giveaway` `/announce`, starboard, welcome messages, project updates |
+| Moderation | `/warn` `/timeout` `/kick` `/ban` `/unban` `/cases` `/clear` `/slowmode`, message reports, tickets, server log, AutoMod |
+| Staff | `/settings` `/panel` `/fire`, staff applications |
+
+- **Settings:** `src/lib/settings.ts` lists every setting with its default. `/settings` in Discord and the staff dashboard both draw their forms from it, and `worker/settings.ts` checks and saves. Add a field there and it shows up in both.
+- **Commands** are given to Discord by the bot itself, within 15 minutes after a deploy and right after a settings change. Commands of a feature that is off disappear.
+- **Database:** `worker/schema.ts` creates missing tables by itself. Only add to it.
+- **Look:** cards from `worker/bot/ui.ts`. Their icons are the website's icons as emojis of the bot. For a new one, add it to `emojiNames` and run `node scripts/bot-icons.mjs`; the bot uploads it. To redraw one, also remove the old emoji on the Emojis page of the Discord Developer Portal and the row `emojis` from the table `bot_state`.
+- **Permissions the bot needs:** View Channels, Send Messages, Manage Messages, Read Message History, Create Private Threads, Create Public Threads, Send Messages in Threads, Manage Threads, Manage Channels, Manage Roles, Manage Server, Kick Members, Ban Members, Timeout Members, View Audit Log and Mention Everyone. Its role must be above every role it gives. It never needs Administrator.
+- **Events:** the connection in `presence.ts` only asks Discord for what switched-on features use. Welcome messages need the Server Members Intent, which the bot tries to switch on itself.
+
 ## Security headers
 
 `npm run build` ends with `scripts/headers.mjs`, which adds the security headers to `out/_headers`. Every page gets its own content policy that lists its inline scripts by hash, so a script from another website can't run until you allow it there. The Worker adds the same headers to its own answers, from `worker/headers.js`.
@@ -63,6 +82,7 @@ Everyone who can change something also sees the last changes and who made them. 
 
 ## Change things
 
+- **The bot:** `src/lib/settings.ts` for settings, `worker/bot/` for what it does.
 - **Staff roles:** `src/lib/roles.ts`, used by the website and by the bot's DMs.
 - **Questions and terms of the staff application:** `src/lib/application.ts`, used by the form and by the Worker that checks the answers.
 - **Projects, links, social media, the email address and the Discord invite:** `src/lib/site.ts`. Add a project there, then its icon in `src/lib/icons.ts` and its preview in `src/components/demos/`.
