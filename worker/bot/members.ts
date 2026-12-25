@@ -27,7 +27,8 @@ export const welcome: Part = {
 /** How long the link to the bot check works. */
 export const LINK_MINUTES = 15;
 
-const missing = ({ welcome }: Settings, roles: string[]) => welcome.roles.filter((r) => !roles.includes(r));
+/** The roles that open the server and that this member doesn’t have yet. Without any missing, they are verified. */
+export const missing = ({ welcome }: Settings, roles: string[]) => welcome.roles.filter((r) => !roles.includes(r));
 
 /** Gives a member the roles that open the server. Returns why not, when that can't be done. */
 export async function admit(env: Env, settings: Settings, { user, roles }: { user: { id: string }; roles: string[] }): Promise<string | undefined> {
