@@ -37,9 +37,11 @@ Every push to `main` is built and deployed to the `automata-devs` Worker by Clou
 - **Appeals:** `/appeals` is a normal page that asks the Worker for the cases of the signed-in person. It is the only page where people outside the server can sign in, so someone who was banned can use it. `worker/bot/appeals.ts` does the rest, for the website, the dashboard and the buttons in Discord.
 - **The Discord bot:** `worker/bot/`, see below.
 
-Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.
+The staff application and the appeal form have a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check against bots: `src/components/bot-check.tsx` shows it, and `worker/index.js` refuses a form without a valid answer. On localhost it uses Cloudflare's test key, so put `TURNSTILE_SECRET=1x0000000000000000000000000000000AA` in `.dev.vars`.
 
-If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, and the redirect and interactions addresses in the Discord Developer Portal.
+Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN`, `SIGNING_SECRET` and `TURNSTILE_SECRET` are only stored in Cloudflare.
+
+If the address of the site changes, add it to the Turnstile widget “Automata Devs website” in the Cloudflare dashboard, and update `url` in `src/lib/site.ts`, `ORIGIN` in `wrangler.jsonc`, and the redirect and interactions addresses in the Discord Developer Portal.
 
 ## Staff dashboard
 
@@ -75,7 +77,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 
 ## Security headers
 
-`npm run build` ends with `scripts/headers.mjs`, which adds the security headers to `out/_headers`. Every page gets its own content policy that lists its inline scripts by hash, so a script from another website can't run until you allow it there. The Worker adds the same headers to its own answers, from `worker/headers.js`.
+`npm run build` ends with `scripts/headers.mjs`, which adds the security headers to `out/_headers`. Every page gets its own content policy that lists its inline scripts by hash, so a script from another website can't run until you allow it there. Only Turnstile is allowed. The Worker adds the same headers to its own answers, from `worker/headers.js`.
 
 `public/.well-known/security.txt` expires on 1 December 2027. Change the date before then.
 

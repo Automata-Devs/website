@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { BotCheck } from "@/components/bot-check";
 import { Icon } from "@/components/icon";
 import { Opening } from "@/components/opening";
 import { SubmitNote } from "@/components/privacy-note";
@@ -24,6 +25,7 @@ const problems: Record<string, React.ReactNode> = {
   answers: "Some answers are missing or not valid. Go back through the pages and send it again.",
   closed: "We’re not taking applications for this role right now. Your answers are still here, so you can choose another role or try again later.",
   busy: "That was too many tries in a short time. Your answers are still here, so wait a minute and try again.",
+  check: "We don’t know yet that you’re not a bot. Finish the check above, then send it again.",
   failed: "We couldn’t send your application. Your answers are still here, so wait a moment and try again.",
 };
 
@@ -118,6 +120,8 @@ function Form({ name }: { name: string }) {
   const [tooYoung, setTooYoung] = useState(draft.age === "No");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [token, setToken] = useState<string>();
+  const [tries, setTries] = useState(0);
   const [checked, setChecked] = useState<{ page: number; missing: string[] }>();
   const missing = checked?.page === page ? checked.missing : [];
   const [chosenZone, setChosenZone] = useState(draft.zone ?? "");
@@ -157,15 +161,17 @@ function Form({ name }: { name: string }) {
     // Someone can open the last page by its address, or a role can close in the meantime.
     const skipped = pages.findIndex((_, i) => check(i + 1).length) + 1;
     if (skipped) return go(skipped);
+    if (!token) return setProblem("check");
     setSending(true);
     setProblem(undefined);
     const error = await fetch("/submit", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))),
+      body: JSON.stringify({ ...Object.fromEntries(new FormData(e.currentTarget)), check: token }),
     }).then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
     if (error && error !== "applied") {
       setProblem(Object.hasOwn(problems, error) ? error : "failed");
+      setTries((n) => n + 1);
       return setSending(false);
     }
     sessionStorage.removeItem(key);
@@ -232,6 +238,7 @@ function Form({ name }: { name: string }) {
                 <Missing id={id} show={missing.includes(id)}>Tick this box to go on.</Missing>
               </div>
             ))}
+            {page === pages.length && <BotCheck key={tries} onToken={setToken} />}
             <SubmitNote />
           </div>
         </div>

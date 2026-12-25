@@ -141,7 +141,18 @@ async function enter(request, env, member) {
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-// What every form has in common: who sends it, how often and how much. Who it is comes from the session, never from the form.
+// Asks Cloudflare whether the check on the page was passed. Each token works once and for 5 minutes. No answer means no.
+async function human(env, token) {
+  if (typeof token !== 'string' || !token || token.length > 2048) return false;
+  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token }), signal: AbortSignal.timeout(10000),
+  });
+  const { success, 'error-codes': codes } = await response.json();
+  if (!success) console.error('bot check', codes);
+  return success === true;
+}
+
+// What every form has in common: who sends it, that it is a person, how often and how much. Who it is comes from the session, never from the form.
 async function read(request, env) {
   const { origin } = new URL(request.url);
   if (request.headers.get('origin') !== origin) return json({ error: 'failed' }, 403);
@@ -150,7 +161,9 @@ async function read(request, env) {
   if (!(await env.SUBMIT_LIMIT.limit({ key: me.id })).success) return json({ error: 'busy' }, 429);
   // The longest possible application is about 5,000 characters, which always fits in 32 KB. An appeal is shorter.
   if (!(Number(request.headers.get('content-length') ?? NaN) <= 32768)) return json({ error: 'answers' }, 413);
-  return { me, sent: await request.json().catch(() => null) };
+  const sent = await request.json().catch(() => null);
+  if (!(await human(env, Object(sent).check))) return json({ error: 'check' }, 403);
+  return { me, sent };
 }
 
 // Takes an appeal from /appeals.
