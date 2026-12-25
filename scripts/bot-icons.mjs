@@ -5,20 +5,18 @@ import sharp from 'sharp';
 import { icons } from '../src/lib/icons.ts';
 
 const cream = '#fdf8ed', ink = '#1c1d20';
-const shape = (path, fill) => `<path fill="${fill}" fill-rule="evenodd" d="${path}"/>`;
-/** The official logos in their own colours. GitHub and X are black or white, so they look like the other icons. */
+/** The social logos, redrawn with the rules of our own icons. The website keeps the official ones. */
 const logos = {
-  // White shows through the eyes and the play button
-  discord: `<path fill="#fff" d="M5 9h14v7H5z"/>${shape(icons.discord, '#5865f2')}`,
-  youtube: `<path fill="#fff" d="M9 8h8v8H9z"/>${shape(icons.youtube, '#f03')}`,
-  // These two are a little bolder than the official ones, because Discord shows them small
-  x: `<path fill="${ink}" stroke="${ink}" stroke-width="2.2" d="${icons.x}"/><g stroke="${cream}" stroke-width=".7">${shape(icons.x, cream)}</g>`,
-  instagram: `<radialGradient id="g" cx=".27" cy="1.08" r="1.15"><stop offset=".08" stop-color="#fd5"/><stop offset=".5" stop-color="#ff543e"/><stop offset="1" stop-color="#c837ab"/></radialGradient><g stroke="url(#g)" stroke-width=".7">${shape(icons.instagram, 'url(#g)')}</g>`,
+  discord: 'M3.27 5.44C3.41 4.8 3.89 4.28 4.53 4.1L8.15 3.03C8.41 2.95 8.7 3.07 8.84 3.3L9.48 4.4C9.56 4.52 9.69 4.6 9.83 4.6H14.17C14.31 4.6 14.44 4.52 14.52 4.4L15.16 3.3C15.3 3.07 15.59 2.95 15.85 3.03L19.47 4.1C20.11 4.28 20.59 4.8 20.73 5.44L23.24 17.08C23.34 17.51 23.14 17.95 22.76 18.16L18.59 20.51C18.21 20.73 17.72 20.59 17.51 20.21L16.42 18.3C16.34 18.18 16.21 18.1 16.07 18.1H7.93C7.79 18.1 7.66 18.18 7.58 18.3L6.49 20.21C6.28 20.59 5.79 20.73 5.41 20.51L1.24 18.16C.86 17.95 .66 17.51 .76 17.08ZM10.5 12C10.5 10.56 9.47 9.4 8.2 9.4C6.93 9.4 5.9 10.56 5.9 12C5.9 13.44 6.93 14.6 8.2 14.6C9.47 14.6 10.5 13.44 10.5 12ZM18.1 12C18.1 10.56 17.07 9.4 15.8 9.4C14.53 9.4 13.5 10.56 13.5 12C13.5 13.44 14.53 14.6 15.8 14.6C17.07 14.6 18.1 13.44 18.1 12Z',
+  github: 'M23 12C23 16.96 19.71 21.16 15.2 22.53V18.15C15.2 18.05 15.19 17.95 15.16 17.86L14.95 17.17C14.77 16.56 15.19 15.95 15.82 15.89L14.73 15.99C17.09 15.77 18.9 13.78 18.9 11.41V9.13C18.9 9.04 18.89 8.96 18.88 8.87L18.41 5.13C18.35 4.72 17.92 4.49 17.55 4.67L14.61 6.1C14.47 6.17 14.32 6.2 14.17 6.2H9.83C9.68 6.2 9.53 6.17 9.39 6.1L6.45 4.67C6.08 4.49 5.65 4.72 5.59 5.13L5.12 8.87C5.11 8.96 5.1 9.04 5.1 9.13V11.41C5.1 13.78 6.91 15.77 9.27 15.99L8.18 15.89C8.81 15.95 9.23 16.56 9.05 17.17L8.84 17.86C8.81 17.95 8.8 18.05 8.8 18.15V19.25H8.56Q8.29 19.25 8.16 19.01L7.21 17.21Q6.64 16.14 5.43 15.98L3.75 15.76L3.45 18.04L5.14 18.26Q5.16 18.26 5.17 18.29L6.13 20.09Q6.49 20.76 7.14 21.16Q7.8 21.55 8.56 21.55H8.8V22.53C4.29 21.16 1 16.96 1 12C1 5.92 5.92 1 12 1C18.08 1 23 5.92 23 12Z',
+  instagram: 'M1.8 7.8C1.8 4.49 4.49 1.8 7.8 1.8H16.2C19.51 1.8 22.2 4.49 22.2 7.8V16.2C22.2 19.51 19.51 22.2 16.2 22.2H2.3C2.02 22.2 1.8 21.98 1.8 21.7ZM4.5 7.9V19C4.5 19.28 4.72 19.5 5 19.5H16.1C17.98 19.5 19.5 17.98 19.5 16.1V7.9C19.5 6.02 17.98 4.5 16.1 4.5H7.9C6.02 4.5 4.5 6.02 4.5 7.9ZM16.4 12C16.4 14.43 14.43 16.4 12 16.4C9.57 16.4 7.6 14.43 7.6 12C7.6 9.57 9.57 7.6 12 7.6C14.43 7.6 16.4 9.57 16.4 12ZM13.9 12C13.9 10.95 13.05 10.1 12 10.1C10.95 10.1 10.1 10.95 10.1 12C10.1 13.05 10.95 13.9 12 13.9C13.05 13.9 13.9 13.05 13.9 12ZM18.2 7.1C18.2 7.82 17.62 8.4 16.9 8.4C16.18 8.4 15.6 7.82 15.6 7.1C15.6 6.38 16.18 5.8 16.9 5.8C17.62 5.8 18.2 6.38 18.2 7.1Z',
+  x: 'M1.96 2.79C1.73 2.46 1.96 2 2.37 2H8.14C8.3 2 8.46 2.08 8.55 2.21L22.04 21.21C22.27 21.54 22.04 22 21.63 22H15.86C15.7 22 15.54 21.92 15.45 21.79ZM8.08 14.51L9.65 16.73L5.25 21.83C5.15 21.94 5.02 22 4.87 22H2.69C2.27 22 2.04 21.5 2.32 21.17ZM18.75 2.17C18.85 2.06 18.98 2 19.13 2H21.31C21.73 2 21.96 2.5 21.68 2.83L15.92 9.49L14.35 7.27Z',
+  youtube: 'M1 8.8C1 6.04 3.24 3.8 6 3.8H18C20.76 3.8 23 6.04 23 8.8V15.2C23 17.96 20.76 20.2 18 20.2H1.5C1.22 20.2 1 19.98 1 19.7ZM9.4 9.02V14.98C9.4 15.52 9.99 15.86 10.45 15.59L15.56 12.6C16.03 12.33 16.03 11.67 15.56 11.4L10.45 8.41C9.99 8.14 9.4 8.48 9.4 9.02Z',
 };
 
 await rm('public/bot', { recursive: true, force: true });
 await mkdir('public/bot', { recursive: true });
-for (const [name, path] of Object.entries(icons)) {
-  const art = logos[name] ?? `<path fill="${ink}" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round" d="${path}"/>${shape(path, cream)}`;
-  await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-1.3 -1.3 26.6 26.6">${art}</svg>`)).png({ compressionLevel: 9 }).toFile(`public/bot/${name}.png`);
+for (const [name, path] of Object.entries({ ...icons, ...logos })) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-1.3 -1.3 26.6 26.6"><path fill="${ink}" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round" d="${path}"/><path fill="${cream}" fill-rule="evenodd" d="${path}"/></svg>`;
+  await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toFile(`public/bot/${name}.png`);
 }
