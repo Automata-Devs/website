@@ -142,10 +142,10 @@ export class Presence {
     console.log('gateway: closed', code);
     // Discord doesn't allow these events (anymore): come back without them, and check again within 15 minutes
     if (code === 4013 || code === 4014) this.save({ wanted: { ...(this.state.wanted ?? plain), intents: 0 } });
-    // Discord refuses the login, for example after a token reset: don't hammer it
+    // Discord refuses the login, for example until a new token is saved here. Every 5 minutes stays far below the 1000 logins a day Discord allows
     const refused = [4004, 4010, 4011, 4012].includes(code);
     this.save({ key: undefined, ...((refused || [4003, 4007, 4009, 4013, 4014].includes(code)) && { session: undefined }) });
-    return refused ? this.later(3600e3) : this.retry();
+    return refused ? this.later(5 * 60e3) : this.retry();
   }
 
   webSocketError(ws: Socket) {

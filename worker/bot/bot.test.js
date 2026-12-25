@@ -426,6 +426,15 @@ test('levels: XP once a minute, rewards on the way, and numbers that fit', async
   valid((await command('rank')).data); valid((await command('leaderboard')).data);
 });
 
+test('after a refused login, the bot tries again within minutes', async () => {
+  const kept = new Map([['state', { key: 'k', interval: 1, acked: true, failures: 0, session: { id: 's', url: 'u', seq: 1 } }]]);
+  let alarm;
+  const bot = new Presence({ getTags: () => ['k'], storage: { kv: { get: (k) => kept.get(k), put: (k, v) => kept.set(k, v) }, setAlarm: async (at) => { alarm = at; } } }, env);
+  await bot.webSocketClose({}, 4004);
+  assert.equal(kept.get('state').session, undefined);
+  assert.ok(alarm > Date.now() + 60e3 && alarm <= Date.now() + 5 * 60e3);
+});
+
 test('new members are greeted, and get their roles after the rules', async () => {
   await settings('welcome', { on: true, channel: CHANNEL, roles: [ROLE.low], message: 'Hi {user}, number {count} {oops}' });
   const hear = (name, data) => Presence.prototype.hear.call({ env }, name, data);
