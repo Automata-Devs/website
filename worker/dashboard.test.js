@@ -1,0 +1,145 @@
+// Who gets into the dashboard and what they can change. Discord and the database are stand-ins.
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { beforeEach, mock, test } from 'node:test';
+import { all, wrongFormat } from '../src/lib/dashboard.ts';
+import worker from './index.js';
+
+const site = 'https://site.test';
+const id = (n) => String(100000000000000000n + BigInt(n));
+const GUILD = id(0);
+const [ADMINS, HELPERS, BOT_TEAM] = [id(11), id(12), id(13)];
+const names = { owner: id(1), admin: id(2), helper: id(3), bot: id(4), member: id(5), outsider: id(6) };
+let env, member;
+
+beforeEach(() => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE applications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, decision TEXT, decided_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, submission_id TEXT, role TEXT, role_id TEXT)');
+  const statement = (sql, values = []) => ({
+    bind: (...bound) => statement(sql, bound),
+    first: async () => db.prepare(sql).get(...values) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...values) }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
+  });
+  const limit = { limit: async () => ({ success: true }) };
+  env = {
+    db, DB: { prepare: (sql) => statement(sql), batch: (list) => Promise.all(list.map((s) => s.run())), exec: async (sql) => db.exec(sql) },
+    SIGNIN_LIMIT: limit, SUBMIT_LIMIT: limit, SAVE_LIMIT: limit, SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: GUILD, CHANNEL_ID: id(21), DISCORD_CLIENT_ID: id(30),
+    ASSETS: { fetch: async () => new Response('404 page') },
+  };
+  member = { [names.owner]: [], [names.admin]: [ADMINS], [names.helper]: [HELPERS], [names.bot]: [BOT_TEAM], [names.member]: [] };
+  mock.method(globalThis, 'fetch', async (input, init = {}) => {
+    const path = String(input).replace('https://discord.com/api/v10', '');
+    if (path === '/oauth2/token') return Response.json({ access_token: init.body.get('code') });
+    if (path === '/users/@me') return Response.json({ id: names[init.headers.authorization.replace('Bearer ', '')] });
+    const [, user] = path.match(/\/members\/(\d+)$/) ?? [];
+    if (user) return member[user] ? Response.json({ user: { id: user, username: Object.keys(names).find((n) => names[n] === user) }, roles: member[user] }) : Response.json({}, { status: 404 });
+    if (path.endsWith('/channels')) return Response.json([{ id: id(21), name: 'staff', type: 0, position: 0 }]);
+    if (path.endsWith('/auto-moderation/rules')) return Response.json([]);
+    if (path.startsWith(`/guilds/${GUILD}`)) {
+      return Response.json({ id: GUILD, name: 'Server', owner_id: names.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
+        { id: GUILD, name: '@everyone', permissions: '0', position: 0 }, { id: ADMINS, name: 'Admins', permissions: '8', position: 3 },
+        { id: HELPERS, name: 'Helpers', permissions: '32', position: 2 }, { id: BOT_TEAM, name: 'Bot team', permissions: '0', position: 1 },
+      ] });
+    }
+    throw new Error(`Unexpected request to ${path}`);
+  });
+});
+
+const ctx = { waitUntil: (work) => work };
+const call = (path, { cookie = '', ...init } = {}) => worker.fetch(new Request(site + path, { ...init, headers: { cookie, ...init.headers } }), env, ctx);
+const value = (response, name) => response.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith(`${name}=`));
+async function signIn(code) {
+  const login = await call('/login?to=dashboard');
+  return call(`/callback?code=${code}&state=${new URL(login.headers.get('location')).searchParams.get('state')}`, { cookie: value(login, '__Host-apply') });
+}
+const pass = async (code) => value(await signIn(code), '__Host-me');
+const open = (cookie) => call('/dashboard/settings', { cookie });
+const save = (cookie, feature, values, headers = {}) => {
+  const body = JSON.stringify({ feature, values });
+  return call('/dashboard/settings', { method: 'POST', cookie, body, headers: { origin: site, 'content-length': String(body.length), ...headers } });
+};
+const siteJson = async () => (await call('/site.json')).json();
+
+test('signing in for the dashboard goes back to the dashboard', async () => {
+  const response = await signIn('member');
+  assert.equal(response.headers.get('location'), '/dashboard');
+  const outside = await signIn('outsider');
+  assert.equal(outside.headers.get('location'), '/dashboard?problem=join');
+  assert.equal(value(outside, '__Host-me'), undefined);
+});
+
+test('only the owner and administrators get in until they let other roles in', async () => {
+  assert.equal((await open('')).status, 401);
+  for (const name of ['helper', 'bot', 'member']) {
+    const response = await open(await pass(name));
+    assert.equal(response.status, 403, name);
+    assert.deepEqual(await response.json(), { error: 'access', name });
+  }
+  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['website', 'bot', 'server', 'access'], name);
+});
+
+test('a role opens only its own part, and nobody can let themselves in further', async () => {
+  const [admin, helper, bot] = [await pass('admin'), await pass('helper'), await pass('bot')];
+  assert.equal((await save(admin, 'access', { website: [HELPERS], bot: [BOT_TEAM] })).status, 200);
+  const seen = await (await open(helper)).json();
+  assert.deepEqual(seen.areas, ['website']);
+  assert.deepEqual(Object.keys(seen.values).sort(), ['announcement', 'links', 'projects', 'words']);
+  assert.deepEqual(seen.log, []); // Who changed the access is only for administrators.
+  assert.equal((await save(helper, 'welcome', { leave: true })).status, 403);
+  assert.equal((await save(helper, 'server', { name: 'Mine' })).status, 403);
+  assert.equal((await save(helper, 'access', { server: [HELPERS] })).status, 403);
+  assert.equal((await save(bot, 'words', { intro: 'Hi' })).status, 403);
+  assert.equal((await save(helper, 'words', { intro: 'Hi' })).status, 200);
+});
+
+test('losing the role or leaving the server works at once', async () => {
+  const admin = await pass('admin');
+  assert.equal((await open(admin)).status, 200);
+  member[names.admin] = [];
+  assert.equal((await open(admin)).status, 403);
+  assert.equal((await save(admin, 'words', { intro: 'Hi' })).status, 403);
+  delete member[names.admin];
+  assert.equal((await (await open(admin)).json()).error, 'join');
+});
+
+test('the role of everyone never opens the dashboard', async () => {
+  assert.equal((await save(await pass('admin'), 'access', { bot: [GUILD, id(99)] })).status, 200);
+  assert.equal((await open(await pass('member'))).status, 403);
+});
+
+test('a website setting reaches every visitor and the log, and leaves the others alone', async () => {
+  const admin = await pass('admin');
+  assert.equal((await save(admin, 'announcement', { on: true, text: 'We are live' })).status, 200);
+  assert.equal((await save(admin, 'announcement', { label: 'Join', href: '/join' })).status, 200);
+  const answer = await siteJson();
+  assert.deepEqual(answer.announcement, { on: true, text: 'We are live', label: 'Join', href: '/join' });
+  assert.deepEqual(Object.keys(answer).sort(), ['announcement', 'applications', 'links', 'projects', 'words']);
+  assert.equal(answer.applications.channel, undefined);
+  const [last] = (await (await open(admin)).json()).log;
+  assert.deepEqual([last.name, last.feature, last.fields], ['admin', 'announcement', ['label', 'href']]);
+  assert.equal(last.user_id, undefined);
+});
+
+test('wrong values, other websites and unknown settings are refused', async () => {
+  const admin = await pass('admin');
+  for (const href of ['javascript:alert(1)', 'http://plain.test', '//evil.test', '/\\evil.test', 'data:text/html,x']) assert.equal((await save(admin, 'announcement', { href })).status, 400, href);
+  assert.equal((await save(admin, 'links', { email: 'a@b.test?bcc=c@d.test' })).status, 400);
+  assert.equal((await save(admin, 'links', { discord: '' })).status, 400);
+  assert.equal((await save(admin, 'words', { intro: 'x'.repeat(201) })).status, 400);
+  assert.equal((await save(admin, 'nothing', { on: true })).status, 400);
+  assert.equal((await save(admin, 'words', { constructor: 'x' })).status, 400);
+  assert.equal((await save(admin, 'words', { intro: 'Hi' }, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await save('', 'words', { intro: 'Hi' })).status, 401);
+});
+
+test('visitors get the defaults when the database is down', async () => {
+  env.DB.prepare = () => { throw new Error('down'); };
+  mock.method(console, 'error', () => {});
+  assert.equal((await siteJson()).applications.on, true);
+});
+
+test('every setting has its own address and a default that can be saved', () => {
+  assert.equal(new Set(all.map((f) => f.id)).size, all.length);
+  for (const f of all.filter(({ area }) => area === 'website')) assert.equal(wrongFormat(f.fields, Object.fromEntries(f.fields.map((x) => [x.id, x.default]))), undefined);
+});

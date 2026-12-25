@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { Demo } from "@/components/demos";
 import { Ending } from "@/components/ending";
 import { Icon } from "@/components/icon";
+import { NextProject, ProjectStatus } from "@/components/live";
 import { Star } from "@/components/logo";
 import { Rows } from "@/components/rows";
 import { buttonVariants } from "@/components/ui/button";
@@ -25,7 +25,6 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
 
 export default async function ProjectPage({ params }: PageProps<"/projects/[slug]">) {
   const project = await find(params);
-  const next = projects[(projects.indexOf(project) + 1) % projects.length];
 
   return (
     <>
@@ -43,7 +42,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
                 {project.kind}
               </p>
               <p className="prose mt-6 text-item">{project.summary}</p>
-              <p className="prose mt-4">{project.status}</p>
+              <p className="prose mt-4"><ProjectStatus slug={project.slug} /></p>
               <div className="mt-8 flex flex-wrap gap-3">
                 {project.get && <a href={project.get.href} className={buttonVariants({ size: "lg" })}><Icon name={project.get.icon} />{project.get.label}</a>}
                 <a href={project.source} className={buttonVariants({ size: "lg", variant: project.get ? "outline" : "default" })}>View the code</a>
@@ -82,7 +81,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
         <Ending>
           <p>
             <span className="block">Next project</span>
-            <Link href={`/projects/${next.slug}`} className="text-name font-bold outline-none after:absolute after:inset-0">{next.name}</Link>
+            <NextProject slug={project.slug} className="text-name font-bold outline-none after:absolute after:inset-0" />
           </p>
           <Star className="star-turn size-10 md:size-14" />
         </Ending>

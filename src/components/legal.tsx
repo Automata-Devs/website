@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { site } from "@/lib/site";
+import { SiteLink } from "@/components/live";
 
 export const text = "underline underline-offset-4 hover:decoration-2";
 
@@ -7,7 +7,7 @@ export const A = ({ href, children }: { href: string; children: React.ReactNode 
   href.startsWith("/") ? <Link href={href} className={text}>{children}</Link> : <a href={href} className={`${text} wrap-anywhere`}>{children}</a>;
 
 export const Email = ({ subject }: { subject?: string }) => (
-  <A href={`mailto:${site.email}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`}>{site.email}</A>
+  <SiteLink to="email" query={subject && `?subject=${encodeURIComponent(subject)}`} className={`${text} wrap-anywhere`} />
 );
 
 export type Clause = { id?: string; title: string; body: React.ReactNode };

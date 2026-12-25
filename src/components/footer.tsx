@@ -1,11 +1,15 @@
+"use client";
+
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import type { IconName } from "@/lib/icons";
-import { projects, site } from "@/lib/site";
+import { useSite } from "@/lib/live";
+import { projects } from "@/lib/site";
+import type { Site } from "@/lib/website";
 
-const groups: { title: string; links: { name: string; href: string; icon?: IconName }[] }[] = [
-  { title: "Projects", links: projects.map((p) => ({ name: p.name, href: `/projects/${p.slug}` })) },
+const groups = ({ links, projects: { shown } }: Site): { title: string; links: { name: string; href: string; icon?: IconName }[] }[] => [
+  { title: "Projects", links: projects.filter((p) => shown.includes(p.slug)).map((p) => ({ name: p.name, href: `/projects/${p.slug}` })) },
   {
     title: "Organization",
     links: [
@@ -13,27 +17,31 @@ const groups: { title: string; links: { name: string; href: string; icon?: IconN
       { name: "Join us", href: "/join" },
       { name: "Impressum", href: "/impressum" },
       { name: "Privacy", href: "/privacy" },
+      { name: "Staff dashboard", href: "/dashboard" },
     ],
   },
   {
     title: "Find us",
     links: [
-      { icon: "discord", name: "Discord", href: site.discord },
-      { icon: "github", name: "GitHub", href: site.github },
-      ...site.socials,
-      { icon: "mail", name: "Email", href: `mailto:${site.email}` },
+      { icon: "discord", name: "Discord", href: links.discord },
+      { icon: "github", name: "GitHub", href: links.github },
+      { icon: "instagram", name: "Instagram", href: links.instagram },
+      { icon: "x", name: "X (Twitter)", href: links.x },
+      { icon: "youtube", name: "YouTube", href: links.youtube },
+      { icon: "mail", name: "Email", href: `mailto:${links.email}` },
     ],
   },
 ];
 
 export function Footer() {
+  const site = useSite();
   return (
     // On a short page it fills the rest of a tall screen.
     <footer className="ink grow">
       <div className="page py-16">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
           <Logo className="w-16 max-md:col-span-2" />
-          {groups.map(({ title, links }) => (
+          {groups(site).map(({ title, links }) => (
             <nav key={title} aria-label={title}>
               <h2 className="text-body">{title}</h2>
               <ul className="mt-2">
