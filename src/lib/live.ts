@@ -29,10 +29,11 @@ function ask<T>(path: string, fallback: T) {
 }
 
 const site = ask<Site>("/site.json", siteDefaults);
-const access = ask("/dashboard/access", { open: false });
+const access = ask<{ name: string | null; open: boolean }>("/dashboard/access", { name: null, open: false });
 
 /** The website settings from the dashboard. Pages are built with the defaults and change once the Worker has answered. */
 export const useSite = () => useSyncExternalStore(site.subscribe, site.get, site.first);
 
-/** Whether this person can open the staff dashboard. Nobody else gets to see a link to it. */
-export const useDashboardOpen = () => useSyncExternalStore(access.subscribe, access.get, access.first).open;
+/** Who is signed in, by Discord username, and whether they can open the staff dashboard. Nobody else gets to see a link to it. */
+export const useMe = () => useSyncExternalStore(access.subscribe, access.get, access.first);
+export const useDashboardOpen = () => useMe().open;

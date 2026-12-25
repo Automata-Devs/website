@@ -46,6 +46,11 @@ const cookie = (request, name) => (request.headers.get('cookie') ?? '').split(';
 const meCookie = (value, age = STAY) => `${ME}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
 const session = (request, env) => readSession(env, cookie(request, ME));
 const redirect = (location, setCookie) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(setCookie && { 'set-cookie': setCookie }) } });
+// The page of this website to go back to after signing in or out. Anything else, such as another website, is ignored.
+const goBack = (url) => {
+  const to = url.searchParams.get('to') ?? '';
+  return to === 'dashboard' ? DASHBOARD : /^\/(?!\/)[\w/-]*$/.test(to) ? to : null;
+};
 const toHome = (setCookie) => redirect(START, setCookie);
 // The start page explains these. The words are in src/app/staff/staff-status.tsx.
 const problem = (code, page = START) => redirect(`${page}?problem=${code}`);
@@ -69,13 +74,14 @@ async function login(url, env) {
   });
   return new Response(null, {
     status: 302,
-    headers: { location: target.href, 'set-cookie': `${COOKIE}=${state}.${verifier}.${url.searchParams.get('to') === 'dashboard' ? 'dashboard' : 'form'}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'cache-control': 'no-store' },
+    headers: { location: target.href, 'set-cookie': `${COOKIE}=${state}.${verifier}.${goBack(url) ?? 'form'}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'cache-control': 'no-store' },
   });
 }
 
 async function callback(url, request, env) {
   const [state, verifier, to] = cookie(request, COOKIE).split('.');
-  const page = to === 'dashboard' ? DASHBOARD : START;
+  // Only the dashboard and the start page can show what went wrong.
+  const page = to === DASHBOARD ? DASHBOARD : START;
   const code = url.searchParams.get('code');
   if (!code || !verifier || state !== url.searchParams.get('state')) return problem('cancelled', page);
 
@@ -93,10 +99,10 @@ async function callback(url, request, env) {
     return problem('signin', page);
   }
   const member = await lookup(env, (await who.json()).id);
-  if (page === START) return enter(request, env, member);
+  if (to === 'form') return enter(request, env, member);
   if (!member.ok) return problem(member.status === 404 ? 'join' : 'membership', page);
   // Everyone in the server can sign in. What they can open is checked in worker/dashboard.js.
-  return redirect(page, meCookie(await signSession(env, (await member.json()).user)));
+  return redirect(to, meCookie(await signSession(env, (await member.json()).user)));
 }
 
 // Whether someone is in the server, asked by the bot.
@@ -178,7 +184,7 @@ async function respond(request, env, ctx) {
     }
     if (url.pathname === '/staff/me') return await status(request, env);
     // Another website can't sign anyone out.
-    if (url.pathname === '/logout') return redirect(url.searchParams.get('to') === 'dashboard' ? DASHBOARD : START, request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
+    if (url.pathname === '/logout') return redirect(goBack(url) ?? START, request.headers.get('sec-fetch-site') === 'cross-site' ? undefined : meCookie('', 0));
     if (url.pathname === '/apply') return await apply(request, env);
     if (url.pathname === '/gateway') return await presence(env).fetch(request);
     if (url.pathname === '/login') return await login(url, env);

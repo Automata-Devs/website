@@ -59,6 +59,23 @@ test('signing in asks only for the account, opens the form and uses safe cookies
   assert.equal(value(response, '__Host-apply'), '__Host-apply=');
 });
 
+test('signing in or out from the menu goes back to that page, and never to another website', async () => {
+  const from = async (to, code = 'ann') => {
+    const login = await call(`/login?to=${encodeURIComponent(to)}`);
+    return call(`/callback?code=${code}&state=${new URL(login.headers.get('location')).searchParams.get('state')}`, { cookie: value(login, '__Host-apply') });
+  };
+  const response = await from('/projects/team-chat');
+  assert.equal(response.headers.get('location'), '/projects/team-chat');
+  assert.equal((await me(value(response, '__Host-me'))).name, 'ann');
+  assert.equal((await from('/staff')).headers.get('location'), '/staff');
+  assert.equal((await from('/about', 'outsider')).headers.get('location'), '/staff?problem=join');
+  for (const bad of ['https://evil.test', '//evil.test', '/\\evil.test', '/\t/evil.test', '/about; Domain=evil.test', 'about']) {
+    assert.equal((await from(bad)).headers.get('location'), '/staff/form');
+    assert.equal((await call(`/logout?to=${encodeURIComponent(bad)}`)).headers.get('location'), '/staff');
+  }
+  assert.equal((await call('/logout?to=/about')).headers.get('location'), '/about');
+});
+
 test('a sign-in with another state is refused', async () => {
   const login = await call('/login');
   for (const query of ['?code=ann&state=wrong', '?code=ann', '?error=access_denied']) {
