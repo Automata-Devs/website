@@ -8,7 +8,7 @@ type Known = Mention & { id: string };
 const CATEGORY = 4;
 
 /** Whether this member sees the channel in Discord. */
-function sees(guild: Guild, { user, roles }: Member, { permission_overwrites: rules = [] }: Channel) {
+export function sees(guild: Guild, { user, roles }: Member, { permission_overwrites: rules = [] }: Channel) {
   let mine = powers(guild, user.id, roles);
   if (mine & permission.admin) return true;
   // Discord's order: everyone, then all roles together, then the member

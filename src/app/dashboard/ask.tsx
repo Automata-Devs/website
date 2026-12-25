@@ -16,7 +16,7 @@ const words = (error: string): React.ReactNode => refusals[error] ?? error;
 export type Note = { ok: boolean; text: React.ReactNode };
 
 /** Sends a change to worker/dashboard.js. The error is what the person reads. */
-export const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+export const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => fetch(path, { method: "POST", ...(body instanceof FormData ? { body } : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) })
   .then((res) => res.json() as Promise<T | { error: string }>)
   .catch(() => ({ error: "failed" }))
   .then((answer) => (Object(answer).error ? { error: words((answer as { error: string }).error) } : answer));

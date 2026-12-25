@@ -5,6 +5,7 @@ import { sentence } from './bot/kit.ts';
 import { postPanel } from './bot/panels.ts';
 import { discord, guildOf, memberOf, permission } from './discord.ts';
 import { linker, named } from './mentions.ts';
+import { messages, postMessage } from './messages.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
 import { analytics, answersOf, appeals, applications, casesOf, members, perform } from './team.ts';
@@ -84,6 +85,7 @@ const pages = {
   applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0))),
   appeals: (env, asker, params) => appeals(env, asker, Math.max(0, Number.parseInt(params.get('page'), 10) || 0)),
   members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : members(env, asker)),
+  messages: (env, asker) => messages(env, asker),
   analytics: (env, asker) => analytics(env, asker),
 };
 async function look(request, env, me) {
@@ -116,12 +118,27 @@ async function handle(env, sent, me) {
   return json({ ok: true, text: done.text });
 }
 
+// Posts something as the bot. It comes as a form, because it can have a picture.
+async function write(env, sent, me) {
+  if (!sent) return json({ error: 'failed' }, 400);
+  await ready(env);
+  const { error, status, user, areas, asker } = await enter(env, me);
+  if (error) return json({ error }, status);
+  if (!areas.includes('messages')) return json({ error: 'access' }, 403);
+  const done = await postMessage(env, asker, sent);
+  if (done.error) return json({ error: done.error }, 400);
+  await log(env, user, 'messages', 'Messages', [done.log]);
+  return json({ url: done.url });
+}
+
 // Everything all kinds of change have in common: who asks, how often and for what.
 async function change(request, env, me) {
   if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'This request came from another website.' }, 403);
   if (!me) return json({ error: 'signin' }, 401);
   if (!(await env.SAVE_LIMIT.limit({ key: me.id })).success) return json({ error: 'That was a lot of changes in a short time. Wait a minute and try again.' }, 429);
-  if (!(Number(request.headers.get('content-length') ?? NaN) <= 262144)) return json({ error: 'That is too much text.' }, 413);
+  const message = new URL(request.url).pathname === '/dashboard/messages';
+  if (!(Number(request.headers.get('content-length') ?? NaN) <= (message ? 10.5e6 : 262144))) return json({ error: message ? 'Use a picture of at most 10 MB.' : 'That is too much text.' }, 413);
+  if (message) return write(env, await request.formData().catch(() => null), me);
   const sent = await request.json().catch(() => null);
   if (new URL(request.url).pathname === '/dashboard/act') return handle(env, sent, me);
   const feature = all.find(({ id }) => id === sent?.feature);
