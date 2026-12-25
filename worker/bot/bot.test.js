@@ -51,6 +51,7 @@ beforeEach(async () => {
     if (no) return Response.json({ code: 1 }, { status: no });
     if (method === 'GET') {
       if (path === `/guilds/${G}`) return Response.json(guild);
+      if (path === `/guilds/${G}/channels`) return Response.json([]);
       if (path === '/applications/@me') return Response.json({ flags });
       if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
       if (path.endsWith('/emojis')) return Response.json({ items: [] });
@@ -59,7 +60,7 @@ beforeEach(async () => {
       const member = path.match(/members\/(\d+)$/)?.[1];
       if (member) return members[member] ? Response.json({ user: { id: member, username: 'x' }, roles: members[member] }) : Response.json({}, { status: 404 });
     }
-    calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined, reason: init.headers['x-audit-log-reason'] });
+    calls.push({ method, path, body: init.body instanceof FormData ? { ...JSON.parse(init.body.get('payload_json')), file: init.body.get('files[0]') } : init.body ? JSON.parse(init.body) : undefined, reason: init.headers['x-audit-log-reason'] });
     if (path === '/applications/@me') { flags = JSON.parse(init.body).flags; return Response.json({ flags }); }
     return Response.json({ id: id(100 + calls.length), channel_id: 'dm' });
   });
@@ -436,6 +437,30 @@ test('the AI knows the server, but nothing private', async () => {
   assert.match(system.content, /\(2026-12-25\) Be kind in #general, says @Moderator\nTerms: https:\/\/discord.com\/terms/);
   assert.doesNotMatch(system.content, /Secret plans|#team|hidden words/);
   assert.equal(question.content, 'What is #general?');
+});
+
+test('a closed ticket goes to its member as a file', async () => {
+  await settings('tickets', { on: true, ai: false, roles: [ROLE.staff], channel: STAFF });
+  const open = async () => { await submit('ticket-open', { topic: ['Question'], question: 'Hi' }); return rows('tickets').at(-1).thread_id; };
+  await open();
+  const from = (who, bot) => ({ id: who, username: bot ? 'Automata' : `user${who.slice(-1)}`, bot });
+  said = [
+    { id: '4', type: 6, author: from(ANN), timestamp: '2026-12-25T10:03:00Z', content: 'pinned' },
+    { id: '3', type: 0, author: from(BOB), timestamp: '2026-12-25T10:02:00Z', content: `Look, <@${ANN}>`, mentions: [from(ANN)], attachments: [{ filename: 'fix.png' }] },
+    { id: '2', type: 0, author: from(ANN), timestamp: '2026-12-25T10:01:00Z', content: 'Héllo' },
+    { id: '1', type: 0, author: from(BOT, true), timestamp: '2026-12-25T10:00:00Z', content: '', components: [{ type: 17, components: [{ type: 10, content: '### <:messages_2:12> Ticket 1' }] }] },
+  ];
+  assert.match(result(await submit('ticket-closed:1', { why: 'Solved' }, { who: BOB })), /member gets a copy/);
+  const copy = calls[calls.findIndex((c) => c.path === '/users/@me/channels') + 1].body;
+  valid(copy);
+  assert.match(JSON.stringify(copy), /user6 from our staff.*Solved.*attachment:\/\/ticket-1\.txt/);
+  assert.equal(await copy.file.text(), 'Automata Devs, ticket 1: Question\nTimes are in UTC.\n\n[2026-12-25 10:00] Automata (bot)\n### Ticket 1\n\n[2026-12-25 10:01] user5\nHéllo\n\n[2026-12-25 10:02] user6\nLook, @user5\n(File: fix.png)\n');
+  // Without open DMs it still closes, and the member hears why there is no copy
+  const thread = await open();
+  refuse = (method, path) => path === '/users/@me/channels' && 403;
+  assert.match(result(await submit('ticket-closed:2', { why: '' })), /Ticket closed/);
+  assert.equal(rows('tickets')[1].status, 'closed');
+  assert.match(sent(`/channels/${thread}/messages`).at(-1).body.content, /couldn’t send you a copy/);
 });
 
 test('the bot only reads messages while the AI answers tickets', async () => {

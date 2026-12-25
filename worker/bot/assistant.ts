@@ -12,16 +12,21 @@ const PATIENCE = 15e3;
 export type Turn = { role: 'user' | 'assistant'; content: string };
 
 type Known = { sign: '#'; name: string; id: string };
-type Posted = { content?: string; timestamp?: string; components?: Component[] };
+export type Posted = { content?: string; timestamp?: string; components?: Component[] };
 
 /** The words of a message, with those in its cards and the addresses of its buttons. */
-const words = (part: Posted & { type?: number; label?: string; url?: string; accessory?: Component }): string =>
+export const words = (part: Posted & { type?: number; label?: string; url?: string; accessory?: Component }): string =>
   [part.content, part.type === 2 && part.url && `${part.label}: ${part.url}`, ...[...(part.components ?? []), part.accessory].map((c) => c && words(c))].filter(Boolean).join('\n');
+
+/** The server and the channels that new members see. */
+export async function visible(env: Env, s: Settings) {
+  const [guild, all] = await Promise.all([guildOf(env, true), channelsOf(env)]);
+  return { guild, open: all.filter((c) => sees(guild, { user: { id: '' }, roles: s.welcome.roles }, c)) };
+}
 
 /** What a new member can find out about the server: its channels, and the messages in the channels that staff chose. Nothing from private channels. */
 async function about(env: Env, s: Settings): Promise<{ text: string; channels: Known[]; clean: (text: string) => string }> {
-  const [guild, all] = await Promise.all([guildOf(env, true), channelsOf(env)]);
-  const open = all.filter((c) => sees(guild, { user: { id: '' }, roles: s.welcome.roles }, c));
+  const { guild, open } = await visible(env, s);
   const posts = await Promise.all(open.filter((c) => s.tickets.reads.includes(c.id)).map(async (c) => {
     const newest = await discord<Posted[]>(env, 'GET', `/channels/${c.id}/messages?limit=10`);
     return `\nMessages in #${c.name}, newest first:\n${newest.map((m) => `(${m.timestamp?.slice(0, 10)}) ${words(m)}`).join('\n').slice(0, 4000)}`;
@@ -37,8 +42,8 @@ ${posts.join('\n')}`,
 }
 
 /** Names instead of Discord's ids, and no emojis of our own. */
-const readable = (text: string, guild: Guild, channels: { id: string; name: string }[]) => text.replace(/<a?:\w+:\d+> ?/g, '')
-  .replace(/<(@&|@!?|#)(\d+)>/g, (_, sign, id) => (sign === '#' ? `#${channels.find((c) => c.id === id)?.name ?? 'private channel'}` : sign === '@&' ? `@${guild.roles.find((r) => r.id === id)?.name ?? 'role'}` : 'a member'));
+export const readable = (text: string, guild: Guild, channels: { id: string; name: string }[], people = new Map<string, string>()) => text.replace(/<a?:\w+:\d+> ?/g, '')
+  .replace(/<(@&|@!?|#)(\d+)>/g, (_, sign, id) => (sign === '#' ? `#${channels.find((c) => c.id === id)?.name ?? 'private channel'}` : sign === '@&' ? `@${guild.roles.find((r) => r.id === id)?.name ?? 'role'}` : people.has(id) ? `@${people.get(id)}` : 'a member'));
 
 /** Everything the AI knows. It has no tools and sees no database, so whatever a member writes, it can only answer or call staff. */
 export const instructions = (s: Settings, server = '') => `You are the support assistant of ${site.name}, in a private ticket on its Discord server. ${site.description}
