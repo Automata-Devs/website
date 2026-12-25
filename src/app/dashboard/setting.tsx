@@ -1,6 +1,7 @@
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { box, cover, ring, Tick } from "@/components/ui/field";
+import { MentionField } from "@/components/ui/mention-field";
 import { Select as Dropdown, type Option } from "@/components/ui/select";
 import type { Dashboard } from "@/lib/dashboard";
 import type { Field, Row, Value } from "@/lib/settings";
@@ -85,8 +86,10 @@ function Control({ field, id, value, server, onChange }: { field: Field; id: str
       return <input {...shared} type="number" inputMode="numeric" required min={field.min} max={field.max} step={1} value={value as number} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} className={`${box} min-h-14 max-w-40 rounded-full px-6`} />;
     case "text":
       return <input {...shared} required={field.required} maxLength={field.max} value={value as string} onChange={(e) => onChange(e.target.value)} className={`${box} min-h-14 rounded-full px-6`} />;
-    case "long":
-      return <textarea {...shared} required={field.required} maxLength={field.max} value={value as string} onChange={(e) => onChange(e.target.value)} className={`${box} block field-sizing-content max-h-[60svh] min-h-28 resize-none`} />;
+    case "long": {
+      const Area = field.mentions ? MentionField : "textarea";
+      return <Area {...shared} required={field.required} maxLength={field.max} value={value as string} onChange={(e) => onChange(e.target.value)} className={field.mentions ? undefined : `${box} block field-sizing-content max-h-[60svh] min-h-28 resize-none`} />;
+    }
     case "list":
       return (
         <>

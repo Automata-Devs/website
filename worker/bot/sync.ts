@@ -1,6 +1,7 @@
 import type { Settings } from '../../src/lib/settings.ts';
-import { discord, DiscordError } from '../discord.ts';
+import { discord, DiscordError, membersOf, type Member } from '../discord.ts';
 import type { Env } from '../env.ts';
+import { Problem } from './kit.ts';
 import { commandsFor } from './parts.ts';
 import { emojiNames, setEmojis, uploadName } from './ui.ts';
 
@@ -18,6 +19,17 @@ export async function membersIntent(env: Env, ask = false): Promise<boolean> {
   } catch (error) {
     if (error instanceof DiscordError) return false;
     throw error;
+  }
+}
+
+/** Everyone in the server. The first time, this switches on that Discord lets the bot see them. */
+export async function everyone(env: Env): Promise<Member[]> {
+  try {
+    return await membersOf(env);
+  } catch (error) {
+    if (!(error instanceof DiscordError) || error.status !== 403) throw error;
+    if (!(await membersIntent(env, true))) throw new Problem('Discord doesn’t let the bot see who is in the server. Switch on “Server Members Intent” for the bot in the Discord Developer Portal, and reload this page.');
+    return membersOf(env);
   }
 }
 

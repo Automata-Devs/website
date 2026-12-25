@@ -9,7 +9,7 @@ import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { Rows, type Row } from "@/components/rows";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { box } from "@/components/ui/field";
+import { MentionField } from "@/components/ui/mention-field";
 import { maxAppeal, type Mine } from "@/lib/appeals";
 import type { IconName } from "@/lib/icons";
 
@@ -61,8 +61,8 @@ function AppealForm({ id, done }: { id: number; done: () => void }) {
       <div>
         <label htmlFor={field} className="font-bold">Why is this decision wrong?</label>
         <p id={`${field}-hint`} className="text-base text-muted-foreground">Only staff read this. You can send it once, so tell us everything.</p>
-        <textarea id={field} autoFocus required maxLength={maxAppeal} aria-describedby={`${field}-hint ${field}-problem`} aria-invalid={problem === "answers" || undefined} value={text} onChange={(e) => setText(e.target.value)}
-          className={`${box} mt-2 block field-sizing-content max-h-[60svh] min-h-32 resize-none`} />
+        <MentionField id={field} autoFocus placeholder="" required maxLength={maxAppeal} aria-describedby={`${field}-hint ${field}-problem`} aria-invalid={problem === "answers" || undefined} value={text} onChange={(e) => setText(e.target.value)}
+          className="mt-2 min-h-32" />
       </div>
       <p id={`${field}-problem`} role="alert" className="font-bold empty:hidden">{problem && refusals[problem]}</p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">

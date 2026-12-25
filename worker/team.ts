@@ -4,10 +4,11 @@ import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { act } from './bot/moderation.ts';
-import { loadEmojis, membersIntent } from './bot/sync.ts';
+import { everyone, loadEmojis } from './bot/sync.ts';
 import { born, card, message } from './bot/ui.ts';
-import { discord, DiscordError, giveRole, guildOf, memberOf, membersOf, namesOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
+import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
+import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
 
@@ -30,17 +31,6 @@ const canAll = (who: Asker): Can => {
 const below = ({ guild, member }: Asker, position: number) => guild.owner_id === member.user.id || position < rank(guild, member.roles);
 const givable = (who: Asker) => (can(who)(permission.roles) ? who.guild.roles.filter((r) => r.id !== who.guild.id && !r.managed && !(BigInt(r.permissions) & permission.admin) && below(who, r.position)).map((r) => r.id) : []);
 
-/** Everyone in the server. The first time, this switches on that Discord lets the bot see them. */
-async function everyone(env: Env): Promise<Member[]> {
-  try {
-    return await membersOf(env);
-  } catch (error) {
-    if (!(error instanceof DiscordError) || error.status !== 403) throw error;
-    if (!(await membersIntent(env, true))) throw new Problem('Discord doesn’t let the bot see who is in the server. Switch on “Server Members Intent” for the bot in the Discord Developer Portal, and reload this page.');
-    return membersOf(env);
-  }
-}
-
 const isStaff = ({ guild, staffRoles }: Asker, { user, roles }: Member) => !user.bot && (staffRoles.length ? roles.some((r) => staffRoles.includes(r)) : !!(powers(guild, user.id, roles) & staff));
 
 export async function members(env: Env, who: Asker): Promise<Members> {
@@ -56,7 +46,7 @@ export async function casesOf(env: Env, who: Asker, user: string): Promise<{ cas
   if (!can(who)(permission.timeout)) return { cases: [] };
   const { results } = await env.DB.prepare('SELECT id, kind, reason, moderator_id AS "by", until, at, (SELECT status FROM appeals WHERE case_id = cases.id) AS appeal FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 25').bind(user).all<Case>();
   const names = await namesOf(env, results.map((c) => c.by));
-  return { cases: results.map((c) => ({ ...c, by: names.get(c.by ?? '') ?? null, at: c.at || null })) };
+  return named(env, who.member, { cases: results.map((c) => ({ ...c, by: names.get(c.by ?? '') ?? null, at: c.at || null })) });
 }
 
 const PAGE = 25;
@@ -67,7 +57,7 @@ export async function applications(env: Env, who: Asker, page: number): Promise<
   return { applications: shown.map((a) => ({ ...a, name: names.get(a.user)!, by: a.by && names.get(a.by)! })), more: results.length > PAGE, can: canAll(who), give: givable(who) };
 }
 
-export const appeals = (env: Env, who: Asker, page: number) => appealsFor(env, who.member.user.id, can(who), page, PAGE);
+export const appeals = async (env: Env, who: Asker, page: number) => named(env, who.member, await appealsFor(env, who.member.user.id, can(who), page, PAGE));
 
 /** The message in the staff channel with the answers. They are only there, never in the database. */
 async function postOf(env: Env, id: string) {
@@ -86,9 +76,9 @@ async function postOf(env: Env, id: string) {
   return post && { channel, id: post.id, embeds: post.embeds! };
 }
 
-export async function answersOf(env: Env, id: string): Promise<Answers> {
+export async function answersOf(env: Env, who: Asker, id: string): Promise<Answers> {
   const post = await postOf(env, id);
-  return { answers: post?.embeds[0].fields ?? null };
+  return named(env, who.member, { answers: post?.embeds[0].fields ?? null });
 }
 
 /** The bot's answers are written for Discord. This is what they say. */
@@ -146,13 +136,15 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
   const area = what === 'approve' || what === 'deny' || what === 'remove' ? 'applications' : what === 'appeal' ? 'appeals' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
-  const reason = typeof sent.reason === 'string' ? sent.reason.trim().slice(0, area !== 'members' || what === 'fire' ? 1000 : 400) || undefined : undefined;
+  const longest = area !== 'members' || what === 'fire' ? 1000 : 400;
+  const typed = typeof sent.reason === 'string' ? sent.reason.trim().slice(0, longest) : '';
   const role = sent.role === undefined ? undefined : guild.roles.find((r) => r.id === sent.role);
   const names = new Map(guild.roles.map((r) => [r.id, r.name]));
   names.set(me.user.id, me.user.username);
 
   try {
     await loadEmojis(env);
+    const reason = (await linker(env, me, typed))(typed, longest) || undefined;
     if (sent.role !== undefined && !(role && givable(who).includes(role.id))) throw new Problem('You can’t give or take that role. It has to be below your own highest role.');
 
     if (what === 'remove') return await remove(env, who, String(sent.application), names);

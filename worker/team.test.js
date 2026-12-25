@@ -241,3 +241,13 @@ test('an accepted appeal lifts the ban, and nothing is decided when Discord refu
   assert.match((await act('owner', { ...accept, accept: false })).error, /already decided/);
   assert.equal((await see('owner', 'appeals')).appeals[0].decider, 'owner');
 });
+
+test('mentions in an appeal are saved as ids and shown as names, also to someone outside the server', async () => {
+  env.db.exec(`INSERT INTO cases (user_id, kind, reason, moderator_id, at) VALUES ('${WHO.ann}', 'kick', 'Rude to <@${WHO.mod}>', '${WHO.owner}', 1)`);
+  assert.deepEqual(await appeal(await pass('ann'), { id: 1, text: 'Ask @helper' }), { ok: true });
+  assert.equal(env.db.prepare('SELECT text FROM appeals').get().text, `Ask <@${WHO.helper}>`);
+  assert.equal((await see('owner', 'appeals')).appeals[0].text, 'Ask @helper');
+  delete members[WHO.ann];
+  const [shown] = (await mine(await outsider('ann'))).cases;
+  assert.deepEqual([shown.reason, shown.appeal.text], ['Rude to @mod', 'Ask @helper']);
+});

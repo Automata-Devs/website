@@ -16,7 +16,9 @@ export type Field = {
 } & (
   | { type: "toggle"; default: boolean }
   /** One line. `max` is in characters. */
-  | { type: "text" | "long"; default: string; max: number }
+  | { type: "text"; default: string; max: number }
+  /** Several lines. With `mentions`, the text is for Discord and can mention members and channels. */
+  | { type: "long"; default: string; max: number; mentions?: true }
   | { type: "number"; default: number; min: number; max: number }
   | { type: "choice"; default: string; options: readonly Option[] }
   | { type: "choices"; default: readonly string[]; options: readonly Option[] }
@@ -66,7 +68,7 @@ export const features = [
     fields: [
       on(false),
       { id: "channel", type: "channel", label: "Welcome channel", hint: "Leave empty to only give roles.", default: "" },
-      { id: "message", type: "long", label: "Welcome message", hint: "{user}, {name}, {server} and {count} are filled in.", default: "Good to have you here, {user}. You’re member number {count}.", max: 1000 },
+      { id: "message", type: "long", label: "Welcome message", hint: "{user}, {name}, {server} and {count} are filled in.", default: "Good to have you here, {user}. You’re member number {count}.", max: 1000, mentions: true },
       { id: "roles", type: "roles", label: "Roles for new members", hint: "Given once someone has accepted the server rules.", default: [], max: 5 },
       { id: "leave", type: "toggle", label: "Also say when someone leaves", default: false },
     ],
@@ -97,7 +99,7 @@ export const features = [
       { id: "roles", type: "roles", label: "Roles that answer tickets", hint: "They are added to every ticket.", default: [], max: 5 },
       { id: "channel", type: "channel", label: "Ticket log", hint: "Says who opened and closed a ticket. Leave empty for none.", default: "" },
       { id: "title", type: "text", label: "Title of the panel", default: "Need a hand?", max: 100 },
-      { id: "text", type: "long", label: "Text of the panel", default: "Open a ticket and only you and our staff can read it.", max: 1000 },
+      { id: "text", type: "long", label: "Text of the panel", default: "Open a ticket and only you and our staff can read it.", max: 1000, mentions: true },
       { id: "topics", type: "list", label: "Topics", hint: "What members choose from.", default: ["Question", "Bug in a project", "Partnership", "Something else"], max: 25, length: 80 },
     ],
   },
@@ -128,7 +130,7 @@ export const features = [
     fields: [
       on(true),
       { id: "title", type: "text", label: "Title", default: "Pick your roles", max: 100 },
-      { id: "text", type: "long", label: "Text", default: "Choose what you want to hear about. You can change it at any time.", max: 1000 },
+      { id: "text", type: "long", label: "Text", default: "Choose what you want to hear about. You can change it at any time.", max: 1000, mentions: true },
       { id: "single", type: "toggle", label: "Only one role at a time", default: false },
       { id: "roles", type: "rows", label: "Roles", hint: "Roles with staff permissions are refused.", default: [], max: 25, columns: [
         { id: "role", type: "role", label: "Role", required: true, default: "" },
@@ -168,7 +170,7 @@ export const features = [
       on(true),
       { id: "answers", type: "rows", label: "Questions and answers", max: 50, columns: [
         { id: "question", type: "text", label: "Question", required: true, default: "", max: 100 },
-        { id: "answer", type: "long", label: "Answer", required: true, default: "", max: 1500 },
+        { id: "answer", type: "long", label: "Answer", required: true, default: "", max: 1500, mentions: true },
       ], default: [
         { question: "How do I join the staff team?", answer: "Apply on our website: https://automata-devs.d3v-c.workers.dev/staff" },
         { question: "Where can I find your projects?", answer: "Use /projects, or look at https://automata-devs.d3v-c.workers.dev" },

@@ -9,7 +9,8 @@ import { SubmitNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { agreements, canApply, maxAnswer, questions, terms, type Question } from "@/lib/application";
 import { roles } from "@/lib/roles";
-import { box, cover, ring, Tick } from "@/components/ui/field";
+import { cover, ring, Tick } from "@/components/ui/field";
+import { MentionField } from "@/components/ui/mention-field";
 import { Select } from "@/components/ui/select";
 import { SiteLink } from "@/components/live";
 import { useSite } from "@/lib/live";
@@ -205,9 +206,9 @@ function Form({ name }: { name: string }) {
       <Page number={3} page={page}>
         {(questions.experience as Question[]).map((q) => (
           <Row key={q.id} {...q}>
-            <textarea id={q.id} name={q.id} required={!q.optional} maxLength={maxAnswer} defaultValue={draft[q.id]} aria-invalid={missing.includes(q.id) || undefined}
+            <MentionField id={q.id} name={q.id} required={!q.optional} maxLength={maxAnswer} defaultValue={draft[q.id]} aria-invalid={missing.includes(q.id) || undefined}
               aria-describedby={describe((q.hint || q.optional) && `${q.id}-hint`, !q.optional && `${q.id}-missing`)}
-              className={`${box} block field-sizing-content max-h-[60svh] min-h-32 resize-none`} />
+              className="min-h-32" />
             {!q.optional && <Missing id={q.id} show={missing.includes(q.id)}>Write an answer.</Missing>}
           </Row>
         ))}
