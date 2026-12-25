@@ -33,7 +33,7 @@ npm test        # the staff application and the bot
 Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds four things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/access`, `/dashboard/post`, `/dashboard/act`, `/dashboard/applications`, `/dashboard/appeals`, `/dashboard/members`, `/dashboard/messages`, `/dashboard/analytics`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/appeals/me`, `/appeals/send`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, with the CV or other files the applicant added, and only the status is stored, in the D1 database.
+- **The staff application and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/access`, `/dashboard/post`, `/dashboard/act`, `/dashboard/applications`, `/dashboard/appeals`, `/dashboard/members`, `/dashboard/messages`, `/dashboard/analytics`, `/dashboard/audit`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/appeals/me`, `/appeals/send`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, with the CV or other files the applicant added, and only the status is stored, in the D1 database.
 - **Appeals:** `/appeals` is a normal page that asks the Worker for the cases of the signed-in person. It is the only page where people outside the server can sign in, so someone who was banned can use it. `worker/bot/appeals.ts` does the rest, for the website, the dashboard and the buttons in Discord.
 - **The Discord bot:** `worker/bot/`, see below.
 
@@ -55,7 +55,9 @@ The dashboard has its own menu and none of the website's header and footer: `src
 - **Messages:** `worker/messages.ts` posts what staff write as the bot, as a plain message or as the same card as `/announce`. The role under Access is enough for it. People can only post in channels they see in Discord.
 - **A new setting:** add a field to one of those lists. The dashboard draws it and the Worker checks it, without other code.
 
-Everyone who can change something also sees the last changes and who made them. Those are deleted after 90 days.
+- **Audit log:** `worker/audit.ts`. Everything staff do on the dashboard, with the bot in Discord, and with Discord's own timeout, kick and ban goes in the table `dashboard_log`. A new staff action has to call `audit()` itself. Other changes in Discord, such as a channel someone made, are only in Discord's audit log and the bot's log channel. Entries go after 90 days.
+
+Everyone who can change something also sees the last changes in their own parts, and who made them.
 
 ## The Discord bot
 

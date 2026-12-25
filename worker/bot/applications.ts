@@ -1,6 +1,7 @@
 import type { IconName } from '../../src/lib/icons.ts';
 import { guide, parts } from '../../src/lib/roles.ts';
-import { API, discord, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeRole, type Role } from '../discord.ts';
+import { audit } from '../audit.ts';
+import { API, discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, rank, takeRole, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
 import { loadEmojis } from './sync.ts';
@@ -103,6 +104,9 @@ export async function fire(use: Use): Promise<Component> {
   return card('check', 'Off the team', `${target} is off the team.${!roleId && kept ? ` I didn’t take a role, because I don’t know which one was for staff. They still have: ${kept}. Remove the staff role by hand.` : ''}${told ? '' : ' I couldn’t DM them, so please tell them yourself.'}${logged ? '' : ' I couldn’t post this in the staff channel.'}`);
 }
 
+/** The name on the application that the button is under. */
+const title = (use: Use) => (use.event.message!.embeds[0] as { title?: string } | undefined)?.title ?? 'someone';
+
 /** Approve and deny are a button first and a form after that, with the same id. */
 async function decide(use: Use, action: 'approve' | 'deny'): Promise<Answer> {
   const { env, event } = use;
@@ -135,6 +139,7 @@ async function decide(use: Use, action: 'approve' | 'deny'): Promise<Answer> {
   const status = action === 'approve' ? 'approved' : [use.values.again].flat()[0] === 'no' ? 'blacklisted' : 'denied';
   const done = await settle(env, id, { status, role, reason, by: use.user });
   if (!done) return no('Someone already decided on this application.');
+  use.later(audit(env, use.user, 'applications', 'Applications', `${action === 'approve' ? 'Approved' : 'Denied'} ${title(use)}`));
   const note = (content: string) => fetch(`${API}/webhooks/${env.DISCORD_CLIENT_ID}/${event.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(words(content, [], { flags: EPHEMERAL })) });
   use.later(done.finish().then((problems) => Promise.all(problems.map(note))));
   return { type: 7, data: { ...done.message, embeds: event.message!.embeds } };
@@ -182,7 +187,11 @@ export const applications: Part = {
       { type: 3, name: 'reason', description: 'They see this in their DM', max_length: 1000 },
       { type: 8, name: 'role', description: 'Role to take away. Only needed if this bot didn’t give it' },
     ],
-    run: (use) => slow(use, () => fire(use)),
+    run: (use) => slow(use, async () => {
+      const answer = await fire(use), id = String(use.values.user);
+      await audit(use.env, use.user, 'members', 'Members', `Removed from staff: ${use.picked.users?.[id]?.username ?? `User ${id}`}`);
+      return answer;
+    }),
   }],
   actions: {
     approve: (use) => decide(use, 'approve'),
@@ -191,6 +200,7 @@ export const applications: Part = {
       if (!use.can(permission.server)) return no('You need the Manage Server permission to decide on applications.');
       const freed = await use.env.DB.prepare("UPDATE applications SET decision = CASE decision WHEN 'fired_blocked' THEN 'fired' ELSE 'denied' END WHERE id = ? AND decision IN ('blacklisted', 'fired_blocked') RETURNING user_id").bind(use.args.join(':')).first<{ user_id: string }>();
       if (freed) use.later(dm(use.env, freed.user_id, message(card('check', 'You can apply again', `You can send a new application to ${TEAM}.`, [applyButton(use.env, 'Apply')]))).catch((error) => console.error(error)));
+      if (freed) use.later(namesOf(use.env, [freed.user_id]).then((names) => audit(use.env, use.user, 'applications', 'Applications', `Lets ${names.get(freed.user_id)} apply again`)));
       return freed ? { type: 7, data: words(`${use.event.message!.content}\n${icon('check')}**Removed from the blacklist** by <@${use.user.id}>`, [], { embeds: use.event.message!.embeds }) } : no('This person isn’t on the blacklist anymore.');
     },
   },

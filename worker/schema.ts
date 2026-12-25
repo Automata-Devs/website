@@ -3,7 +3,7 @@ import type { Env } from './env.ts';
 // Every table except `applications`, which is older. Only ever add to this list: it runs against the live database.
 const tables = [
   'CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT, updated_at INTEGER)',
-  // Who changed what on the dashboard.
+  // The audit log (worker/audit.ts): what staff did on the dashboard and with the bot.
   'CREATE TABLE IF NOT EXISTS dashboard_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, user_id TEXT NOT NULL, name TEXT NOT NULL, area TEXT NOT NULL, feature TEXT NOT NULL, fields TEXT NOT NULL)',
   // One row per day (UTC), without anything about who. For the analytics on the dashboard.
   'CREATE TABLE IF NOT EXISTS stats (day TEXT PRIMARY KEY, members INTEGER, online INTEGER, visits INTEGER NOT NULL DEFAULT 0)',

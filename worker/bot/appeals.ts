@@ -1,6 +1,7 @@
 import { appealable, maxAppeal, type Appeals, type Mine, type Status } from '../../src/lib/appeals.ts';
 import type { Settings } from '../../src/lib/settings.ts';
 import { born, card, because, button, cut, icon, input, label, line, linkButton, message, quote, row, text, type Component } from './ui.ts';
+import { audit } from '../audit.ts';
 import { discord, DiscordError, memberOf, namesOf, permission } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { ready } from '../schema.ts';
@@ -151,7 +152,11 @@ export const appeals: Part = {
   actions: {
     appeal: async (use) => {
       const [how, id] = use.args, accept = how === 'yes';
-      if (use.event.type === 5) return slow(use, async () => card('gavel', 'Decided', (await decide(use.env, use.settings, use.user, use.can, Number(id), accept, use.values.answer as string | undefined)).text));
+      if (use.event.type === 5) return slow(use, async () => {
+        const done = await decide(use.env, use.settings, use.user, use.can, Number(id), accept, use.values.answer as string | undefined);
+        await audit(use.env, use.user, 'appeals', 'Appeals', `${accept ? 'Accepted' : 'Denied'} the one of ${(await namesOf(use.env, [done.user])).get(done.user)}`);
+        return card('gavel', 'Decided', done.text);
+      });
       await open(use.env, use.user.id, use.can, Number(id));
       return form(`appeal:${how}:${id}`, accept ? 'Accept this appeal' : 'Deny this appeal', [label('Your answer (optional)', input('answer', { long: true, max: 1000, optional: true }), 'They read this in a DM and on the website.')]);
     },

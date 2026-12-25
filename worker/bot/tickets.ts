@@ -1,3 +1,4 @@
+import { audit } from '../audit.ts';
 import { discord, DiscordError, permission, type Channel } from '../discord.ts';
 import { form, post, Problem, slow, whisper, type Part, type Use } from './kit.ts';
 import { button, card, cut, icon, input, label, line, message, quote, row, text, type Component } from './ui.ts';
@@ -60,6 +61,7 @@ export const tickets: Part = {
       if (!helper(use)) return whisper(card('lock', 'Staff only', 'Someone from our staff takes your ticket here.'));
       const ticket = await use.env.DB.prepare("UPDATE tickets SET claimed_by = ? WHERE id = ? AND status = 'open' AND claimed_by IS NULL RETURNING *").bind(use.user.id, Number(use.args[0])).first<Ticket>();
       if (!ticket) return whisper(card('error', 'Too late', 'Someone else took this ticket, or it’s closed.'));
+      use.later(audit(use.env, use.user, 'bot', 'tickets', `Took ticket ${ticket.id}`));
       // Everything below the first two lines of the card is the member's question
       const box = use.event.message!.components[0] as { components: { content?: string }[] };
       const question = (box.components[0].content ?? '').split('\n').slice(2).join('\n');
@@ -75,6 +77,7 @@ export const tickets: Part = {
       if (ticket.user_id !== use.user.id && !helper(use)) throw new Problem('This isn’t your ticket.');
       const { meta } = await use.env.DB.prepare("UPDATE tickets SET status = 'closed' WHERE id = ? AND status = 'open'").bind(ticket.id).run();
       if (!meta.changes) throw new Problem('This ticket is already closed.');
+      if (ticket.user_id !== use.user.id) await audit(use.env, use.user, 'bot', 'tickets', `Closed ticket ${ticket.id}`);
       const why = String(use.values.why ?? '').trim();
       const body = `Closed by <@${use.user.id}>.${why ? `\n${quote(why)}` : ''}`;
       await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, body)));

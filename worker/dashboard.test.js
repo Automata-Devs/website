@@ -68,7 +68,7 @@ test('only the owner and administrators get in until they let other roles in', a
     assert.equal(response.status, 403, name);
     assert.deepEqual(await response.json(), { error: 'access', name });
   }
-  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'appeals', 'members', 'messages', 'analytics', 'website', 'bot', 'server', 'access'], name);
+  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'appeals', 'members', 'messages', 'analytics', 'audit', 'website', 'bot', 'server', 'access'], name);
 });
 
 test('a role opens only its own part, and nobody can let themselves in further', async () => {
@@ -162,4 +162,27 @@ test('visitors get the defaults when the database is down', async () => {
 test('every setting has its own address and a default that can be saved', () => {
   assert.equal(new Set(all.map((f) => f.id)).size, all.length);
   for (const f of all.filter(({ area }) => area === 'website')) assert.equal(wrongFormat(f.fields, Object.fromEntries(f.fields.map((x) => [x.id, x.default]))), undefined);
+});
+
+test('the audit log has old and new values, can be filtered, and is only for who may see it', async () => {
+  const [admin, helper] = [await pass('admin'), await pass('helper')];
+  const read = async (cookie, query = '') => { const response = await call(`/dashboard/audit${query}`, { cookie }); return { status: response.status, ...(await response.json()) }; };
+  await save(admin, 'access', { website: [HELPERS] });
+  await save(helper, 'words', { intro: 'Hi' });
+  assert.equal((await read(helper)).status, 403);
+  const { entries, names, areas, more } = await read(admin);
+  assert.deepEqual(entries.map((e) => [e.name, e.feature]), [['helper', 'words'], ['admin', 'access']]);
+  assert.deepEqual(entries[1].fields, [['website', [], [HELPERS]]]);
+  assert.equal(entries[0].fields[0][2], 'Hi');
+  assert.deepEqual([names, areas.sort(), more, entries[0].user_id], [['admin', 'helper'], ['access', 'website'], false, undefined]);
+  assert.deepEqual((await read(admin, '?name=helper')).entries.length, 1);
+  assert.deepEqual((await read(admin, '?name=helper&area=access')).entries, []);
+  // Saving what was already there is not a change
+  await save(helper, 'words', { intro: 'Hi' });
+  assert.equal((await read(admin)).entries.length, 2);
+  await save(admin, 'access', { audit: [HELPERS] });
+  assert.equal((await read(helper)).entries.length, 3);
+  env.db.prepare("INSERT INTO dashboard_log (user_id, name, area, feature, fields) VALUES ('1', 'x', 'bot', 'tickets', ?)").run(JSON.stringify([`Posted it in <#${id(21)}>`, 'Posted it in <#999999999999999999>']));
+  assert.deepEqual((await read(admin)).entries[0].fields, ['Posted it in #staff', 'Posted it in a channel']);
+  assert.equal((await read(admin, '?page=1')).entries.length, 0);
 });
