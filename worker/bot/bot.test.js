@@ -185,7 +185,7 @@ test('settings: welcome switches on the event Discord needs, and says so when it
   refuse = () => null;
   assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
   assert.equal(flags & (1 << 15), 1 << 15);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, (1 << 1) | (1 << 2)); // moderation is on by default
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, (1 << 1) | (1 << 2) | (1 << 9)); // moderation and away messages are on by default
 });
 
 test('server settings change only what is different, and AutoMod follows its form', async () => {
@@ -442,7 +442,8 @@ test('the bot only reads messages while the AI answers tickets', async () => {
   assert.equal(flags, 1 << 19);
   assert.equal(intents() & ((1 << 15) | (1 << 9)), (1 << 15) | (1 << 9));
   assert.deepEqual(await saveSettings(env, 'tickets', { ...(await readSettings(env)).tickets, ai: false }, { id: OWNER }), { ok: true });
-  assert.equal(intents() & ((1 << 15) | (1 << 9)), 0);
+  // Away messages still need to know that someone wrote, but not what
+  assert.equal(intents() & ((1 << 15) | (1 << 9)), 1 << 9);
   flags = 0; refuse = (method, path) => (method === 'PATCH' && path === '/applications/@me' ? 400 : null);
   assert.match((await saveSettings(env, 'tickets', { ...(await readSettings(env)).tickets, ai: true }, { id: OWNER })).error, /Message Content Intent/);
 });
@@ -481,6 +482,38 @@ test('a giveaway: joins once, ends once, and rerolls someone else', async () => 
   assert.deepEqual(JSON.parse(rows('giveaways')[0].won_by).sort(), [ANN, BOB]);
   assert.match(result(await command('giveaway', { giveaway: '1' }, { ...staff, sub: 'reroll' })), /already won/);
   assert.equal(rows('jobs').length, 0);
+});
+
+test('away: people who mention someone hear it once per channel, until that person writes', async () => {
+  const hear = (author, more = {}) => Presence.prototype.hear.call({ env }, 'MESSAGE_CREATE', { id: '9', guild_id: G, type: 0, channel_id: CHANNEL, author: { id: author }, ...more });
+  const posts = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/messages')).map((c) => c.body);
+  valid((await command('afk')).data);
+  const answer = await command('afk', { reason: '*'.repeat(200) });
+  valid(answer.data);
+  assert.deepEqual(answer.data.allowed_mentions, { parse: [] });
+  await hear(BOB); await hear(BOT, { author: { id: BOT, bot: true }, mentions: [{ id: ANN }] });
+  assert.equal(posts().length, 0);
+  await hear(BOB, { mentions: [{ id: ANN }] }); await hear(MOD, { type: 19, mentions: [{ id: ANN }] });
+  assert.equal(posts().length, 1);
+  valid(posts()[0]);
+  assert.match(JSON.stringify(posts()[0]), new RegExp(`Away right now.*<@${ANN}>`));
+  assert.deepEqual([posts()[0].allowed_mentions, posts()[0].message_reference.message_id], [{ parse: [] }, '9']);
+  await hear(BOB, { channel_id: STAFF, mentions: [{ id: ANN }] });
+  assert.equal(posts().length, 2);
+  // Joining or pinning also makes a message, but that isn't writing
+  await hear(ANN, { type: 6 });
+  assert.equal(rows('afk').length, 1);
+  // A channel where the bot can't write doesn't keep someone away
+  refuse = (method, path) => path.endsWith('/messages') && 403;
+  await hear(ANN);
+  refuse = () => null;
+  assert.equal(rows('afk').length, 0);
+  await command('afk');
+  await hear(ANN, { mentions: [{ id: ANN }] }); await hear(ANN);
+  assert.equal(posts().length, 3);
+  assert.match(JSON.stringify(posts()[2]), /Welcome back/);
+  await hear(BOB, { mentions: [{ id: ANN }] });
+  assert.equal(posts().length, 3);
 });
 
 test('reminders arrive once, and fall back to the channel without the text', async () => {

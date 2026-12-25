@@ -42,7 +42,7 @@ export async function everyone(env: Env): Promise<Member[]> {
 export async function connection(env: Env, s: Settings) {
   const members = s.welcome.on || (s.log.on && s.log.events.includes('members'));
   const reads = s.tickets.on && s.tickets.ai;
-  const intents = (s.levels.on || reads ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on || s.moderation.on ? intent.moderation : 0)
+  const intents = (s.levels.on || s.tools.afk || reads ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | (s.log.on || s.moderation.on ? intent.moderation : 0)
     // Discord ends the connection when it isn't allowed, so check first
     | (reads && (await contentIntent(env)) ? intent.content : 0)
     | (members && (await membersIntent(env)) ? intent.members : 0);
