@@ -99,6 +99,7 @@ test('only people who can open the dashboard are shown the way to it', async () 
   const shown = async (cookie) => (await (await call('/dashboard/access', { cookie })).json()).open;
   const [admin, helper] = [await pass('admin'), await pass('helper')];
   assert.equal(await shown(''), false);
+  assert.deepEqual(await (await call('/dashboard/access', { cookie: helper })).json(), { name: 'helper', open: false });
   assert.equal(await shown(admin), true);
   assert.equal(await shown(helper), false);
   await save(admin, 'access', { website: [HELPERS] });

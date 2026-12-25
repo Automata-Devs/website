@@ -37,15 +37,15 @@ async function enter(env, me) {
   return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas, asker: { guild, member, staffRoles: stored.access.staff } } : { error: 'access', status: 403 };
 }
 
-/** Tells the website whether to show this person the way to the dashboard. It guards nothing: every request to the dashboard is checked again. */
+/** Tells the website who is signed in and whether to show them the way to the dashboard. It guards nothing: every request to the dashboard is checked again. */
 export async function mayOpen(env, me) {
-  if (!me) return json({ open: false });
+  if (!me) return json({ name: null, open: false });
   try {
     await ready(env);
-    return json({ open: !(await enter(env, me)).error });
+    return json({ name: me.name, open: !(await enter(env, me)).error });
   } catch (error) {
     console.error('dashboard access', error);
-    return json({ open: false });
+    return json({ name: me.name, open: false });
   }
 }
 
