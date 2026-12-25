@@ -1,22 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, domMax, LazyMotion, MotionConfig, useAnimationControls } from "motion/react";
+import * as m from "motion/react-m";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
+import { Ring } from "@/components/loading";
 import { Button } from "@/components/ui/button";
 
 /**
- * The only way to save settings. It comes up when something was changed, and shakes when someone tries to leave without saving.
- * Its button sends the form with the ID `form`.
+ * The only way to save settings: a pill that springs up when something was changed, shrinks while it saves,
+ * and shakes when someone tries to leave without saving. Its button sends the form with the ID `form`.
  */
-export function SaveBar({ form, open, saving, onUndo }: { form: string; open: boolean; saving: boolean; onUndo: () => void }) {
-  const bar = useRef<HTMLDivElement>(null);
-  const [warned, setWarned] = useState(false);
-  if (warned && !open) setWarned(false);
+export function SaveBar({ form, count, saving, onUndo }: { form: string; count: number; saving: boolean; onUndo: () => void }) {
+  const open = count > 0;
+  const shake = useAnimationControls();
+  const [warned, setWarned] = useState(0);
+  if (warned && !open) setWarned(0);
 
   const warn = useCallback((delay = 0) => {
-    setWarned(true);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) bar.current?.animate({ transform: [0, -10, 10, -8, 8, -4, 4, 0].map((x) => `translateX(${x}px)`) }, { duration: 500, delay });
-  }, []);
+    setWarned((n) => n + 1);
+    shake.start({ x: [0, -12, 12, -9, 9, -5, 5, 0], transition: { duration: 0.5, delay } });
+  }, [shake]);
+
+  // It calms down again after a while. Every new try to leave starts the wait over.
+  useEffect(() => {
+    if (!warned) return;
+    const calm = setTimeout(() => setWarned(0), 4000);
+    return () => clearTimeout(calm);
+  }, [warned]);
 
   useEffect(() => {
     if (!open) return;
@@ -27,7 +38,7 @@ export function SaveBar({ form, open, saving, onUndo }: { form: string; open: bo
       if (!link || link.target || link.href === href || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       // The menu of a small screen closes first, because it lies over the bar.
-      warn(link.closest("dialog") ? 300 : 0);
+      warn(link.closest("dialog") ? 0.3 : 0);
     };
     // The browser's back button. Next.js must not hear of it, because it would show the other section.
     const back = (e: PopStateEvent) => {
@@ -54,19 +65,34 @@ export function SaveBar({ form, open, saving, onUndo }: { form: string; open: bo
     };
   }, [open, warn]);
 
-  const text = warned ? "Save or undo your changes before you leave." : "You have unsaved changes.";
+  const text = saving ? "Saving…" : warned ? "Save or undo first" : `${count} unsaved ${count === 1 ? "change" : "changes"}`;
   return (
-    <>
-      <p role="status" className="sr-only">{open && text}</p>
-      <div inert={!open} data-open={open || undefined} className="save-bar pointer-events-none fixed inset-x-0 bottom-0 z-30 translate-y-full p-4 transition-[translate,visibility] duration-450 ease-glide not-data-open:invisible data-open:translate-y-0 side:left-76">
-        <div ref={bar} className="ink pointer-events-auto mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-panel border border-border p-3 pl-5">
-          <p className="flex items-center gap-3 font-bold"><Icon name={warned ? "error" : "edit"} />{text}</p>
-          <div className="ml-auto flex items-center gap-5">
-            <button type="button" disabled={saving} onClick={onUndo} className="text-link cursor-pointer disabled:opacity-50">Undo</button>
-            <Button type="submit" form={form} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
-          </div>
-        </div>
-      </div>
-    </>
+    <LazyMotion features={domMax} strict>
+      <MotionConfig reducedMotion="user" transition={{ type: "spring", bounce: 0.25, visualDuration: 0.35 }}>
+        <p role="status" className="sr-only">{open && (warned && !saving ? "You have unsaved changes. Save or undo them before you leave." : text)}</p>
+        <AnimatePresence>
+          {open && (
+            <m.div key="bar" layoutRoot initial={{ y: 96, scale: 0.8, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 96, scale: 0.8, opacity: 0 }} className="save-bar pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 side:left-76 side:pb-6">
+              <m.div animate={shake} className="flex max-w-full">
+                <m.div layout animate={{ backgroundColor: warned && !saving ? "#c62828" : "#1c1d20" }} style={{ borderRadius: 32 }} className="ink pointer-events-auto max-w-full overflow-hidden p-2">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <m.div key={saving ? "saving" : "edit"} layout="position" initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} className="flex min-h-11 items-center gap-2 pl-3">
+                      {saving ? <Ring className="size-5" /> : <Icon name={warned ? "error" : "edit"} className="size-5" />}
+                      <p aria-hidden className={`min-w-0 leading-tight font-bold ${saving ? "pr-4" : "sm:pr-8"}`}>{text}</p>
+                      {!saving && (
+                        <>
+                          <button type="button" onClick={onUndo} className="min-h-11 shrink-0 cursor-pointer rounded-full px-3 text-base sm:px-4 font-bold transition-colors duration-200 -outline-offset-3 hover:bg-foreground/15">Undo</button>
+                          <Button type="submit" form={form} className="-outline-offset-6 focus-visible:outline-background">Save</Button>
+                        </>
+                      )}
+                    </m.div>
+                  </AnimatePresence>
+                </m.div>
+              </m.div>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

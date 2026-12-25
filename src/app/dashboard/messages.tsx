@@ -50,7 +50,7 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
     if ("error" in answer) toast.error(answer.error);
     else {
       setDraft({ ...blank, kind, channel });
-      toast.ok(<>Posted in #{place}. <a href={answer.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">Open it in Discord</a></>);
+      toast.ok(`Posted in #${place}`, { action: <a href={answer.url} target="_blank" rel="noreferrer" className="text-link shrink-0 text-base">Open</a> });
     }
     setPosting(false);
   };
