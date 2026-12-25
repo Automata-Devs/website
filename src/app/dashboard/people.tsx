@@ -195,7 +195,7 @@ function Member({ person, can, give, server, nameOf, done }: { person: Person; c
             {mine.map((r) => (
               <li key={r.value} className={`flex min-h-11 max-w-full items-center rounded-full bg-foreground pl-4 text-base text-background ${give.includes(r.value) ? "" : "pr-4"}`}>
                 <span className="truncate">{r.label}</span>
-                {give.includes(r.value) && <button type="button" aria-label={`Take ${r.label} away`} disabled={busy} onClick={() => act({ do: "take", user, role: r.value })} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-item -outline-offset-6 focus-visible:outline-background">×</button>}
+                {give.includes(r.value) && <button type="button" aria-label={`Take ${r.label} away`} disabled={busy} onClick={() => act({ do: "take", user, role: r.value })} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full -outline-offset-6 focus-visible:outline-background"><Icon name="close" className="size-4" /></button>}
               </li>
             ))}
           </ul>

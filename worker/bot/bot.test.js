@@ -13,7 +13,7 @@ import { commandsFor, parts } from './parts.ts';
 import { postPanel } from './panels.ts';
 import { Presence } from './presence.ts';
 import { newest } from './releases.ts';
-import { duration, emojiNames } from './ui.ts';
+import { duration, emojiNames, uploadName } from './ui.ts';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const id = (n) => String(1564206080894967000n + BigInt(n));
@@ -423,6 +423,7 @@ test('every 15 minutes: commands and icons go to Discord only when they change',
   await tick(env); await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 1);
   assert.equal(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/emojis')).length, emojiNames.length);
+  assert.ok(calls.some((c) => c.path.endsWith('/emojis') && c.body.name === uploadName('welcome')));
   assert.equal(calls.filter((c) => c.method === 'WAKE').length, 2);
   await settings('levels', { on: true });
   await tick(env);

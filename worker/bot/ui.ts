@@ -13,11 +13,15 @@ export const emojiNames = ['apply', 'blocked', 'bot', 'check', 'code', 'cogwrigh
 type Emoji = (typeof emojiNames)[number];
 export const emojiOf = (icon: IconName) => icon.replace('-', '_') as Emoji;
 
+/** Icons redrawn after their first upload. They get a new name in Discord, so messages with the old one keep it. */
+const redrawn: Partial<Record<Emoji, number>> = { apply: 2, welcome: 2 };
+export const uploadName = (name: Emoji) => (redrawn[name] ? `${name}_${redrawn[name]}` : name);
+
 let ids: Record<string, string> = {};
 export const setEmojis = (saved: Record<string, string>) => { ids = saved; };
 /** The icon in a text, or nothing while it isn't uploaded yet. */
-export const icon = (name: Emoji) => (ids[name] ? `<:${name}:${ids[name]}> ` : '');
-export const emoji = (name?: Emoji) => (name && ids[name] ? { emoji: { id: ids[name], name } } : {});
+export const icon = (name: Emoji) => (ids[uploadName(name)] ? `<:${name}:${ids[uploadName(name)]}> ` : '');
+export const emoji = (name?: Emoji) => (name && ids[uploadName(name)] ? { emoji: { id: ids[uploadName(name)], name } } : {});
 
 export const text = (content: string): Component => ({ type: 10, content });
 export const line = (): Component => ({ type: 14, divider: true, spacing: 1 });

@@ -2,7 +2,7 @@ import type { Settings } from '../../src/lib/settings.ts';
 import { discord, DiscordError } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { commandsFor } from './parts.ts';
-import { emojiNames, setEmojis } from './ui.ts';
+import { emojiNames, setEmojis, uploadName } from './ui.ts';
 
 const intent = { members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10 };
 // The app may ask who joins and leaves: approved by Discord, or switched on for a small bot.
@@ -46,14 +46,14 @@ async function commands(env: Env, s: Settings) {
 /** Uploads the website's icons as the bot's own emojis, from public/bot. */
 async function emojis(env: Env) {
   const saved = JSON.parse((await recall(env, 'emojis')) ?? '{}') as Record<string, string>;
-  if (emojiNames.some((name) => !saved[name])) {
+  if (emojiNames.some((name) => !saved[uploadName(name)])) {
     const { items } = await discord<{ items: { id: string; name: string }[] }>(env, 'GET', `/applications/${env.DISCORD_CLIENT_ID}/emojis`);
     for (const { id, name } of items) saved[name] = id;
-    for (const name of emojiNames.filter((n) => !saved[n])) {
+    for (const name of emojiNames.filter((n) => !saved[uploadName(n)])) {
       const file = await env.ASSETS.fetch(new URL(`/bot/${name}.png`, env.ORIGIN).href);
       if (!file.ok) continue;
       const image = btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
-      saved[name] = (await discord<{ id: string }>(env, 'POST', `/applications/${env.DISCORD_CLIENT_ID}/emojis`, { name, image: `data:image/png;base64,${image}` })).id;
+      saved[uploadName(name)] = (await discord<{ id: string }>(env, 'POST', `/applications/${env.DISCORD_CLIENT_ID}/emojis`, { name: uploadName(name), image: `data:image/png;base64,${image}` })).id;
     }
     await remember(env, 'emojis', JSON.stringify(saved));
   }

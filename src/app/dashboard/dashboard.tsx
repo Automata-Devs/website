@@ -47,7 +47,7 @@ function Shell({ name, shown = [], view, children }: { name?: string; shown?: Vi
       <MenuGroup title={name && `Signed in as ${name}`}>
         {/* Both load a page, so the browser asks first when there are unsaved changes. */}
         <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
-        {name && <MenuLink plain href="/logout?to=dashboard" icon="close">Sign out</MenuLink>}
+        {name && <MenuLink plain href="/logout?to=dashboard" icon="logout">Sign out</MenuLink>}
       </MenuGroup>
       <MenuGroup>
         <MenuLink plain href="/impressum">Impressum</MenuLink>
