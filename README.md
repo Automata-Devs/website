@@ -48,7 +48,7 @@ If the address of the site changes, update `url` in `src/lib/site.ts`, `ORIGIN` 
 
 ## Legal pages
 
-- **Before the site goes live:** fill in `legal` in `src/lib/site.ts`, and every `[TO FILL IN]` in `src/app/impressum/page.tsx` and `src/app/privacy/page.tsx`, in English and in German.
+- **Every month:** delete applications that are more than 3 months past a denial, in the staff channel, the D1 database and Jotform. The privacy policy promises this, and nothing does it automatically.
 - **When the staff application stores or sends something new:** update the privacy policy, in both languages, and its date.
 - **Licences of others:** [LICENCES.md](LICENCES.md).
 

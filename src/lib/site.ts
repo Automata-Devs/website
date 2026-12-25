@@ -7,8 +7,6 @@ export const site = {
   discord: "https://discord.gg/P9Qb2SzSaU",
   rules: "https://discord.com/channels/1564206080894967919/1580862591780003920",
   email: "automatadevs@gmail.com",
-  /** Who runs the site, for /impressum and /privacy. Fill these in before the site goes live. */
-  legal: { name: "[LEGAL NAME]", address: "[POSTAL ADDRESS]" },
   socials: [
     { icon: "instagram", name: "Instagram", href: "https://www.instagram.com/automatadevs" },
     { icon: "x", name: "X (Twitter)", href: "https://x.com/AutomataDevs" },
