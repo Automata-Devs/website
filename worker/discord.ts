@@ -1,0 +1,73 @@
+import type { Env } from './env.ts';
+
+export const API = 'https://discord.com/api/v10';
+
+export class DiscordError extends Error {
+  status: number;
+  code?: number;
+  constructor(what: string, status: number, body: string) {
+    super(`${what}: ${status} ${body.slice(0, 500)}`);
+    this.status = status;
+    try { this.code = JSON.parse(body).code; } catch { /* Not every error is JSON */ }
+  }
+}
+
+/** Calls Discord as the bot. Waits once when Discord asks for a short break, and throws a DiscordError when it refuses. */
+export async function discord<T = unknown>(env: Env, method: string, path: string, body?: unknown, reason?: string): Promise<T> {
+  const init: RequestInit = {
+    method,
+    headers: {
+      authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+      ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }),
+      ...(reason && { 'x-audit-log-reason': encodeURIComponent(reason.slice(0, 120)) }),
+    },
+    ...(body !== undefined && { body: body instanceof FormData ? body : JSON.stringify(body) }),
+  };
+  let response = await fetch(API + path, init);
+  if (response.status === 429) {
+    const wait = Number(response.headers.get('retry-after') ?? 60);
+    if (wait <= 5) {
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      response = await fetch(API + path, init);
+    }
+  }
+  if (!response.ok) throw new DiscordError(`${method} ${path}`, response.status, await response.text());
+  return (response.status === 204 ? null : await response.json()) as T;
+}
+
+export type Role = { id: string; name: string; position: number; permissions: string; managed: boolean };
+export type Guild = { id: string; name: string; owner_id: string; description: string | null; icon: string | null; roles: Role[]; features: string[]; approximate_member_count?: number; approximate_presence_count?: number;
+  verification_level: number; explicit_content_filter: number; default_message_notifications: number; system_channel_id: string | null; afk_channel_id: string | null; premium_subscription_count?: number };
+export type User = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
+export type Member = { user: User; roles: string[]; permissions?: string; joined_at: string; pending?: boolean; communication_disabled_until?: string | null };
+export type Channel = { id: string; type: number; parent_id?: string | null; name?: string; permission_overwrites?: { id: string; allow: string; deny: string }[] };
+export type Sent = { id: string; channel_id: string };
+
+export const guildOf = (env: Env, counts = false) => discord<Guild>(env, 'GET', `/guilds/${env.GUILD_ID}${counts ? '?with_counts=true' : ''}`);
+export const memberOf = (env: Env, id: string) => discord<Member>(env, 'GET', `/guilds/${env.GUILD_ID}/members/${id}`);
+
+/** The place of someone's highest role. */
+export const rank = (guild: Guild, roles: string[]) => Math.max(0, ...guild.roles.filter((r) => roles.includes(r.id)).map((r) => r.position));
+
+export const permission = {
+  kick: 1n << 1n, ban: 1n << 2n, admin: 1n << 3n, channels: 1n << 4n, server: 1n << 5n, view: 1n << 10n, messages: 1n << 13n,
+  roles: 1n << 28n, events: 1n << 33n, threads: 1n << 34n, timeout: 1n << 40n,
+};
+
+// Kick, ban, administrator, channels, server, audit log, messages, everyone, voice moderation, nicknames, roles, webhooks, emojis, events, threads, timeout.
+const staff = [1, 2, 3, 4, 5, 7, 13, 17, 22, 23, 24, 27, 28, 29, 30, 33, 34, 40].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
+
+/** Why the bot must not hand out a role by itself, or undefined when it can. */
+export async function unsafe(env: Env, roles: string[]) {
+  const [guild, me] = await Promise.all([guildOf(env), memberOf(env, env.DISCORD_CLIENT_ID)]);
+  const top = rank(guild, me.roles);
+  return new Map(roles.flatMap((id) => {
+    const role = guild.roles.find((r) => r.id === id);
+    const why = !role ? 'it no longer exists' : role.managed || id === env.GUILD_ID ? 'Discord manages it'
+      : BigInt(role.permissions) & staff ? 'it has staff permissions' : role.position >= top ? 'it’s above my own role' : undefined;
+    return why ? [[id, `I can’t give **${role?.name ?? id}**, because ${why}.`] as const] : [];
+  }));
+}
+
+export const giveRole = (env: Env, user: string, role: string, reason: string) => discord(env, 'PUT', `/guilds/${env.GUILD_ID}/members/${user}/roles/${role}`, undefined, reason);
+export const takeRole = (env: Env, user: string, role: string, reason: string) => discord(env, 'DELETE', `/guilds/${env.GUILD_ID}/members/${user}/roles/${role}`, undefined, reason);
