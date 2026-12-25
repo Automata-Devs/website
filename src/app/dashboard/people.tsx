@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
 import { MentionField } from "@/components/ui/mention-field";
-import type { Action, Answers, Application, Applications, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
+import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when, type Note } from "./ask";
 import { rolesOf, Select } from "./setting";
 
@@ -31,9 +31,10 @@ export function useAct(done: (text: string) => void) {
 }
 
 /** A button for something that can't simply be undone: it asks once more. */
-export function Sure({ children, ask, disabled, onClick }: { children: string; ask: string; disabled: boolean; onClick: () => void }) {
+export function Sure({ children, ask, small, className, disabled, onClick }: { children: React.ReactNode; ask: string; small?: boolean; className?: string; disabled: boolean; onClick: () => void }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <Button type="button" variant="outline" disabled={disabled} onClick={() => setAsking(true)}>{children}</Button>;
+  if (!asking && small) return <button type="button" disabled={disabled} onClick={() => setAsking(true)} className="text-link cursor-pointer">{children}</button>;
+  if (!asking) return <Button type="button" variant="outline" disabled={disabled} className={className} onClick={() => setAsking(true)}>{children}</Button>;
   return (
     <span role="group" aria-label={ask} className="flex flex-wrap items-center gap-3 rounded-panel bg-card px-4 py-2">
       <span>{ask}</span>
@@ -73,12 +74,12 @@ export const Reason = ({ title = "Reason", value, hint, max, onChange }: { title
   );
 };
 
-const RoleSelect = ({ label, options, value, onChange }: { label: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) => {
+const Choice = ({ label, ...props }: { label: string } & Omit<React.ComponentProps<typeof Select>, "id">) => {
   const id = useId();
   return (
     <div>
       <label htmlFor={id} className="mb-2 block font-bold">{label}</label>
-      <Select id={id} value={value} options={options} onChange={onChange} placeholder="Choose a role" />
+      <Select id={id} {...props} />
     </div>
   );
 };
@@ -96,7 +97,7 @@ function Decide({ application, can, give, server, done }: { application: Applica
   const more = { application: application.id, reason };
   return (
     <div className="grid gap-5 border-t pt-6">
-      {can.approve && <RoleSelect label="Role when approved" options={rolesOf(server).filter((r) => give.includes(r.value))} value={role} onChange={setRole} />}
+      {can.approve && <Choice label="Role when approved" placeholder="Choose a role" options={rolesOf(server).filter((r) => give.includes(r.value))} value={role} onChange={setRole} />}
       <Reason value={reason} max={1000} hint="Optional. The applicant reads it in the message from the bot." onChange={setReason} />
       <div className="flex flex-wrap items-center gap-3">
         {can.approve && <Button type="button" disabled={busy || !role} onClick={() => act({ do: "approve", role, ...more })}>Approve</Button>}
@@ -172,27 +173,46 @@ export function ApplicationsPage({ server }: { server: Server }) {
 /* ---- Members ---- */
 
 const kinds: Record<string, string> = { warn: "Warned", timeout: "Timed out", untimeout: "Timeout ended", kick: "Kicked", ban: "Banned", unban: "Unbanned" };
-const lengths = [[10, "10 minutes"], [60, "1 hour"], [1440, "1 day"], [10080, "7 days"], [40320, "28 days"]].map(([value, label]) => ({ value: String(value), label: String(label) }));
+const options = (list: [number, string][]) => list.map(([value, label]) => ({ value: String(value), label }));
+const lengths = options([[10, "10 minutes"], [60, "1 hour"], [1440, "1 day"], [10080, "7 days"], [40320, "28 days"]]);
+const banLengths = options([[0, "For good"], [1440, "1 day"], [10080, "7 days"], [43200, "30 days"], [129600, "90 days"], [525600, "1 year"]]);
+const wipes = options([[0, "No"], [1, "From the last hour"], [24, "From the last day"], [168, "From the last 7 days"]]);
 
 /** What was done to someone, by whom and when. */
 export const happened = (c: ShownCase) => `${kinds[c.kind] ?? c.kind} by ${c.by ?? "someone Discord no longer knows"}${c.at ? `, ${when(c.at)}` : ""}${c.until ? `, until ${when(c.until)}` : ""}`;
 const appealed = { open: "Appeal open.", accepted: "Taken back after an appeal.", denied: "Appeal denied." };
 
-function Cases({ user }: { user: string }) {
-  const { data, error } = useAnswer<{ cases: Case[] }>(`/dashboard/members?id=${user}`);
+/** The same choices as the bot's /ban. */
+function Ban({ user, name, reason, busy, act }: { user: string; name: string; reason: string; busy: boolean; act: (action: Action) => void }) {
+  const [length, setLength] = useState("0");
+  const [wipe, setWipe] = useState("0");
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="w-52"><Choice label="Ban" value={length} options={banLengths} onChange={setLength} /></div>
+      <div className="w-64"><Choice label="Delete their messages" value={wipe} options={wipes} onChange={setWipe} /></div>
+      <Sure className="min-h-14" disabled={busy || !user} ask={`Ban ${name}?`} onClick={() => act({ do: "ban", user, reason, wipe: Number(wipe), ...(length !== "0" && { minutes: Number(length) }) })}>Ban</Sure>
+    </div>
+  );
+}
+
+function Cases({ user, can }: { user: string; can: Can }) {
+  const { data, error, reload } = useAnswer<{ cases: Case[] }>(`/dashboard/members?id=${user}`);
+  const { act, busy, note } = useAct(reload);
   return (
     <div className="border-t pt-6">
-      <h3>Moderation</h3>
+      <h3>Cases</h3>
       {!data ? <Waiting error={error} /> : !data.cases.length ? <p>No cases in the last year.</p> : (
         <ul className="mt-2 grid gap-3">
           {data.cases.map((c) => (
             <li key={c.id}>
               {happened(c)}{c.appeal && <>. <b className="font-bold">{appealed[c.appeal]}</b></>}
               {c.reason && <span className="block wrap-anywhere text-muted-foreground"><Mentions>{c.reason}</Mentions></span>}
+              {can.decide && <span className="block"><Sure small disabled={busy} ask={c.appeal ? "Delete this case and its appeal?" : "Delete this case?"} onClick={() => act({ do: "forget", user, case: c.id })}>Delete<span className="sr-only"> case {c.id}</span></Sure></span>}
             </li>
           ))}
         </ul>
       )}
+      <Status note={note} />
     </div>
   );
 }
@@ -203,7 +223,6 @@ function Member({ person, can, give, server, done }: { person: Person; can: Can;
   const [again, setAgain] = useState(true);
   const [turn, setTurn] = useState(0);
   const { act, busy, note } = useAct((text) => { setReason(""); setTurn((n) => n + 1); done(text); });
-  const lengthId = useId();
   const all = rolesOf(server);
   const user = person.id;
   const mine = all.filter((r) => person.roles.includes(r.value));
@@ -232,13 +251,11 @@ function Member({ person, can, give, server, done }: { person: Person; can: Can;
       </div>
       {!person.bot && (can.timeout || can.kick || can.ban || can.fire) && (
         <div className="grid gap-5 border-t pt-6">
+          <h3>Moderate</h3>
           <Reason value={reason} max={400} hint="The member can read this. A warning needs one." onChange={setReason} />
           {can.timeout && (
             <div className="flex flex-wrap items-end gap-3">
-              <div className="w-52">
-                <label htmlFor={lengthId} className="mb-2 block font-bold">Timeout</label>
-                <Select id={lengthId} value={length} options={lengths} onChange={setLength} />
-              </div>
+              <div className="w-52"><Choice label="Timeout" value={length} options={lengths} onChange={setLength} /></div>
               <Button type="button" variant="outline" disabled={busy} className="min-h-14" onClick={() => act({ do: "timeout", user, minutes: Number(length), reason })}>Time out</Button>
               {person.timeout && <Button type="button" variant="outline" disabled={busy} className="min-h-14" onClick={() => act({ do: "untimeout", user, reason })}>End timeout</Button>}
             </div>
@@ -246,8 +263,8 @@ function Member({ person, can, give, server, done }: { person: Person; can: Can;
           <div className="flex flex-wrap items-center gap-3">
             {can.timeout && <Button type="button" variant="outline" disabled={busy || !reason.trim()} onClick={() => act({ do: "warn", user, reason })}>Warn</Button>}
             {can.kick && <Sure disabled={busy} ask={`Kick ${person.name}?`} onClick={() => act({ do: "kick", user, reason })}>Kick</Sure>}
-            {can.ban && <Sure disabled={busy} ask={`Ban ${person.name}?`} onClick={() => act({ do: "ban", user, reason })}>Ban</Sure>}
           </div>
+          {can.ban && <Ban user={user} name={person.name} reason={reason} busy={busy} act={act} />}
           {can.fire && person.staff && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <Sure disabled={busy} ask={`Remove ${person.name} from staff?`} onClick={() => act({ do: "fire", user, again, reason })}>Remove from staff</Sure>
@@ -261,16 +278,80 @@ function Member({ person, can, give, server, done }: { person: Person; can: Can;
         </div>
       )}
       <Status note={note} />
-      {can.timeout && !person.bot && <Cases key={turn} user={user} />}
+      {can.timeout && !person.bot && <Cases key={turn} user={user} can={can} />}
     </>
   );
 }
+
+function Unban({ person, can, done }: { person: Banned; can: Can; done: (text: string) => void }) {
+  const [reason, setReason] = useState("");
+  const { act, busy, note } = useAct(done);
+  return (
+    <>
+      <p className="text-muted-foreground">User ID {person.id}.</p>
+      {person.reason && <p className="wrap-anywhere"><Mentions>{person.reason}</Mentions></p>}
+      <Reason value={reason} max={400} hint="Optional. It is saved with the case." onChange={setReason} />
+      <div><Sure disabled={busy} ask={`Unban ${person.name}? They can come back with an invite.`} onClick={() => act({ do: "unban", user: person.id, reason })}>Unban</Sure></div>
+      <Status note={note} />
+      {can.timeout && <Cases user={person.id} can={can} />}
+    </>
+  );
+}
+
+/** For someone who already left, or never came in. */
+function BanById({ done }: { done: (text: string) => void }) {
+  const [user, setUser] = useState("");
+  const [reason, setReason] = useState("");
+  const { act, busy, note } = useAct((text) => { setUser(""); setReason(""); done(text); });
+  const id = useId();
+  return (
+    <Accordion.Root className="border-b">
+      <Item value="new" title="Ban by user ID" about="For someone who isn’t in the server.">
+        <div>
+          <label htmlFor={id} className="font-bold">User ID</label>
+          <p id={`${id}-hint`} className="text-base text-muted-foreground">In Discord, switch on Developer Mode, right-click the person and choose Copy User ID.</p>
+          <input id={id} aria-describedby={`${id}-hint`} inputMode="numeric" autoComplete="off" maxLength={21} value={user} onChange={(e) => setUser(e.target.value.trim())} className={`${box} mt-2 min-h-14`} />
+        </div>
+        <Reason value={reason} max={400} hint="Optional. They can read it when they appeal." onChange={setReason} />
+        <Ban user={user} name={user} reason={reason} busy={busy} act={act} />
+        <Status note={note} />
+      </Item>
+    </Accordion.Root>
+  );
+}
+
+function BannedList({ can, typed, changed }: { can: Can; typed: string; changed: () => void }) {
+  const { data, error, reload } = useAnswer<Bans>("/dashboard/members?banned");
+  const [last, setLast] = useState<{ user: string; text: string }>();
+  if (!data) return <Waiting error={error} />;
+  const found = data.bans.filter((b) => matches(b, typed));
+  return (
+    <>
+      {error && <Status note={{ ok: false, text: error }} />}
+      {/* Someone who was unbanned is gone from the list, and the message with them. */}
+      <Status note={last && !data.bans.some((b) => b.id === last.user) ? { ok: true, text: last.text } : undefined} />
+      {/* The person may still have been in the server. */}
+      <BanById done={() => { reload(); changed(); }} />
+      {found.length ? (
+        <Accordion.Root multiple className="border-b">
+          {found.map((b) => (
+            <Item key={b.id} value={b.id} title={b.name} about={b.until ? `Banned until ${when(b.until)}` : "Banned for good"}>
+              <Unban person={b} can={can} done={(text) => { setLast({ user: b.id, text }); reload(); }} />
+            </Item>
+          ))}
+        </Accordion.Root>
+      ) : <p className="flex items-center gap-2"><Icon name="missing" />{typed ? "Nobody found." : "Nobody is banned."}</p>}
+    </>
+  );
+}
+
+const matches = ({ name, shown = "", id }: { name: string; shown?: string; id: string }, typed: string) => [name, shown, id].some((text) => text.toLowerCase().includes(typed));
 
 const STEP = 50;
 export function MembersPage({ server }: { server: Server }) {
   const { data, error, reload } = useAnswer<Members>("/dashboard/members");
   const [search, setSearch] = useState("");
-  const [only, setOnly] = useState(false);
+  const [view, setView] = useState("Everyone");
   const [length, setLength] = useState(STEP);
   const [last, setLast] = useState<{ user: string; text: string }>();
   if (!data) return <Waiting error={error} />;
@@ -278,7 +359,7 @@ export function MembersPage({ server }: { server: Server }) {
   const people = members.filter((m) => !m.bot);
   const staff = members.filter((m) => m.staff);
   const typed = search.trim().toLowerCase();
-  const found = (only ? staff : members).filter((m) => [m.name, m.shown ?? "", m.id].some((text) => text.toLowerCase().includes(typed)));
+  const found = (view === "Staff" ? staff : members).filter((m) => matches(m, typed));
   const roleNames = new Map(server.roles.map((r) => [r.id, r.name]));
 
   return (
@@ -292,13 +373,13 @@ export function MembersPage({ server }: { server: Server }) {
           <Icon name="search" className="pointer-events-none absolute inset-y-0 left-5 my-auto size-6 text-muted-foreground" />
           <input type="search" aria-label="Search members" placeholder="Search" autoComplete="off" value={search} onChange={(e) => { setSearch(e.target.value); setLength(STEP); }} className={`${box} min-h-14 rounded-full pr-6 pl-14 placeholder:text-muted-foreground`} />
         </div>
-        <div role="group" aria-label="Who to show" className="flex gap-2">
-          {[["Everyone", false], ["Staff", true]].map(([label, value]) => (
-            <Button key={String(label)} variant={only === value ? "default" : "outline"} aria-pressed={only === value} className="min-h-14 px-6" onClick={() => { setOnly(!!value); setLength(STEP); }}>{label}</Button>
+        <div role="group" aria-label="Who to show" className="flex flex-wrap gap-2">
+          {["Everyone", "Staff", ...(can.ban ? ["Banned"] : [])].map((label) => (
+            <Button key={label} variant={view === label ? "default" : "outline"} aria-pressed={view === label} className="min-h-14 px-5" onClick={() => { setView(label); setLast(undefined); setLength(STEP); }}>{label}</Button>
           ))}
         </div>
       </div>
-      {found.length ? (
+      {view === "Banned" ? <BannedList can={can} typed={typed} changed={reload} /> : found.length ? (
         <Accordion.Root multiple className="border-b">
           {found.slice(0, length).map((m) => (
             <Item key={m.id} value={m.id} title={m.name} side={m.bot ? "Bot" : m.staff ? "Staff" : undefined}
@@ -307,8 +388,8 @@ export function MembersPage({ server }: { server: Server }) {
             </Item>
           ))}
         </Accordion.Root>
-      ) : <p className="flex items-center gap-2"><Icon name="missing" />{only && !typed ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>}
-      {found.length > length && <div><Button variant="outline" onClick={() => setLength(length + STEP)}>Show more</Button></div>}
+      ) : <p className="flex items-center gap-2"><Icon name="missing" />{view === "Staff" && !typed ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>}
+      {view !== "Banned" && found.length > length && <div><Button variant="outline" onClick={() => setLength(length + STEP)}>Show more</Button></div>}
     </section>
   );
 }

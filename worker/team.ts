@@ -1,9 +1,9 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
-import { type Action, type Analytics, type Answers, type Application, type Applications, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
+import { type Action, type Analytics, type Answers, type Application, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
-import { act } from './bot/moderation.ts';
+import { act, forget } from './bot/moderation.ts';
 import { everyone, loadEmojis } from './bot/sync.ts';
 import { born, card, message } from './bot/ui.ts';
 import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, powers, rank, staff, takeRole, type Guild, type Member, type User } from './discord.ts';
@@ -49,6 +49,18 @@ export async function casesOf(env: Env, who: Asker, user: string): Promise<{ cas
   return named(env, who.member, { cases: results.map((c) => ({ ...c, by: names.get(c.by ?? '') ?? null, at: c.at || null })) });
 }
 
+/** Who is banned now, also when that was done in Discord itself. */
+export async function bansOf(env: Env, who: Asker): Promise<Bans> {
+  if (!can(who)(permission.ban)) throw new Problem('You need the Ban Members permission in Discord to see who is banned.');
+  // shortcut: the first 1,000 bans, ask for the next pages when there are ever more
+  const [bans, ends] = await Promise.all([
+    discord<{ reason: string | null; user: User }[]>(env, 'GET', `/guilds/${env.GUILD_ID}/bans?limit=1000`),
+    env.DB.prepare("SELECT user_id, at FROM jobs WHERE kind = 'unban'").all<{ user_id: string; at: number }>(),
+  ]);
+  const until = new Map(ends.results.map((j) => [j.user_id, j.at]));
+  return named(env, who.member, { bans: bans.map(({ user, reason }) => ({ id: user.id, name: user.username, ...(user.global_name && { shown: user.global_name }), reason, until: until.get(user.id) ?? null })).sort((a, b) => a.name.localeCompare(b.name)) });
+}
+
 const PAGE = 25;
 export async function applications(env: Env, who: Asker, page: number): Promise<Applications> {
   const { results } = await env.DB.prepare('SELECT id, user_id AS user, created_at AS at, decision, role, decided_by AS "by" FROM applications ORDER BY decision IS NOT NULL, created_at DESC, rowid DESC LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE).all<Omit<Application, 'name'>>();
@@ -92,7 +104,7 @@ function read(answer: unknown, names: Map<string, string>) {
     .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
-const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
+const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
   // Depends on the case, so decide() checks it
   appeal: 0n };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
@@ -173,10 +185,21 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
       return { text: read({ content: done.text }, names.set(done.user, name)), log: { area, feature: 'Appeals', field: `${sent.accept === true ? 'Accepted' : 'Denied'} the one of ${name}` } };
     }
 
-    if (!isId(sent.user)) throw new Problem('Choose a member first.');
-    const target = await memberOf(env, sent.user).catch((error) => { if (error.status === 404) throw new Problem('They aren’t in the server anymore.'); throw error; });
-    const { user, ...found } = target;
+    if (!isId(sent.user)) throw new Problem('Choose a member first, or check the user ID.');
+    const id = sent.user;
+    const target = await memberOf(env, id).catch((error) => { if (error.status === 404) return null; throw error; });
+    // These also work for someone who already left
+    if (!target && !['ban', 'unban', 'forget'].includes(what)) throw new Problem('They aren’t in the server anymore.');
+    const user = target?.user ?? await discord<User>(env, 'GET', `/users/${id}`).catch((error) => { if (error.status === 404) throw new Problem('Discord doesn’t know anyone with this user ID.'); throw error; });
     names.set(user.id, user.username);
+
+    if (what === 'forget') {
+      const work: Promise<unknown>[] = [];
+      const gone = await forget({ env, settings: await readSettings(env), user: me.user, later: (w) => work.push(w) }, user.id, Number(sent.case));
+      if (!gone) throw new Problem('This case no longer exists.');
+      await Promise.all(work);
+      return { text: `Deleted case ${gone.id} of ${user.username}.`, log: { area, feature: 'Members', field: `Deleted case ${gone.id} of ${user.username}` } };
+    }
 
     if (what === 'give' || what === 'take') {
       if (!role) throw new Problem('Choose a role first.');
@@ -187,17 +210,21 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
     }
 
     // The bot's own commands do the rest, so both follow the same rules
-    if (user.id !== me.user.id && !below(who, rank(guild, target.roles))) throw new Problem('Their highest role is as high as yours or higher.');
+    if (target && user.id !== me.user.id && !below(who, rank(guild, target.roles))) throw new Problem('Their highest role is as high as yours or higher.');
     const use = {
       env, settings: await readSettings(env), user: me.user, member: me, event: { id: crypto.randomUUID() }, args: [], channel: '', can: can(who), later: () => {},
-      picked: { users: { [user.id]: user }, members: { [user.id]: { ...found, permissions: String(powers(guild, user.id, target.roles)) } }, roles: role && { [role.id]: role } },
+      picked: { users: { [user.id]: user }, members: target ? { [user.id]: { ...target, permissions: String(powers(guild, user.id, target.roles)) } } : {}, roles: role && { [role.id]: role } },
       values: { user: user.id, role: role?.id, reason, can_apply_again: sent.again !== false },
     } as unknown as Use;
-    const minutes = Number(sent.minutes);
-    if (what === 'timeout' && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 40320)) throw new Problem('A timeout lasts from 1 minute to 28 days.');
+    const minutes = Number(sent.minutes), wipe = Number(sent.wipe ?? 0);
+    const lasts = (max: number) => Number.isInteger(minutes) && minutes >= 1 && minutes <= max;
+    if (what === 'timeout' && !lasts(40320)) throw new Problem('A timeout lasts from 1 minute to 28 days.');
+    const ends = what === 'timeout' || (what === 'ban' && sent.minutes !== undefined);
+    if (what === 'ban' && ends && !lasts(525600)) throw new Problem('A ban lasts from 1 minute to 1 year, or for good.');
+    if (what === 'ban' && ![0, 1, 24, 168].includes(wipe)) throw new Problem('Choose which messages to delete.');
     if (what === 'warn' && !reason) throw new Problem('Write why you warn them. They read it.');
-    const answer = what === 'fire' ? await fire(use) : await act(use, what, user.id, reason ?? null, what === 'timeout' ? minutes * 60e3 : undefined);
-    const done = { warn: 'Warned', timeout: 'Timed out', untimeout: 'Ended the timeout of', kick: 'Kicked', ban: 'Banned', fire: 'Removed from staff:' }[what];
+    const answer = what === 'fire' ? await fire(use) : await act(use, what, user.id, reason ?? null, ends ? minutes * 60e3 : undefined, wipe);
+    const done = { warn: 'Warned', timeout: 'Timed out', untimeout: 'Ended the timeout of', kick: 'Kicked', ban: 'Banned', unban: 'Unbanned', fire: 'Removed from staff:' }[what];
     return { text: read(answer, names), log: { area, feature: 'Members', field: `${done} ${user.username}` } };
   } catch (error) {
     return { error: sentence(error) };
