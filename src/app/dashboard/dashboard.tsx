@@ -2,7 +2,7 @@
 
 import { Accordion } from "@base-ui/react/accordion";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { problems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
@@ -19,16 +19,17 @@ import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
 import { AppealsPage } from "./appeals";
 import { AuditPage } from "./audit";
-import { Numbers, post, when } from "./ask";
+import { post } from "./ask";
 import { blank, MessagesPage } from "./messages";
 import { LeavePage } from "./leave";
+import { Now, Overview } from "./overview";
 import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
 type View = "overview" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
-  overview: { label: "Overview", icon: "shield", about: "How the server is doing, and what staff changed." },
+  overview: { label: "Overview", icon: "shield", about: "What needs you, how the server is doing, and what staff changed." },
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
   leave: { label: "Leave", icon: "event", about: "Who on the staff team asks for time off." },
   appeals: { label: "Appeals", icon: "gavel", about: "Who thinks a warning, timeout, kick or ban was wrong." },
@@ -162,29 +163,6 @@ function FeatureItem({ feature, data, draft, onDraft }: { feature: AnyFeature; d
   );
 }
 
-const Overview = ({ data: { server, open, log, areas } }: { data: Data }) => (
-  <>
-    <Numbers of={[["Members", server.members], ["Online now", server.online], ["Open applications", open]]} />
-    <section>
-      <h2 className="text-section">Latest changes</h2>
-      {log.length ? (
-        <ul className="mt-6 border-b">
-          {log.map(({ at, name, feature, fields }, i) => {
-            const about = all.find(({ id }) => id === feature);
-            return (
-              <li key={i} className="grid gap-x-16 gap-y-1 border-t py-4 md:grid-cols-2">
-                <p><b className="font-bold">{name}</b> changed <b className="font-bold">{about?.name ?? feature}</b><span className="block text-base text-muted-foreground">{when(at)}</span></p>
-                <p>{fields.map((id) => about?.fields.find((f) => f.id === id)?.label ?? id).join(", ")}</p>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <p className="mt-4">Nothing has been changed here in the last 90 days.</p>}
-      {areas.includes("audit") && <a href="#audit" className={`${buttonVariants({ variant: "outline" })} mt-6`}>Open the audit log</a>}
-    </section>
-  </>
-);
-
 const onHash = (listener: () => void) => {
   addEventListener("hashchange", listener);
   return () => removeEventListener("hashchange", listener);
@@ -201,6 +179,17 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   const unposted = !!(message.title || message.text || message.link || message.picture);
 
   useEffect(() => { scrollTo(0, 0); }, [view]);
+  // Someone may have decided or changed something elsewhere, so the overview is asked again when they come back to it.
+  const left = useRef(false);
+  useEffect(() => {
+    if (view !== "overview") left.current = true;
+    if (view !== "overview" || !left.current) return;
+    const stop = new AbortController();
+    fetch("/dashboard/settings", { signal: stop.signal })
+      .then(async (res) => { if (res.ok) { const { server, waiting, log } = (await res.json()) as Data; setData((data) => ({ ...data, server, waiting, log })); } })
+      .catch(() => {}); // The numbers from before stay.
+    return () => stop.abort();
+  }, [view, setData]);
   useEffect(() => {
     if (!unposted) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -236,16 +225,21 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   return (
     <Shell name={data.user.name} shown={shown} view={view}>
       <div className={`page grid grid-cols-1 gap-10 pt-6 md:pt-10 ${changed.length ? "pb-44" : "pb-(--section)"}`}>
-        <div>
-          <h1 className="text-name">{views[view].label}</h1>
-          <p className="mt-2 text-item">{views[view].about}</p>
+        {/* The key makes every section open anew. */}
+        <div key={view} className={view === "overview" ? "grid items-center gap-x-10 gap-y-8 md:grid-cols-2" : ""}>
+          <div className="min-w-0">
+            <h1 className="text-name wrap-anywhere">
+              {(view === "overview" ? ["Hello,", data.user.name] : [views[view].label]).map((line, i) => <span key={line} className="open-line"><span style={{ "--i": i } as React.CSSProperties}>{line} </span></span>)}
+            </h1>
+            <p className="rise mt-3 text-item [--i:2]">{views[view].about}</p>
+          </div>
+          {view === "overview" && <Now server={data.server} />}
         </div>
         {view === "overview" ? (
-          <>
-            {/* On a small screen the menu is closed, so the sections are here too. */}
+          <Overview data={data} views={views} sections={
+            // On a small screen the menu is closed, so the sections are here too.
             <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={data.areas} /></MenuGroup></nav>
-            <Overview data={data} />
-          </>
+          } />
         ) : view === "applications" ? <ApplicationsPage server={data.server} />
         : view === "leave" ? <LeavePage />
         : view === "appeals" ? <AppealsPage />
@@ -273,6 +267,7 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
 /** The staff dashboard. Who gets in is decided by worker/dashboard.js, which sends no settings to anyone else. */
 export function Dashboard() {
   const [state, setState] = useState<{ data?: Data; error?: string; name?: string | null }>();
+  const setData = useCallback((change: (data: Data) => Data) => setState((now) => now?.data && { data: change(now.data) }), []);
 
   useEffect(() => {
     const stop = new AbortController();
@@ -283,7 +278,7 @@ export function Dashboard() {
     return () => stop.abort();
   }, []);
 
-  if (state?.data) return <Panel data={state.data} setData={(change) => setState((now) => now?.data && { data: change(now.data) })} />;
+  if (state?.data) return <Panel data={state.data} setData={setData} />;
 
   if (!state) return <Shell><Loading className="min-h-[70svh]" /></Shell>;
 

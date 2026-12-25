@@ -7,8 +7,10 @@ import { Numbers, useAnswer, Waiting } from "./ask";
 
 const date = (day: string) => new Date(`${day}T00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
+export const counted = ({ since }: Analytics) => (since ? `Counted since ${date(since)}.` : "Counting starts with the next visit.");
+
 /** One bar per day. Point at a bar to read it, or open the table. */
-function Chart({ title, hint, days, of, total }: { title: string; hint: string; days: Day[]; of: (day: Day) => number | null; total?: boolean }) {
+export function Chart({ title, hint, days, of, total }: { title: string; hint: string; days: Day[]; of: (day: Day) => number | null; total?: boolean }) {
   const [at, setAt] = useState<number>();
   const values = days.map(of);
   const top = Math.max(1, ...values.map((v) => v ?? 0));
@@ -64,7 +66,6 @@ export function AnalyticsPage() {
   const [length, setLength] = useState(30);
   if (!data) return <Waiting error={error} />;
   const days = data.days.slice(-length);
-  const counted = data.since ? `Counted since ${date(data.since)}.` : "Counting starts with the next visit.";
   return (
     <div className="grid grid-cols-1 gap-10">
       <Numbers of={[["Members", data.members], ["Online now", data.online], ["Staff", data.staff]]} />
@@ -72,8 +73,8 @@ export function AnalyticsPage() {
         {[30, 90].map((n) => <Button key={n} variant={n === length ? "default" : "outline"} aria-pressed={n === length} onClick={() => setLength(n)}>{n} days</Button>)}
       </div>
       <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2">
-        <Chart title="Website visits" hint={`How often someone opened the website. ${counted}`} days={days} of={(d) => d.visits} total />
-        <Chart title="Members" hint={`At the end of each day. ${counted}`} days={days} of={(d) => d.members} />
+        <Chart title="Website visits" hint={`How often someone opened the website. ${counted(data)}`} days={days} of={(d) => d.visits} total />
+        <Chart title="Members" hint={`At the end of each day. ${counted(data)}`} days={days} of={(d) => d.members} />
         <Chart title="New members" hint="Who joined and is still here." days={days} of={(d) => d.joined} total />
         <Chart title="Staff applications" hint="When they came in." days={days} of={(d) => d.applied} total />
       </div>
