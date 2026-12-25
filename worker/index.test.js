@@ -1,10 +1,11 @@
 // The rules that protect applicants. Discord, the database and the rate limits are stand-ins, so nothing leaves this computer.
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, mock, test } from 'node:test';
 import { questions } from '../src/lib/application.ts';
 import worker from './index.js';
+import { readSettings, writeStored } from './settings.ts';
+import { database } from './stand-in.js';
 
 const site = 'https://site.test';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -13,15 +14,10 @@ const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other',
 let env, posts;
 
 beforeEach(() => {
-  const db = new DatabaseSync(':memory:');
-  db.exec("CREATE TABLE applications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, decision TEXT, decided_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, submission_id TEXT, role TEXT, role_id TEXT)");
-  const prepare = (sql) => ({ bind: (...values) => ({
-    first: async () => db.prepare(sql).get(...values) ?? null,
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
-  }) });
+  const { db, DB } = database();
   const limit = (max) => { const seen = {}; return { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] ?? 0) + 1) <= max }) }; };
   env = {
-    db, DB: { prepare }, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
+    db, DB, SIGNIN_LIMIT: limit(20), SUBMIT_LIMIT: limit(5), SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: 'g', CHANNEL_ID: 'c', DISCORD_CLIENT_ID: 'app',
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
     ASSETS: { fetch: async () => new Response('404 page', { headers: { 'content-security-policy': 'page' } }) },
   };
@@ -113,6 +109,16 @@ test('an application is refused without a sign-in, from another site, incomplete
   assert.equal((await submit(cookie, { ...answers, junk: 'x'.repeat(40000) })).status, 413);
   await submit(cookie, {});
   assert.equal((await submit(cookie)).status, 429);
+  assert.equal(posts.length, 0);
+});
+
+test('a closed form or role takes no applications', async () => {
+  const cookie = await pass('ann');
+  const { applications } = await readSettings(env);
+  await writeStored(env, 'applications', { ...applications, roles: applications.roles.filter((r) => r !== answers.role) }, users.ann);
+  assert.equal((await (await submit(cookie)).json()).error, 'closed');
+  await writeStored(env, 'applications', { ...applications, on: false }, users.ann);
+  assert.equal((await submit(cookie)).status, 403);
   assert.equal(posts.length, 0);
 });
 

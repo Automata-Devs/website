@@ -1,16 +1,12 @@
-import { access, all, own, publicSite, siteFeatures, wrongFormat } from '../src/lib/dashboard.ts';
+import { access, all, own, panels, publicSite, siteFeatures, wrongFormat } from '../src/lib/dashboard.ts';
 import { check } from '../src/lib/settings.ts';
 import { siteDefaults } from '../src/lib/website.ts';
+import { postPanel } from './bot/panels.ts';
+import { discord, guildOf, memberOf, permission } from './discord.ts';
+import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
 
-const API = 'https://discord.com/api/v10';
-const ADMIN = 0x8n;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-const ask = (env, path) => fetch(`${API}/guilds/${env.GUILD_ID}${path}`, { headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` }, signal: AbortSignal.timeout(6000) });
-const read = async (response) => {
-  if (!response.ok) throw new Error(`dashboard: Discord answered ${response.status}`);
-  return response.json();
-};
 
 /** What the website shows. When the database can't answer, visitors get the defaults. */
 export async function readSite(env) {
@@ -25,28 +21,32 @@ export async function readSite(env) {
 // Asked from Discord on every request, so a role someone lost stops working at once.
 async function enter(env, me) {
   if (!me) return { error: 'signin', status: 401 };
-  const [memberResponse, guild, stored] = await Promise.all([ask(env, `/members/${me.id}`), ask(env, '?with_counts=true').then(read), readStored(env, [access])]);
-  if (memberResponse.status === 404) return { error: 'join', status: 403 };
-  const member = await read(memberResponse);
+  const [member, guild, stored] = await Promise.all([
+    memberOf(env, me.id).catch((error) => { if (error.status !== 404) throw error; }),
+    guildOf(env, true),
+    readStored(env, [access]),
+  ]);
+  if (!member) return { error: 'join', status: 403 };
   // Everyone has the role with the ID of the server.
   const roles = [env.GUILD_ID, ...member.roles];
-  const admin = guild.owner_id === me.id || guild.roles.some((r) => roles.includes(r.id) && BigInt(r.permissions) & ADMIN);
+  const admin = guild.owner_id === me.id || guild.roles.some((r) => roles.includes(r.id) && BigInt(r.permissions) & permission.admin);
   const areas = admin ? ['website', 'bot', 'server', 'access'] : ['website', 'bot', 'server'].filter((area) => stored.access[area].some((id) => member.roles.includes(id)));
   return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas } : { error: 'access', status: 403 };
 }
 
-async function show(env, me) {
+async function show(_, env, me) {
+  await ready(env);
   const { error, status, guild, user, areas } = await enter(env, me);
   if (error) return json({ error, name: me?.name ?? null }, status);
   const [channels, values, bot, server, open, log] = await Promise.all([
-    ask(env, '/channels').then(read),
+    discord(env, 'GET', `/guilds/${env.GUILD_ID}/channels`),
     readStored(env, own),
     readSettings(env),
     areas.includes('server') ? readServer(env) : {},
     env.DB.prepare('SELECT count(*) AS open FROM applications WHERE decision IS NULL').first(),
     env.DB.prepare('SELECT at, name, area, feature, fields FROM dashboard_log ORDER BY id DESC LIMIT 100').all(),
   ]);
-  const { error: serverError, ...discord } = server;
+  const { error: serverError, ...live } = server;
   const visible = all.filter(({ area }) => areas.includes(area)).map(({ id }) => id);
   return json({
     user, areas,
@@ -56,32 +56,46 @@ async function show(env, me) {
       roles: guild.roles.filter((r) => r.id !== env.GUILD_ID && !r.managed).sort((a, b) => b.position - a.position).map(({ id, name }) => ({ id, name })),
       channels: channels.sort((a, b) => a.position - b.position).map(({ id, name, type }) => ({ id, name, type })),
     },
-    values: Object.fromEntries(Object.entries({ ...values, ...bot, ...discord }).filter(([id]) => visible.includes(id))),
+    values: Object.fromEntries(Object.entries({ ...values, ...bot, ...live }).filter(([id]) => visible.includes(id))),
     serverError,
     open: open.open,
     log: log.results.filter(({ area }) => areas.includes(area)).slice(0, 20).map((row) => ({ ...row, fields: JSON.parse(row.fields) })),
   });
 }
 
-async function save(request, env, me) {
+// Everything both kinds of change have in common: who asks, how often and for what.
+async function change(request, env, me) {
   if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'This request came from another website.' }, 403);
   if (!me) return json({ error: 'signin' }, 401);
-  if (!(await env.SAVE_LIMIT.limit({ key: me.id })).success) return json({ error: 'That was a lot of changes in a short time. Wait a minute and save again.' }, 429);
+  if (!(await env.SAVE_LIMIT.limit({ key: me.id })).success) return json({ error: 'That was a lot of changes in a short time. Wait a minute and try again.' }, 429);
   if (!(Number(request.headers.get('content-length') ?? NaN) <= 262144)) return json({ error: 'That is too much text.' }, 413);
   const sent = await request.json().catch(() => null);
   const feature = all.find(({ id }) => id === sent?.feature);
-  const fields = feature?.fields.filter(({ id }) => Object.hasOwn(Object(sent.values), id)) ?? [];
-  if (!fields.length) return json({ error: 'There is nothing to save.' }, 400);
-
+  if (!feature) return json({ error: 'This setting doesn’t exist.' }, 400);
   const { error, status, guild, user, areas } = await enter(env, me);
   if (error) return json({ error }, status);
   if (!areas.includes(feature.area)) return json({ error: 'access' }, 403);
+  return new URL(request.url).pathname === '/dashboard/post' ? post(env, feature, sent.channel) : save(env, feature, Object(sent.values), guild, user);
+}
 
+// Puts the ticket button or the role menu in a channel.
+async function post(env, feature, channel) {
+  if (!panels.includes(feature.id)) return json({ error: 'There is nothing to post for this.' }, 400);
+  // The bot could write anywhere it is, so only channels of our own server count.
+  const channels = await discord(env, 'GET', `/guilds/${env.GUILD_ID}/channels`);
+  if (!channels.some(({ id }) => id === channel)) return json({ error: 'Choose a channel first.' }, 400);
+  const posted = await postPanel(env, feature.id, channel);
+  return posted.error ? json(posted, 400) : json(posted);
+}
+
+async function save(env, feature, sent, guild, user) {
+  const fields = feature.fields.filter(({ id }) => Object.hasOwn(sent, id));
+  if (!fields.length) return json({ error: 'There is nothing to save.' }, 400);
   const mine = own.includes(feature);
   const current = await (mine ? readStored(env, [feature]) : feature.area === 'server' ? readServer(env) : readSettings(env));
   if (current.error) return json({ error: current.error }, 502);
   // Only what this person changed, so two people can work on different settings of one feature.
-  const checked = check(feature.fields, { ...current[feature.id], ...Object.fromEntries(fields.map(({ id }) => [id, sent.values[id]])) });
+  const checked = check(feature.fields, { ...current[feature.id], ...Object.fromEntries(fields.map(({ id }) => [id, sent[id]])) });
   const wrong = checked.error ?? (mine ? wrongFormat(feature.fields, checked.values) : undefined);
   if (wrong) return json({ error: wrong }, 400);
   const { values } = checked;
@@ -98,7 +112,7 @@ async function save(request, env, me) {
   return json({ values });
 }
 
-export const dashboard = (request, env, me) => (request.method === 'POST' ? save(request, env, me) : show(env, me)).catch((error) => {
+export const dashboard = (request, env, me) => ({ GET: show, POST: change }[request.method]?.(request, env, me) ?? Promise.resolve(new Response('Method not allowed', { status: 405 }))).catch((error) => {
   console.error(error);
   return json({ error: 'failed' }, 502);
 });

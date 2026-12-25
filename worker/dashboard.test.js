@@ -1,9 +1,9 @@
 // Who gets into the dashboard and what they can change. Discord and the database are stand-ins.
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, mock, test } from 'node:test';
 import { all, wrongFormat } from '../src/lib/dashboard.ts';
 import worker from './index.js';
+import { database } from './stand-in.js';
 
 const site = 'https://site.test';
 const id = (n) => String(100000000000000000n + BigInt(n));
@@ -13,17 +13,9 @@ const names = { owner: id(1), admin: id(2), helper: id(3), bot: id(4), member: i
 let env, member;
 
 beforeEach(() => {
-  const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE applications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, decision TEXT, decided_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, submission_id TEXT, role TEXT, role_id TEXT)');
-  const statement = (sql, values = []) => ({
-    bind: (...bound) => statement(sql, bound),
-    first: async () => db.prepare(sql).get(...values) ?? null,
-    all: async () => ({ results: db.prepare(sql).all(...values) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
-  });
   const limit = { limit: async () => ({ success: true }) };
   env = {
-    db, DB: { prepare: (sql) => statement(sql), batch: (list) => Promise.all(list.map((s) => s.run())), exec: async (sql) => db.exec(sql) },
+    ...database(),
     SIGNIN_LIMIT: limit, SUBMIT_LIMIT: limit, SAVE_LIMIT: limit, SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: GUILD, CHANNEL_ID: id(21), DISCORD_CLIENT_ID: id(30),
     ASSETS: { fetch: async () => new Response('404 page') },
   };
@@ -131,6 +123,19 @@ test('wrong values, other websites and unknown settings are refused', async () =
   assert.equal((await save(admin, 'words', { constructor: 'x' })).status, 400);
   assert.equal((await save(admin, 'words', { intro: 'Hi' }, { origin: 'https://evil.test' })).status, 403);
   assert.equal((await save('', 'words', { intro: 'Hi' })).status, 401);
+});
+
+test('a panel is posted only for the bot area, and only in a channel of our server', async () => {
+  const [admin, member] = [await pass('admin'), await pass('member')];
+  const post = async (cookie, feature, channel) => {
+    const body = JSON.stringify({ feature, channel });
+    const response = await call('/dashboard/post', { method: 'POST', cookie, body, headers: { origin: site, 'content-length': String(body.length) } });
+    return [response.status, (await response.json()).error];
+  };
+  assert.deepEqual(await post(member, 'rolemenu', id(21)), [403, 'access']);
+  assert.deepEqual(await post(admin, 'rolemenu', id(77)), [400, 'Choose a channel first.']);
+  assert.equal((await post(admin, 'welcome', id(21)))[0], 400);
+  assert.deepEqual(await post(admin, 'rolemenu', id(21)), [400, 'Add roles to the menu first.']);
 });
 
 test('visitors get the defaults when the database is down', async () => {

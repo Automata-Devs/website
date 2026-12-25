@@ -18,6 +18,9 @@ export const access = {
 export const own: readonly OwnFeature[] = [...website, access];
 export const all: readonly AnyFeature[] = [...own, ...features];
 
+/** Features with a message that staff put in a channel themselves. */
+export const panels: readonly string[] = ["tickets", "rolemenu"] satisfies (typeof features)[number]["id"][];
+
 /** Everything that decides what the pages show. */
 export const siteFeatures: readonly AnyFeature[] = [...website, features.find(({ id }) => id === "applications")!];
 

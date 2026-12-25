@@ -1,4 +1,5 @@
 import type { IconName } from "./icons";
+import { roles } from "./roles.ts";
 
 /**
  * Everything staff can change about the bot and the Discord server, as plain data.
@@ -56,6 +57,8 @@ export const features = [
     fields: [
       on(true),
       { id: "channel", type: "channel", label: "Staff channel", hint: "New applications are posted here. Keep it private: they hold personal answers.", required: true, default: "" },
+      { id: "roles", type: "choices", label: "Roles people can apply for", required: true, options: roles.map(({ name }) => ({ value: name, label: name })), default: roles.map(({ name }) => name) },
+      { id: "closed", type: "long", label: "Message while closed", required: true, default: "We’re not looking for staff right now. Keep an eye on our Discord server to hear when that changes.", max: 300 },
     ],
   },
   {

@@ -9,8 +9,9 @@
   "observability": { "enabled": true, "redact_query_string": true },
   "assets": { "directory": "./out", "binding": "ASSETS" },
 
-  // Everything below belongs to the staff application.
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // Everything below belongs to the bot and the staff application.
+  // Every minute for reminders and other planned work, every 15 minutes to keep the bot online and up to date.
+  "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
   "vars": {
     "ORIGIN": "https://automata-devs.d3v-c.workers.dev",
     "GUILD_ID": "1564206080894967919",

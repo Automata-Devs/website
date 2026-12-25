@@ -9,9 +9,9 @@ import { Star } from "@/components/logo";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { all, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
+import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
 import type { Values } from "@/lib/website";
-import { Setting } from "./setting";
+import { channelsOf, Select, Setting } from "./setting";
 
 const views: Record<"overview" | Area, string> = { overview: "Overview", website: "Website", bot: "Bot", server: "Server", access: "Access" };
 type View = keyof typeof views;
@@ -28,11 +28,50 @@ const refusals: Record<string, React.ReactNode> = {
 };
 
 type Send = (feature: string, values: Values) => Promise<React.ReactNode>;
+type Note = { ok: boolean; text: React.ReactNode };
+
+/** Sends a change to worker/dashboard.js. The error is what the person reads. */
+const post = <T,>(path: string, body: unknown): Promise<T | { error: React.ReactNode }> => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  .then((res) => res.json() as Promise<T | { error: string }>)
+  .catch(() => ({ error: "failed" }))
+  .then((answer) => (Object(answer).error ? { error: refusals[(answer as { error: string }).error] ?? (answer as { error: string }).error } : answer));
+
+const Status = ({ note }: { note?: Note }) => (
+  <p role="status" className="flex items-center gap-2 font-bold empty:hidden">{note && <><Icon name={note.ok ? "check" : "error"} /><span>{note.text}</span></>}</p>
+);
+
+/** Puts the message of a feature in a channel, such as the button that opens a ticket. */
+function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Data["server"]; dirty: boolean }) {
+  const [channel, setChannel] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [note, setNote] = useState<Note>();
+  const id = `${feature.id}-post`;
+  const send = async () => {
+    setPosting(true);
+    setNote(undefined);
+    const answer = await post<{ ok: true }>("/dashboard/post", { feature: feature.id, channel });
+    setNote("error" in answer ? { ok: false, text: answer.error } : { ok: true, text: "Posted." });
+    setPosting(false);
+  };
+  return (
+    <div className="mt-6 grid gap-x-16 gap-y-3 border-t pt-6 md:grid-cols-2">
+      <div>
+        <label htmlFor={id} className="block font-bold">Post it in a channel</label>
+        <p id={`${id}-hint`} className="max-w-[40ch] text-base text-muted-foreground">{dirty ? "Save your changes first." : "Members use this feature from that message."}</p>
+      </div>
+      <div className="grid justify-items-start gap-3">
+        <div className="w-full"><Select id={id} aria-describedby={`${id}-hint`} value={channel} options={channelsOf(server)} onChange={setChannel}><option value="" disabled>Choose a channel</option></Select></div>
+        <Button variant="outline" disabled={!channel || dirty || posting} onClick={send}>{posting ? "Posting…" : "Post message"}</Button>
+        <Status note={note} />
+      </div>
+    </div>
+  );
+}
 
 /** One feature: a row that opens to its settings. */
 function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeature; data: Data; draft: Values; onDraft: (draft: Values) => void; send: Send }) {
   const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: React.ReactNode }>();
+  const [note, setNote] = useState<Note>();
   const saved = data.values[feature.id];
   const dirty = Object.keys(draft).length > 0;
 
@@ -73,8 +112,9 @@ function FeatureItem({ feature, data, draft, onDraft, send }: { feature: AnyFeat
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-6">
             <Button type="submit" disabled={!dirty || saving}>{saving ? "Saving…" : "Save changes"}</Button>
             {dirty && !saving && <button type="button" onClick={() => { onDraft({}); setNote(undefined); }} className="text-link cursor-pointer">Undo changes</button>}
-            <p role="status" className="flex items-center gap-2 font-bold empty:hidden">{note && <><Icon name={note.ok ? "check" : "error"} /><span>{note.text}</span></>}</p>
+            <Status note={note} />
           </div>
+          {panels.includes(feature.id) && <PostPanel feature={feature} server={data.server} dirty={dirty} />}
         </form>
       </Accordion.Panel>
     </Accordion.Item>
@@ -132,12 +172,8 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   }, [dirty]);
 
   const send: Send = async (feature, values) => {
-    const answer = await fetch("/dashboard/settings", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ feature, values }),
-    }).then((res) => res.json() as Promise<{ values: Values } | { error: string }>).catch(() => ({ error: "failed" }));
-    if ("error" in answer) return Object.hasOwn(refusals, answer.error) ? refusals[answer.error] : answer.error;
+    const answer = await post<{ values: Values }>("/dashboard/settings", { feature, values });
+    if ("error" in answer) return answer.error;
     // What someone typed while this was being saved stays a draft.
     setDrafts((drafts) => ({ ...drafts, [feature]: Object.fromEntries(Object.entries(drafts[feature] ?? {}).filter(([id, value]) => value !== values[id])) }));
     const about = all.find(({ id }) => id === feature)!;

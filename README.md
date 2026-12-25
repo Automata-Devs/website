@@ -33,7 +33,7 @@ npm test        # the staff application
 Every push to `main` is built and deployed to the `automata-devs` Worker by Cloudflare. That one Worker holds two things:
 
 - **The website:** static files from `next build`, served first.
-- **The staff application, the bot and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
+- **The staff application, the bot and the staff dashboard:** `worker/index.js`. It runs for `/site.json`, `/dashboard/settings`, `/dashboard/post`, `/staff/me`, `/apply`, `/login`, `/callback`, `/logout`, `/submit`, `/interactions` and `/gateway`. Don't give a website page one of these addresses. The pages people see, `/staff`, `/staff/form`, `/roles` and `/done`, are normal website pages. They ask the Worker who is signed in, and the form sends its answers to `/submit`. The bot posts them in the staff channel, and only the status is stored, in the D1 database.
 
 Settings are in `wrangler.jsonc`, so change them there and not in the Cloudflare dashboard: the next deploy overwrites the dashboard. The secrets `DISCORD_BOT_TOKEN` and `SIGNING_SECRET` are only stored in Cloudflare.
 
