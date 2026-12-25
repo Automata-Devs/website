@@ -17,7 +17,7 @@ const demos = {
 export function Demo({ slug }: { slug: Project["slug"] }) {
   const Current = demos[slug];
   return (
-    <section aria-label="Preview" className="rounded-panel bg-card px-4 py-8 md:py-16">
+    <section aria-label="Preview" className="flex flex-col justify-center rounded-panel bg-card px-4 py-8 md:px-8">
       <Current />
     </section>
   );

@@ -26,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <MotionConfig reducedMotion="user">
           <a
             href="#main"
-            className="ink fixed top-3 left-3 z-50 -translate-y-24 rounded-button px-5 py-3 font-semibold focus:translate-y-0"
+            className="ink fixed top-3 left-3 z-50 -translate-y-24 rounded-full px-5 py-3 font-bold focus:translate-y-0"
           >
             Skip to content
           </a>

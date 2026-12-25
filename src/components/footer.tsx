@@ -33,7 +33,7 @@ export function Footer() {
           <Logo className="w-16 max-md:col-span-2" />
           {groups.map(({ title, links }) => (
             <nav key={title} aria-label={title}>
-              <h2>{title}</h2>
+              <h2 className="text-body">{title}</h2>
               <ul className="mt-2">
                 {links.map(({ name, href }) => (
                   <li key={name}>

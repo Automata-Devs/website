@@ -28,20 +28,24 @@
 }
 
 @theme inline {
-  /* 40px on phones, 72px on desktop. */
-  --text-page: clamp(2.5rem, 1.715rem + 3.49vw, 4.5rem);
-  --text-page--line-height: 1.05;
-  /* 28px to 36px. */
-  --text-section: clamp(1.75rem, 1.55rem + 0.87vw, 2.25rem);
-  --text-section--line-height: 1.2;
-  /* Names in a list, and the sentence under a page title. */
+  /* 56px on phones, 112px on desktop. */
+  --text-page: clamp(3.25rem, 2.13rem + 6.09vw, 7rem);
+  --text-page--line-height: 0.92;
+  /* 36px to 56px: project names and the title at the end of a page. */
+  --text-name: clamp(2.25rem, 1.76rem + 2.17vw, 3.5rem);
+  --text-name--line-height: 1;
+  /* 28px to 40px. */
+  --text-section: clamp(1.75rem, 1.46rem + 1.3vw, 2.5rem);
+  --text-section--line-height: 1.1;
+  /* 20px to 24px: the sentence under a page title and names in a list. */
   --text-item: clamp(1.25rem, 1.15rem + 0.43vw, 1.5rem);
   --text-item--line-height: 1.4;
   /* 17px to 18px. */
   --text-body: clamp(1.0625rem, 1.04rem + 0.11vw, 1.125rem);
   --text-body--line-height: 1.6;
-  --radius-panel: 1rem;
-  --radius-button: 0.5rem;
+  /* The one bold weight. Everything else is regular. */
+  --font-weight-bold: 750;
+  --radius-panel: 1.5rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -62,7 +66,7 @@
     border-color: var(--border);
   }
   html {
-    scroll-padding-top: 1.5rem;
+    scroll-padding-top: 6rem;
   }
   body {
     background: var(--background);
@@ -72,7 +76,7 @@
     overflow-x: clip;
   }
   h1, h2, h3 {
-    font-weight: 600;
+    font-weight: var(--font-weight-bold);
     letter-spacing: -0.012em;
     text-wrap: balance;
   }
@@ -87,10 +91,10 @@
   }
 }
 
-/* The one content width: 1120px. */
+/* The one content width: 1200px. */
 @utility page {
   width: 100%;
-  max-width: calc(70rem + 2 * var(--gutter));
+  max-width: calc(75rem + 2 * var(--gutter));
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
@@ -110,7 +114,7 @@
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.3em;
@@ -118,6 +122,51 @@
   &:hover {
     text-decoration-thickness: 2px;
   }
+}
+
+/*
+ * Motion. Three moments only, and all text can be read at once without them:
+ * the home page opens, a project name travels to its page, and things answer to hover and press.
+ */
+@utility open-line {
+  display: block;
+  /* Hides the text below the line, with room for letters such as g and p. */
+  clip-path: inset(-0.1em -1em -0.24em -0.1em);
+  & > span {
+    display: block;
+    animation: open-line 0.8s var(--ease-glide) calc(var(--i, 0) * 0.07s) backwards;
+  }
+}
+@utility open-orbit {
+  stroke-dasharray: 1;
+  animation: open-orbit 0.9s cubic-bezier(0.5, 0, 0.2, 1) 0.3s backwards;
+}
+@utility open-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: open-star 0.6s var(--ease-glide) 1s backwards;
+}
+@utility star-turn {
+  transition: rotate 0.35s var(--ease-glide);
+  .group:hover & {
+    rotate: 90deg;
+  }
+}
+@keyframes open-line {
+  from { transform: translateY(115%); }
+}
+@keyframes open-orbit {
+  from { stroke-dashoffset: 1; }
+}
+@keyframes open-star {
+  from { transform: scale(0) rotate(-180deg); }
+}
+@keyframes swap {
+  from { opacity: 0.4; }
+}
+::view-transition-group(.name) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease-glide);
 }
 
 /* From here to the reduced motion rule: only for the pages that still have the old look. */
@@ -187,6 +236,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
   .drift {
     animation: none;
   }
