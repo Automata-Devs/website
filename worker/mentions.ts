@@ -1,5 +1,5 @@
 // On the website a mention is "@username" or "#channel". Discord wants an id, so this changes one into the other.
-import type { Mention } from '../src/lib/mentions.ts';
+import { byName, split, type Mention } from '../src/lib/mentions.ts';
 import { everyone } from './bot/sync.ts';
 import { discord, guildOf, permission, powers, type Channel, type Guild, type Member } from './discord.ts';
 import type { Env } from './env.ts';
@@ -37,32 +37,14 @@ async function known(env: Env, member: Member): Promise<Known[]> {
 /** What the fields on the website offer. */
 export const mentions = async (env: Env, member: Member): Promise<Mention[]> => (await known(env, member)).map(({ sign, name, shown }) => ({ sign, name, shown }));
 
-// shortcut: of two channels with the same name the upper one counts, send ids from the page when the server gets such channels
-const byName = (list: Known[]) => new Map(list.toReversed().map((m) => [m.sign + m.name.toLowerCase(), m]));
-
 /**
  * Gets what it takes to change the names in these texts into mentions. The function it returns changes one text,
  * and leaves the names in it when the text would get longer than `max`.
  */
 export async function linker(env: Env, member: Member, texts: unknown) {
   const names = byName(/[@#]/.test(JSON.stringify(texts) ?? '') ? await known(env, member) : []);
-  const longest = Math.max(0, ...[...names.keys()].map((name) => name.length));
   return (text: string, max = Infinity) => {
-    let linked = '';
-    for (let at = 0; at < text.length;) {
-      let step = 1, next = text[at];
-      // Not in the middle of an email or web address
-      if ('@#'.includes(next) && !/[\p{L}\p{N}_/<]$/u.test(text.slice(Math.max(0, at - 2), at))) {
-        for (let length = Math.min(longest, text.length - at); length > 1; length--) {
-          const found = names.get(text.slice(at, at + length).toLowerCase());
-          if (!found || /^(?:[\p{L}\p{N}_-]|\.\w)/u.test(text.slice(at + length, at + length + 2))) continue;
-          [step, next] = [length, `<${found.sign}${found.id}>`];
-          break;
-        }
-      }
-      linked += next;
-      at += step;
-    }
+    const linked = split(text, names).map((part) => (part.mention ? `<${part.mention.sign}${part.mention.id}>` : part.text)).join('');
     return linked.length > max ? text : linked;
   };
 }

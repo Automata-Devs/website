@@ -2,6 +2,7 @@
 
 import { Accordion } from "@base-ui/react/accordion";
 import { useState } from "react";
+import { Mentions } from "@/components/mentions";
 import { Button } from "@/components/ui/button";
 import type { Appeals, StaffAppeal } from "@/lib/appeals";
 import { Status, useAnswer, Waiting, when } from "./ask";
@@ -43,7 +44,7 @@ export function AppealsPage() {
               {[["What happened", happened(a.case)], ["Reason", a.case.reason ?? "None given"], ["Their appeal", a.text], ...(a.decider ? [["Decision", `${outcomes[a.status]} by ${a.decider}`]] : []), ...(a.answer ? [["Answer", a.answer]] : [])].map(([name, value]) => (
                 <div key={name} className="grid gap-x-16 md:grid-cols-[14rem_1fr]">
                   <dt className="font-bold">{name}</dt>
-                  <dd className="wrap-anywhere whitespace-pre-wrap">{value}</dd>
+                  <dd className="wrap-anywhere whitespace-pre-wrap"><Mentions>{value}</Mentions></dd>
                 </div>
               ))}
             </dl>

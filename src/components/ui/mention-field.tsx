@@ -1,17 +1,11 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { load, useMentions } from "@/components/mentions";
 import { box } from "@/components/ui/field";
 import type { Mention } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
-
-// One list for all fields of the page. People who aren't signed in or not in the server have none, and write as usual.
-let list: Promise<Mention[]> | undefined;
-const load = () => (list ??= fetch("/mentions").then((res) => {
-  if (!res.ok) throw new Error(`mentions ${res.status}`);
-  return res.json() as Promise<Mention[]>;
-}).catch(() => { list = undefined; return []; }));
 
 /** The "@" or "#" someone is typing: where it starts, and what comes after it. */
 function typing(field: HTMLTextAreaElement) {
@@ -26,6 +20,18 @@ function search(all: Mention[], sign: string, word: string) {
   return all.filter((m) => m.sign === sign && places(m).length).sort((a, b) => Number(places(a)[0] > 0) - Number(places(b)[0] > 0)).slice(0, 8);
 }
 
+// shortcut: older Safari on iPhones puts 3px beside the text of a textarea, remove when nobody uses a Safari from before field-sizing
+const inset = () => {
+  if (!CSS.supports("-webkit-touch-callout", "none")) return 0;
+  if (!CSS.supports("field-sizing", "content")) return 3;
+  const probe = document.createElement("textarea");
+  probe.style.cssText = "field-sizing:content;position:absolute;border:0;padding:0;min-width:0;min-height:0";
+  document.body.append(probe);
+  const width = probe.offsetWidth;
+  probe.remove();
+  return width >= 6 ? 3 : 0;
+};
+
 /**
  * A text field of several lines where "@" mentions a member of the server and "#" a channel. Works like a textarea.
  * Its text holds names, such as "@d3v_c". The worker makes them real mentions with linker() from worker/mentions.ts.
@@ -35,8 +41,17 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
   const id = useId();
   const [found, setFound] = useState<Mention[]>([]);
   const [active, setActive] = useState(0);
+  const layer = useRef<HTMLDivElement>(null);
+  const [typed, setTyped] = useState(String(props.defaultValue ?? ""));
+  const [[from, to], setSelection] = useState([0, 0]);
+  const parts = useMentions(props.value === undefined ? typed : String(props.value));
   const open = found.length > 0;
   const close = () => setFound([]);
+
+  // The layer with the pills lies over the text, so it has to scroll and wrap like it.
+  const follow = () => { layer.current!.scrollTop = field.current!.scrollTop; };
+  useLayoutEffect(follow);
+  useLayoutEffect(() => { layer.current!.style.setProperty("--inset", `${inset()}px`); }, []);
 
   const look = async () => {
     if (!typing(field.current!)) return close();
@@ -68,10 +83,19 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
   };
 
   return (
-    <>
-      <textarea placeholder="@ for a member, # for a channel" {...props} ref={field} onChange={(e) => { onChange?.(e); look(); }} onKeyDown={press} onClick={look} onBlur={close}
+    <div className="relative flow-root">
+      <textarea placeholder="@ for a member, # for a channel" {...props} ref={field} onChange={(e) => { onChange?.(e); setTyped(e.target.value); look(); }} onKeyDown={press} onClick={look} onBlur={close} onScroll={follow}
+        onSelect={(e) => setSelection([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])}
         aria-autocomplete="list" aria-haspopup="listbox" aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${active}` : undefined}
         className={cn(box, "block field-sizing-content max-h-[60svh] min-h-28 resize-none placeholder:text-muted-foreground", className)} />
+      {/* The pills. The text in the field stays the real one: a mention turns back into it while the cursor or the selection is in it. */}
+      <div ref={layer} aria-hidden className={cn(box, "pointer-events-none absolute inset-0 overflow-y-auto border-transparent wrap-break-word whitespace-pre-wrap text-transparent select-none [scrollbar-color:transparent_transparent] forced-colors:hidden", className)}>
+        <div className="px-(--inset)">
+          {parts.map(({ at, text, mention }) => (mention && !(from < at + text.length && to > at) ? <span key={at} className="mention">{text}</span> : text))}
+          {/* A last empty line takes up space only when something is on it. */}
+          {"\u200b"}
+        </div>
+      </div>
       <Popover.Root open={open} onOpenChange={(open) => open || close()}>
         <Popover.Portal>
           <Popover.Positioner anchor={field} align="start" sideOffset={12} collisionPadding={16} className="z-50 w-(--anchor-width) max-w-96 outline-none">
@@ -89,6 +113,6 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
-    </>
+    </div>
   );
 }

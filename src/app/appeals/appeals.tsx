@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { when } from "@/app/dashboard/ask";
 import { problems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
+import { Mentions } from "@/components/mentions";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { Rows, type Row } from "@/components/rows";
@@ -82,7 +83,7 @@ const outcomes = {
 const Quote = ({ title, children }: { title: string; children: string }) => (
   <div>
     <p className="text-base text-muted-foreground">{title}</p>
-    <p className="prose wrap-anywhere whitespace-pre-wrap">{children}</p>
+    <p className="prose wrap-anywhere whitespace-pre-wrap"><Mentions>{children}</Mentions></p>
   </div>
 );
 
