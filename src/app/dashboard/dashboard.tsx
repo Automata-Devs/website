@@ -109,7 +109,7 @@ function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Da
         <p id={`${id}-hint`} className="max-w-[40ch] text-base text-muted-foreground">{dirty ? "Save your changes first." : "Members use this feature from that message."}</p>
       </div>
       <div className="grid justify-items-start gap-3">
-        <div className="w-full"><Select id={id} aria-describedby={`${id}-hint`} value={channel} options={channelsOf(server)} onChange={setChannel}><option value="" disabled>Choose a channel</option></Select></div>
+        <div className="w-full"><Select id={id} aria-describedby={`${id}-hint`} value={channel} options={channelsOf(server)} onChange={setChannel} placeholder="Choose a channel" /></div>
         <Button variant="outline" disabled={!channel || dirty || posting} onClick={send}>{posting ? "Posting…" : "Post message"}</Button>
         <Status note={note} />
       </div>
