@@ -1,17 +1,9 @@
-import { orbitLine } from "@/components/opening-logo";
-import { shapes, viewBox } from "@/components/logo";
-
-/** What stands there while something loads: the orbit travels around the A and the star answers. Without motion it is the logo and the words. */
+/** What stands there while something loads: a turning ring. Without motion it is the words. */
 export const Loading = ({ className = "py-10" }: { className?: string }) => (
-  <div role="status" className={`load flex flex-col items-center justify-center gap-6 ${className}`}>
-    <svg aria-hidden viewBox={viewBox} fill="currentColor" className="w-32 overflow-visible">
-      <mask id="load-orbit" maskUnits="userSpaceOnUse" x="150" y="300" width="950" height="650">
-        <path d={orbitLine} pathLength="1" fill="none" stroke="#fff" strokeWidth="125" className="load-orbit" />
-      </mask>
-      <path d={shapes.a + shapes.leg} />
-      <path d={shapes.orbit} opacity="0.15" />
-      <path d={shapes.orbit} mask="url(#load-orbit)" />
-      <path d={shapes.star} className="load-star" />
+  <div role="status" className={`load flex items-center justify-center ${className}`}>
+    <svg aria-hidden viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="4" className="load-ring size-12 motion-reduce:hidden">
+      <circle cx="24" cy="24" r="21" opacity="0.12" />
+      <circle cx="24" cy="24" r="21" pathLength="100" strokeLinecap="round" className="load-arc" />
     </svg>
     <p className="sr-only motion-reduce:not-sr-only">One moment.</p>
   </div>
