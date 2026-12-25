@@ -5,7 +5,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
-  description: "What this website and the staff application store about you, who can see it and how to have it deleted. In English and German.",
+  description: "What this website and the staff application store about you, who can see it and how to have it deleted.",
 };
 
 const cloudflare = "https://www.cloudflare.com/privacypolicy/";
@@ -15,12 +15,12 @@ const jotform = "https://www.jotform.com/privacy/";
 const authority = "https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap";
 const Code = ({ children }: { children: string }) => <strong className="wrap-anywhere">{children}</strong>;
 
-// Every sentence describes what worker/index.js and the pages do. Change them together, in both languages.
-const en: Clause[] = [
+// Every sentence describes what worker/index.js and the pages do. Change them together.
+const clauses: Clause[] = [
   { title: "Who is responsible", body: <><p>{site.name}, run from the Netherlands. Email: <Email /></p><p>This policy covers this website, the staff application and its Discord bot. Each project has its own privacy policy, linked on its page.</p></> },
   { title: "In short", body: <ul>
     <li>You can read every page without an account.</li>
-    <li>There are no ads, no analytics and no trackers.</li>
+    <li>There are no ads and no trackers. We only count how many visits the website gets per day.</li>
     <li>Apart from technical logs that go after 7 days, we only store something about you when you sign in, apply for the staff team, change something on the staff dashboard or use our Discord bot.</li>
     <li>You can ask for a copy of your data, or have it deleted, at any time.</li>
   </ul> },
@@ -67,57 +67,6 @@ const en: Clause[] = [
   { title: "Changes", body: <p>We update this page when the website changes. Last change: 25 December 2026.</p> },
 ];
 
-const de: Clause[] = [
-  { title: "Wer verantwortlich ist", body: <><p>{site.name}, betrieben von den Niederlanden aus. E-Mail: <Email /></p><p>Diese Erklärung gilt für diese Website, die Staff-Bewerbung und den zugehörigen Discord-Bot. Jedes Projekt hat eine eigene Datenschutzerklärung, die auf seiner Seite verlinkt ist.</p></> },
-  { title: "Kurz gesagt", body: <ul>
-    <li>Du kannst jede Seite ohne Konto lesen.</li>
-    <li>Es gibt keine Werbung, keine Analyse und keine Tracker.</li>
-    <li>Außer technischen Protokollen, die nach 7 Tagen gelöscht werden, speichern wir nur dann etwas über dich, wenn du dich anmeldest, dich für das Staff-Team bewirbst, im Staff-Dashboard etwas änderst oder unseren Discord-Bot nutzt.</li>
-    <li>Du kannst jederzeit eine Kopie deiner Daten oder ihre Löschung verlangen.</li>
-  </ul> },
-  { title: "Besuch der Website", body: <><p>Cloudflare liefert diese Website für uns aus. Dafür verarbeitet Cloudflare deine IP-Adresse, die aufgerufene Seite, die Uhrzeit und Angaben, die dein Browser sendet, zum Beispiel seinen Namen und seine Version.</p><p>Wenn eine Seite ihre aktuellen Einstellungen lädt und wenn du die Staff-Bewerbung oder das Staff-Dashboard nutzt, speichert Cloudflare für uns außerdem ein technisches Protokoll der Anfrage. So können wir Fehler finden und Missbrauch stoppen. Den Teil der Adresse mit dem Anmeldecode haben wir aus dem Protokoll entfernt. Deine Antworten stehen nicht darin. Protokolle werden bis zu 7 Tage gespeichert.</p><p>Wir zählen Anmeldeversuche pro IP-Adresse sowie gesendete Bewerbungen und Änderungen im Dashboard pro Person für etwa eine Minute, um Massenanfragen zu stoppen.</p></> },
-  { title: "Cookies und Speicher im Browser", body: <><p>Bis du dich anmeldest, gibt es keine. Danach nutzen wir nur, was die Staff-Bewerbung und das Staff-Dashboard brauchen. Deshalb gibt es kein Cookie-Banner:</p><ul>
-    <li><Code>__Host-apply</Code>: ein Cookie mit zufälligen Codes, die die Anmeldung mit Discord schützen. Es wird gelöscht, wenn du von Discord zurückkommst, oder nach 10 Minuten.</li>
-    <li><Code>__Host-me</Code>: ein Cookie, das dich angemeldet hält. Es enthält deine Discord-Nutzer-ID, deinen Nutzernamen und den Zeitpunkt der Anmeldung, mit einer Signatur, damit niemand es ändern kann. Es endet nach 30 Tagen oder wenn du dich abmeldest.</li>
-    <li><Code>application:</Code> gefolgt von deinem Nutzernamen: deine noch nicht gesendeten Antworten, im Sitzungsspeicher (Session Storage) des Browsers auf deinem eigenen Gerät. Sie verschwinden, wenn du das Formular sendest oder den Tab schließt.</li>
-  </ul></> },
-  { title: "Anmeldung mit Discord", body: <p>Wenn du „Continue with Discord“ wählst, kommst du zu Discord und entscheidest dort, ob du dein Konto mit uns teilst. Discord gibt uns dann Zugriff auf dein Basisprofil. Wir entnehmen ihm deine Nutzer-ID, und unser Bot ruft deinen Nutzernamen ab und prüft, ob du auf unserem Server bist. Wir bekommen weder deine E-Mail-Adresse noch dein Passwort oder deine Nachrichten, und wir speichern den Zugriff nicht, den Discord uns gegeben hat.</p> },
-  { title: "Bewerbung für das Staff-Team", body: <><p>Wir fragen nach deiner Zeitzone, deiner verfügbaren Zeit, der gewünschten Rolle, deiner Erfahrung und deinen Gründen. Die Frage nach dem Alter wird nur geprüft: Diese Antwort speichern wir nicht und geben sie nicht weiter. Bitte schreib keine sensiblen Angaben hinein, etwa zu Gesundheit, Religion oder deiner Wohnadresse.</p><p>Deine Antworten gehen mit deinem Nutzernamen und deiner Nutzer-ID in den Staff-Kanal unseres Discord-Servers. Sie stehen nicht in unserer eigenen Datenbank. Die Datenbank enthält deine Nutzer-ID, eine Nummer für die Bewerbung, die Zeitpunkte und die Entscheidung, wer entschieden hat und welche Rolle du bekommen hast.</p><p>Personen mit der Rolle „Automata Staff“ und Administratoren unseres Servers können deine Antworten lesen. Nur Staff mit der Berechtigung „Server verwalten“ kann entscheiden. Andere Bewerber können deine Bewerbung nicht sehen. Es entscheidet immer ein Mensch, nie ein Computer.</p><p>Vor unserem eigenen Formular haben wir Jotform genutzt. Einige Bewerbungen aus dieser Zeit sind dort noch gespeichert, so lange wie es die Fristen unten erlauben.</p></> },
-  { title: "Das Staff-Dashboard", body: <p>Dort ändert das Staff-Team die Website, den Bot und unseren Discord-Server. Jedes Mal, wenn jemand etwas öffnet oder speichert, ruft unser Bot die Rollen dieser Person auf unserem Server ab, um zu prüfen, was sie öffnen darf. Das passiert auch, wenn jemand angemeldet die Website besucht, damit wir wissen, ob wir einen Link zum Dashboard zeigen. Wenn jemand eine Änderung speichert, speichern wir die Nutzer-ID und den Nutzernamen, welche Einstellungen geändert wurden und wann. Andere Staff-Mitglieder, die denselben Teil des Dashboards öffnen dürfen, sehen das, aber ohne die Nutzer-ID.</p> },
-  { title: "Nachrichten von unserem Bot", body: <p>Unser Bot schickt dir eine Direktnachricht auf Discord, wenn deine Bewerbung ankommt, wenn es eine Entscheidung gibt und wenn du aus dem Staff-Team entfernt wirst. Eine Nachricht kann deine Rolle und eine Begründung enthalten. Mit einer Zusage oder Entfernung ändert sich auch deine Rolle auf unserem Server.</p> },
-  { title: "Unser Bot auf dem Discord-Server", body: <><p>Unser Bot hilft auch beim Betrieb unseres Discord-Servers. Das Staff-Team entscheidet, welche dieser Funktionen eingeschaltet sind. Unsere Datenbank enthält dann zusammen mit deiner Discord-Nutzer-ID:</p><ul>
-    <li>Moderation: Verwarnungen, Timeouts, Kicks und Banns, mit Begründung, Zeitpunkt und wer sie ausgesprochen hat.</li>
-    <li>Level: deine XP und wann du zuletzt welche bekommen hast. Der Bot sieht, dass und wo du eine Nachricht geschrieben hast. Den Text speichert und nutzt er nicht.</li>
-    <li>Tickets: das Thema, die Zeitpunkte und wer dir hilft. Das Gespräch selbst steht nur in Discord.</li>
-    <li>Vorschläge, Abstimmungen, Gewinnspiele, bei denen du mitmachst, und deine Erinnerungen, mit dem Text, den du geschrieben hast.</li>
-    <li>Neue Mitglieder: dass du die Serverregeln noch annehmen musst, bis du das getan hast.</li>
-  </ul><p>Wenn du eine Nachricht meldest, schickt der Bot die Nachricht, deinen Nutzernamen und deine Begründung in einen Staff-Kanal. Bis du die Meldung absendest, bewahrt er die Nachricht höchstens eine Stunde auf. Das Staff-Team kann auch eine Nachricht bekommen, wenn jemand beitritt, geht oder etwas am Server ändert. Mehrere Verwarnungen innerhalb von 30 Tagen können automatisch zu einem Timeout führen. Wenn du das für falsch hältst, sag es der Moderation, dann prüft es ein Mensch.</p></> },
-  { title: "Wie lange wir Daten speichern", body: <><ul>
-    <li>Deine Antworten, die Entscheidung und dein Status: 3 Monate nach einer Absage. Wenn du ins Staff-Team kommst, 3 Monate nachdem du es verlässt.</li>
-    <li>Wenn du dich nicht erneut bewerben darfst: deine Nutzer-ID und diese Entscheidung, solange sie gilt. Deine Antworten werden trotzdem nach 3 Monaten gelöscht.</li>
-    <li>Änderungen im Staff-Dashboard: 90 Tage. Ältere werden gelöscht, wenn die nächste Änderung gespeichert wird.</li>
-    <li>Vom Bot: Moderation 1 Jahr, Tickets 3 Monate, Gewinnspiele 30 Tage nach ihrem Ende und Level 1 Jahr nach deiner letzten Nachricht. Erinnerungen werden gelöscht, sobald sie gesendet sind. Vorschläge und Abstimmungen bleiben, bis du uns um Löschung bittest.</li>
-    <li>E-Mails: 3 Monate nach der letzten Nachricht zu deiner Frage.</li>
-    <li>Sicherungen der Datenbank: bis zu 30 Tage nach einer Löschung.</li>
-  </ul><p>Der Bot und das Dashboard löschen ihre Daten selbst. Alles andere, auch was der Bot in Discord geschrieben hat, löschen wir von Hand. Du musst nicht warten: Wenn du uns fragst, löschen wir früher, außer wir brauchen einen Teil aus rechtlichen Gründen oder um eine Sperre für neue Bewerbungen durchzusetzen. Die Nachrichten des Bots bleiben in deinem eigenen Discord-Chat.</p></> },
-  { id: "deine-daten", title: "Kopie oder Löschung verlangen", body: <><p>Schreib an <Email subject="Meine Daten" /> oder an die Moderation auf <SiteLink to="discord" className={text}>unserem Discord-Server</SiteLink>. Sag, ob du eine Kopie, eine Berichtigung oder eine Löschung möchtest, und nenne deinen Discord-Nutzernamen.</p><p>Wir bitten dich vielleicht um eine Bestätigung von diesem Discord-Konto, damit niemand anderes deine Daten bekommt. Wir antworten innerhalb eines Monats. Das kostet nichts.</p></> },
-  { title: "Andere Dienste, die wir nutzen", body: <ul>
-    <li><A href={cloudflare}>Cloudflare, Inc.</A> (USA) betreibt in unserem Auftrag die Website, die Staff-Bewerbung, den Bot und ihre Datenbank. Die Datenbank ist so eingestellt, dass sie in der Europäischen Union bleibt. Protokolle und Sicherungen des Dienstes können in anderen Ländern verarbeitet werden.</li>
-    <li><A href={discord}>Discord Netherlands B.V.</A> (Niederlande) und Discord, Inc. (USA) betreiben die Anmeldung, unseren Server und die Direktnachrichten. Discord entscheidet selbst, wie es mit deinem Konto umgeht.</li>
-    <li><A href={google}>Google Ireland Limited</A> (Irland) und Google LLC (USA) verarbeiten E-Mails an uns, weil wir Gmail nutzen.</li>
-    <li><A href={jotform}>Jotform Inc.</A> (USA) speichert die wenigen früheren Bewerbungen.</li>
-  </ul> },
-  { title: "Daten außerhalb der EU", body: <p>Diese Unternehmen können Daten in den USA und in anderen Ländern verarbeiten. Cloudflare, Discord, Google und Jotform nehmen am EU-US Data Privacy Framework teil, das die Europäische Kommission als angemessenen Schutz anerkennt. Wo es nicht gilt, nutzen sie nach eigenen Angaben die Standardvertragsklauseln der Europäischen Kommission. Frag uns, wenn du mehr wissen möchtest.</p> },
-  { title: "Warum wir das dürfen", body: <><ul>
-    <li>Anmeldung, Prüfung deiner Bewerbung und Mitteilung der Entscheidung: Du bittest uns darum, bevor wir eine Zusammenarbeit vereinbaren (Art. 6 Abs. 1 lit. b DSGVO).</li>
-    <li>Auslieferung und Sicherheit der Website, Fehlersuche, Antworten auf E-Mails, die Nachvollziehbarkeit von Änderungen durch das Staff-Team, das Durchsetzen von Bewerbungssperren sowie Betrieb und Moderation unseres Discord-Servers mit dem Bot: unser berechtigtes Interesse an einer Website und einer Community, die funktionieren und sicher sind (Art. 6 Abs. 1 lit. f DSGVO).</li>
-    <li>Die oben genannten Cookies und Speicher: Sie sind unbedingt nötig für das, was du anforderst (Artikel 11.7a des niederländischen Telekommunikationsgesetzes).</li>
-  </ul><p>Du musst uns keine Daten geben. Ohne sie können wir deine Bewerbung nicht annehmen.</p></> },
-  { title: "Deine Rechte", body: <><p>Du kannst Auskunft über deine Daten, eine Berichtigung, die Löschung, eine Einschränkung der Verarbeitung oder eine Kopie zum Mitnehmen verlangen. <strong>Du kannst allem widersprechen, was wir auf unser berechtigtes Interesse stützen.</strong></p><p>Du kannst dich auch bei einer Datenschutzbehörde beschweren. Für uns zuständig ist die <A href={authority}>Autoriteit Persoonsgegevens</A> in den Niederlanden. Du kannst dich auch an die Behörde in dem EU-Land wenden, in dem du lebst oder arbeitest.</p></> },
-  { title: "Wenn du unter 16 bist", body: <p>Für eine Bewerbung musst du mindestens 13 und alt genug sein, um Discord in deinem Land zu nutzen. Wenn du unter 16 bist, sprich vorher mit deinen Eltern oder Erziehungsberechtigten. Auch sie können eine Kopie deiner Daten oder die Löschung verlangen. Wenn du glaubst, dass sich jemand beworben hat, der zu jung ist, sag es uns und wir löschen die Bewerbung.</p> },
-  { title: "Änderungen", body: <p>Wir passen diese Seite an, wenn sich die Website ändert. Letzte Änderung: 25. Dezember 2026.</p> },
-];
-
 export default function Privacy() {
-  return <LegalPage title="Privacy" en={{ title: "Privacy policy", clauses: en }} de={{ title: "Datenschutzerklärung", clauses: de }} />;
+  return <LegalPage title="Privacy" clauses={clauses} />;
 }
