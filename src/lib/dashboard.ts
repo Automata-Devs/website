@@ -21,7 +21,7 @@ export const access = {
     { id: "messages", type: "roles", label: "Messages", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
     { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
     { id: "audit", type: "roles", label: "Audit log", hint: "These roles see everything staff did, also in the parts they can’t open, with the names of members it was about.", default: [] },
-    { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff. When empty, everyone with a role that can moderate or manage the server.", default: [] },
+    { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff, and can open the dashboard to ask for leave. When empty, everyone with a role that can moderate or manage the server.", default: [] },
   ],
 } as const satisfies OwnFeature;
 
@@ -64,6 +64,8 @@ export type Audit = { entries: AuditEntry[]; more: boolean; names: string[]; are
 export type Dashboard = {
   user: { id: string; name: string; admin: boolean };
   areas: Area[];
+  /** Whether they can ask for leave. Staff get in for that, also without any of the areas. */
+  staff: boolean;
   server: { name: string; members: number; online: number; roles: { id: string; name: string }[]; channels: { id: string; name: string; type: number }[] };
   values: Record<string, Values>;
   /** Why Discord didn't give us the settings of the server. */

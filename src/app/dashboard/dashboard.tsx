@@ -22,16 +22,18 @@ import { AuditPage } from "./audit";
 import { post } from "./ask";
 import { blank, MessagesPage } from "./messages";
 import { LeavePage } from "./leave";
+import { MyLeavePage } from "./my-leave";
 import { Now, Overview } from "./overview";
 import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
-type View = "overview" | Area;
+type View = "overview" | "my-leave" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "What needs you, how the server is doing, and what staff changed." },
+  "my-leave": { label: "Your leave", icon: "event", about: "Need some time off? Tell us when and why. You see the answer here, and our bot messages you too." },
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
-  leave: { label: "Leave", icon: "event", about: "Who on the staff team asks for time off." },
+  leave: { label: "Leave requests", icon: "pending", about: "Who on the staff team asks for time off." },
   appeals: { label: "Appeals", icon: "gavel", about: "Who thinks a warning, timeout, kick or ban was wrong." },
   members: { label: "Members", icon: "people", about: "Everyone in the server, who is staff, and who is banned. Open someone to moderate them." },
   messages: { label: "Messages", icon: "messages", about: "Post in the server as the bot." },
@@ -97,7 +99,8 @@ const Door = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
-const SignIn = ({ children }: { children: React.ReactNode }) => <a href="/login?to=dashboard" className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</a>;
+// Signing in forgets the #section. The Worker sends /leave to that one.
+const SignIn = ({ children }: { children: React.ReactNode }) => <a href={`/login?to=${location.hash === "#my-leave" ? "/leave" : "dashboard"}`} className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</a>;
 const SwitchAccount = () => <a href="/logout?to=dashboard" className={buttonVariants({ size: "lg", variant: "outline" })}>Use another account</a>;
 
 /** Puts the message of a feature in a channel, such as the button that opens a ticket. */
@@ -172,8 +175,9 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
   const [drafts, setDrafts] = useState<Record<string, Values>>({});
   const [message, setMessage] = useState(blank);
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
-  const shown: View[] = ["overview", ...data.areas];
-  const view = shown.find((v) => v === hash) ?? "overview";
+  // Staff who can open nothing else still find their own leave here.
+  const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), ...(data.staff ? ["my-leave" as const] : []), ...data.areas];
+  const view = shown.find((v) => v === hash) ?? shown[0];
   const [saving, setSaving] = useState(false);
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
   const unposted = !!(message.title || message.text || message.link || message.picture);
@@ -238,9 +242,10 @@ function Panel({ data, setData }: { data: Data; setData: (change: (data: Data) =
         {view === "overview" ? (
           <Overview data={data} views={views} sections={
             // On a small screen the menu is closed, so the sections are here too.
-            <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={data.areas} /></MenuGroup></nav>
+            <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={shown.slice(1)} /></MenuGroup></nav>
           } />
         ) : view === "applications" ? <ApplicationsPage server={data.server} />
+        : view === "my-leave" ? <MyLeavePage />
         : view === "leave" ? <LeavePage />
         : view === "appeals" ? <AppealsPage />
         : view === "members" ? <MembersPage server={data.server} />
@@ -291,7 +296,7 @@ export function Dashboard() {
         ) : state.error === "access" ? (
           <Opening title={["Staff", "only"]} icon="lock" text={<p>You’re signed in as {state.name}, but your roles don’t open the dashboard. If they should, ask an administrator.</p>} actions={<SwitchAccount />} />
         ) : state.error === "signin" ? (
-          <Opening title={["Staff", "dashboard"]} icon="shield" text={<p>{problem && Object.hasOwn(problems, problem) ? problems[problem] : "Change the website, the bot and the Discord server in one place. Your roles in the server decide what you can open."}</p>}
+          <Opening title={["Staff", "dashboard"]} icon="shield" text={<p>{problem && Object.hasOwn(problems, problem) ? problems[problem] : "Ask for leave, and change the website, the bot and the Discord server. Your roles in the server decide what you can open."}</p>}
             actions={<><SignIn>Continue with Discord</SignIn><SignInNote /></>} />
         ) : <Opening title={["That", "didn’t", "work"]} icon="error" text={<p>Discord or our own server didn’t answer. Wait a moment and try again.</p>} actions={<Button size="lg" onClick={() => location.reload()}>Try again</Button>} />}
     </Door>

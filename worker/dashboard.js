@@ -38,25 +38,28 @@ async function enter(env, me) {
   const admin = guild.owner_id === me.id || guild.roles.some((r) => roles.includes(r.id) && BigInt(r.permissions) & permission.admin);
   const given = [...places, 'website', 'bot', 'server'];
   const areas = admin ? [...given, 'access'] : given.filter((area) => stored.access[area].some((id) => member.roles.includes(id)));
-  return areas.length ? { guild, user: { id: me.id, name: member.user.username, admin }, areas, asker: { guild, member, access: stored.access } } : { error: 'access', status: 403, asker: { guild, member, access: stored.access } };
+  const asker = { guild, member, access: stored.access };
+  return { guild, user: { id: me.id, name: member.user.username, admin }, areas, asker, staff: mayAsk(asker), ...(!areas.length && { error: 'access', status: 403 }) };
 }
 
-/** Tells the website who is signed in and whether to show them the way to the dashboard and to the leave page for staff. It guards nothing: every request there is checked again. */
+/** Tells the website who is signed in and whether to show them the way to the dashboard. It guards nothing: every request there is checked again. */
 export async function mayOpen(env, me) {
-  if (!me) return json({ name: null, open: false, staff: false });
+  if (!me) return json({ name: null, open: false });
   try {
     await ready(env);
-    const [{ error, asker }, settings] = await Promise.all([enter(env, me), readSettings(env)]);
-    return json({ name: me.name, open: !error, staff: settings.leave.on && !!asker && mayAsk(asker) });
+    const { error, staff } = await enter(env, me);
+    return json({ name: me.name, open: !error || !!staff });
   } catch (error) {
     console.error('dashboard access', error);
-    return json({ name: me.name, open: false, staff: false });
+    return json({ name: me.name, open: false });
   }
 }
 
 async function show(_, env, me) {
   await ready(env);
-  const { error, status, guild, user, areas, asker } = await enter(env, me);
+  const { error, status, guild, user, areas, asker, staff } = await enter(env, me);
+  // Staff without any part still get in, for their own leave, and are told nothing else about the server.
+  if (error && staff) return json({ user, areas, staff, server: { name: guild.name, members: guild.approximate_member_count, online: guild.approximate_presence_count, roles: [], channels: [] }, values: {}, waiting: {}, log: [] });
   if (error) return json({ error, name: me?.name ?? null }, status);
   const [channels, values, bot, server, waiting, log] = await Promise.all([
     channelsOf(env),
@@ -69,7 +72,7 @@ async function show(_, env, me) {
   const { error: serverError, ...live } = server;
   const visible = all.filter(({ area }) => areas.includes(area)).map(({ id }) => id);
   return json({
-    user, areas,
+    user, areas, staff,
     server: {
       name: guild.name, members: guild.approximate_member_count, online: guild.approximate_presence_count,
       // Nobody can hand out the role for everyone or one that belongs to a bot.

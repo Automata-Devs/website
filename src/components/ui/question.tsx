@@ -9,7 +9,7 @@ export const Missing = ({ id, show, children }: { id: string; show: boolean; chi
 );
 
 /** Marks what has to be answered. Screen readers hear "required" from the field itself. */
-export const Required = () => <span aria-hidden className="text-required"> *</span>;
+export const Required = () => <span aria-hidden className="text-required">&nbsp;*</span>;
 
 /** One question: the words on the left, the answer on the right. */
 export const Row = ({ id, ask, hint, optional, group, children }: Pick<Question, "id" | "ask" | "hint" | "optional"> & { group?: boolean; children: React.ReactNode }) => (

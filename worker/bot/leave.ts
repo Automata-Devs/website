@@ -58,13 +58,13 @@ export async function withdraw(env: Env, user: string, id: number) {
 
 const shown = ({ id, starts, ends, kind, reach, text, status, answer, at }: Row): Leave => ({ id, starts, ends, kind, reach, text, status, answer, at });
 
-/** The page of one person, with their own requests. */
-export async function myLeave(env: Env, me: { id: string; name: string }): Promise<MyLeave> {
+/** The requests of one person, or nothing when they are not staff. */
+export async function myLeave(env: Env, me: { id: string }): Promise<MyLeave | undefined> {
   await ready(env);
   const member = await memberOf(env, me.id).catch((error) => { if (error.status === 404) return null; throw error; });
-  if (!member || !mayAsk(await whoIs(env, member))) return { name: me.name, staff: false, on: false, leave: [] };
+  if (!member || !mayAsk(await whoIs(env, member))) return;
   const [settings, { results }] = await Promise.all([readSettings(env), env.DB.prepare('SELECT * FROM leaves WHERE user_id = ? ORDER BY id DESC LIMIT 50').bind(me.id).all<Row>()]);
-  return { name: me.name, staff: true, on: settings.leave.on, leave: results.map(shown) };
+  return { on: settings.leave.on, leave: results.map(shown) };
 }
 
 export async function leaveFor(env: Env, who: Who, page: number, size: number): Promise<LeaveList> {
@@ -91,7 +91,7 @@ export async function decideLeave(env: Env, who: Who, id: number, approve: boole
   if (!meta.changes) throw new Problem('Someone already decided on this request.');
   const told = await dm(env, l.user_id, message(card(approve ? 'check' : 'close', `Your leave was ${status}`, `**${period(l)}**  ·  ${lasts(l)}`, answer ? [text(`-# Answer\n${quote(answer)}`)] : []))).catch(() => null);
   if (l.message_id) await edit(env, l.channel_id!, l.message_id, message(face(env, { ...l, status, answer, decided_by: by }))).catch((error) => console.error('leave message', error));
-  return { user: l.user_id, status, text: `The leave of <@${l.user_id}> is **${status}**.${told ? '' : ' I couldn’t DM them, but they can read the answer on the website.'}` };
+  return { user: l.user_id, status, text: `The leave of <@${l.user_id}> is **${status}**.${told ? '' : ' I couldn’t DM them, but they can read the answer on the dashboard.'}` };
 }
 
 /** Days that fit what someone typed, such as "28 dec", "2026-12-28" or "2 weeks". Without `from` it is about the first day, and with it about the last one. */
@@ -123,7 +123,7 @@ const dayOf = (typed: unknown, from?: string) => {
 };
 
 const staffOnly = async (use: Use) => { if (!mayAsk(await whoIs(use.env, use.member))) throw new Problem('Only staff can ask for leave.'); };
-const page = (use: Use) => linkButton(`${use.env.ORIGIN}/leave`, 'Your leave', 'event');
+const page = (use: Use) => linkButton(`${use.env.ORIGIN}/dashboard#my-leave`, 'Your leave', 'event');
 
 export const leave: Part = {
   id: 'leave',
@@ -157,7 +157,7 @@ export const leave: Part = {
       const r = readLeave({ starts, ends, kind: [kind].flat()[0], reach, text: typed ?? '' });
       if (!r) throw new Problem('Something in the form isn’t right. Use `/loa request` again.');
       const id = await request(use.env, use.settings, use.user.id, r);
-      if (!id) return card('error', 'You already have an open request', 'Wait for the answer, or withdraw it on the website and send a new one.', [row(page(use))]);
+      if (!id) return card('error', 'You already have an open request', 'Wait for the answer, or withdraw it on the dashboard and send a new one.', [row(page(use))]);
       return card('event', 'Request sent', `**${period(r)}**  ·  ${lasts(r)}\nYou get a DM when there’s an answer.`, [row(button(`loa-withdraw:${id}`, 'Withdraw', 'plain', 'trash'), page(use))]);
     }),
     'loa-withdraw': (use) => slow(use, async () => {
@@ -172,7 +172,7 @@ export const leave: Part = {
         return card('event', 'Decided', done.text);
       });
       await open(use.env, who, Number(id));
-      return form(`loa:${how}:${id}`, approve ? 'Approve this leave' : 'Deny this leave', [label('Your answer (optional)', input('answer', { long: true, max: 1000, optional: true }), 'They read this in a DM and on the website.')]);
+      return form(`loa:${how}:${id}`, approve ? 'Approve this leave' : 'Deny this leave', [label('Your answer (optional)', input('answer', { long: true, max: 1000, optional: true }), 'They read this in a DM and on the dashboard.')]);
     },
   },
 };

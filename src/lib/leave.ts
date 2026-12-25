@@ -11,7 +11,7 @@ export type LeaveStatus = "open" | "approved" | "denied";
 export type Leave = Request & { id: number; status: LeaveStatus; answer: string | null; at: number };
 
 /** What GET /leave/me answers. `on`: whether staff can ask for leave now. */
-export type MyLeave = { name: string | null; staff: boolean; on: boolean; leave: Leave[] };
+export type MyLeave = { on: boolean; leave: Leave[] };
 /** What GET /dashboard/leave answers. `can`: whether the person who asks may decide on it. */
 export type StaffLeave = Leave & { name: string; decider: string | null; can: boolean };
 export type LeaveList = { leave: StaffLeave[]; more: boolean };
