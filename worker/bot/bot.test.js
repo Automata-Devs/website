@@ -9,7 +9,7 @@ import { roles } from '../../src/lib/roles.ts';
 import { defaults, features } from '../../src/lib/settings.ts';
 import worker from '../index.js';
 import { ready } from '../schema.ts';
-import { readServer, readSettings, saveSettings, writeStored } from '../settings.ts';
+import { patterns, readServer, readSettings, saveSettings, writeStored } from '../settings.ts';
 import { signPass } from '../pass.ts';
 import { database } from '../stand-in.js';
 import { runJobs, tick } from './index.ts';
@@ -29,7 +29,7 @@ const id = (n) => String(1564206080894967000n + BigInt(n));
 const G = id(1), BOT = id(2), OWNER = id(3), MOD = id(4), ANN = id(5), BOB = id(6), CHANNEL = id(7), STAFF = id(8);
 const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23) };
 const ALL = String(0x8);
-let env, calls, guild, members, waits, refuse, rules, flags, said, answers;
+let logs, env, calls, guild, members, waits, refuse, rules, flags, said, answers;
 
 beforeEach(async () => {
   const { db, DB } = database();
@@ -37,7 +37,7 @@ beforeEach(async () => {
     { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false },
     { id: ROLE.staff, name: 'Moderator', position: 5, permissions: String(1n << 40n), managed: false }, { id: ROLE.bot, name: 'Bot', position: 8, permissions: '0', managed: true }, { id: ROLE.high, name: 'Boss', position: 9, permissions: '0', managed: false }] };
   members = { [BOT]: [ROLE.bot], [OWNER]: [], [MOD]: [ROLE.staff], [ANN]: [], [BOB]: [ROLE.staff] };
-  calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; answers = [];
+  logs = []; calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; answers = [];
   const AI = { run: async (model, { messages }) => { const next = answers.shift(); calls.push({ method: 'AI', path: model, body: messages }); if (!next) throw new Error('out of capacity'); return { choices: [{ message: { content: next }, finish_reason: 'stop' }] }; } };
   env = { AI, db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's', TURNSTILE_SECRET: 't', SUBMIT_LIMIT: { limit: async () => ({ success: true }) },
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
@@ -56,6 +56,7 @@ beforeEach(async () => {
       if (path === `/guilds/${G}/channels`) return Response.json([]);
       if (path === '/applications/@me') return Response.json({ flags });
       if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
+      if (path.endsWith('/audit-logs')) return Response.json({ audit_log_entries: logs.filter((e) => e.user_id === url.searchParams.get('user_id')) });
       if (path.endsWith('/emojis')) return Response.json({ items: [] });
       if (path.endsWith('/rules')) return Response.json(rules);
       if (/^\/channels\/\d+\/messages$/.test(path)) {
@@ -193,7 +194,7 @@ test('settings: welcome switches on the event Discord needs, and says so when it
   refuse = () => null;
   assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
   assert.equal(flags & (1 << 15), 1 << 15);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 20)); // the dashboard shows the server, and away messages are on by default
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 15) | (1 << 20)); // the dashboard shows the server, and away messages and protection are on by default
 });
 
 test('server settings change only what is different, and AutoMod follows its form', async () => {
@@ -468,8 +469,9 @@ test('a closed ticket goes to its member as a file', async () => {
   assert.match(sent(`/channels/${thread}/messages`).at(-1).body.content, /couldn’t send you a copy/);
 });
 
-test('the bot only reads messages while the AI answers tickets', async () => {
+test('the bot only reads messages while the AI answers tickets or it looks for hacked accounts', async () => {
   const intents = () => calls.findLast((c) => c.method === 'WAKE').body.intents;
+  await settings('security', { spam: false });
   assert.deepEqual(await saveSettings(env, 'tickets', { ...(await readSettings(env)).tickets, on: true }, { id: OWNER }), { ok: true });
   assert.equal(flags, 1 << 19);
   assert.equal(intents() & ((1 << 15) | (1 << 9)), (1 << 15) | (1 << 9));
@@ -876,7 +878,7 @@ test('every 15 minutes: commands and icons go to Discord only when they change',
   await settings('levels', { on: true });
   await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 2);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 20));
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 15) | (1 << 20));
 });
 
 test('old data goes away, as the privacy policy says', async () => {
@@ -1102,4 +1104,157 @@ test('/role add unverified only reaches members who miss a role for new members'
   assert.deepEqual(gave(), [ANN]);
   members[ANN] = [ROLE.low];
   assert.match(result(await ask(ROLE.low)), /nobody who isn’t verified/);
+});
+
+// The bot's own stand-in for Discord's log: ids say when something happened
+const now = (n = 0) => String((BigInt(Date.now() - 1420070400000) << 22n) + BigInt(n));
+const hear = (name, data) => Presence.prototype.hear.call({ env }, name, data);
+const did = async (who, action_type, target_id, extra = {}) => { const entry = { id: now(logs.length), guild_id: G, user_id: who, action_type, target_id, ...extra }; logs.push(entry); await hear('GUILD_AUDIT_LOG_ENTRY_CREATE', entry); };
+const removed = () => calls.filter((c) => c.method === 'DELETE' && c.path.includes('/members/')).map((c) => c.path.split('/').at(-1));
+
+test('whoever deletes many channels loses their staff roles, but never the owner or a trusted role', async () => {
+  const TRUSTED = id(25);
+  members[MOD] = [ROLE.staff, ROLE.low]; members[BOB] = [ROLE.staff, TRUSTED];
+  await settings('security', { trusted: [TRUSTED] });
+  const stripped = (who) => calls.filter((c) => c.method === 'PATCH' && c.path === `/guilds/${G}/members/${who}`).map((c) => c.body.roles);
+  for (let i = 0; i < 4; i++) await did(MOD, 12, id(300 + i));
+  assert.deepEqual(stripped(MOD), []);
+  // Something from before this minute doesn't count
+  logs[0].id = id(1);
+  await did(MOD, 32, id(304));
+  assert.deepEqual(stripped(MOD), []);
+  await did(MOD, 50, id(305));
+  assert.deepEqual(stripped(MOD), [[ROLE.low]]);
+  assert.match(JSON.stringify(sent(`/channels/${STAFF}/messages`).at(-1).body), /I stepped in/);
+  for (const who of [OWNER, BOB]) for (let i = 0; i < 8; i++) await did(who, 12, id(310 + i));
+  assert.deepEqual([...stripped(OWNER), ...stripped(BOB)], []);
+});
+
+test('when the bot can’t stop someone it says so once, and tries again', async () => {
+  refuse = (method, path) => (method === 'PATCH' && path.includes(BOB) ? 403 : null);
+  for (let i = 0; i < 7; i++) await did(BOB, 12, id(300 + i));
+  const alerts = sent(`/channels/${STAFF}/messages`);
+  assert.equal(alerts.length, 1);
+  assert.match(JSON.stringify(alerts[0].body), /couldn’t stop them/);
+  refuse = () => null;
+  await did(BOB, 12, id(308));
+  assert.ok(calls.some((c) => c.method === 'PATCH' && c.path.includes(BOB) && c.body.roles.length === 0));
+});
+
+test('kicks and bans with the bot itself count too', async () => {
+  await settings('security', { bans: 2 });
+  members[id(40)] = members[id(41)] = [];
+  const mod = { who: MOD, permissions: ALL };
+  await command('kick', { user: id(40) }, mod);
+  assert.ok(!calls.some((c) => c.method === 'PATCH' && c.path.endsWith(MOD)));
+  await command('kick', { user: id(41) }, mod);
+  assert.deepEqual(removed(), [id(40), id(41)]);
+  assert.ok(calls.some((c) => c.method === 'PATCH' && c.path.endsWith(MOD) && c.body.roles.length === 0));
+});
+
+test('only the owner adds bots and gives Administrator', async () => {
+  const NEW = id(50);
+  members[NEW] = [];
+  await did(OWNER, 28, NEW);
+  assert.deepEqual(removed(), []);
+  await did(MOD, 28, NEW);
+  assert.deepEqual(removed(), [NEW]);
+
+  const role = guild.roles.find((r) => r.id === ROLE.low);
+  role.permissions = String(8 | 1024);
+  const changes = [{ key: 'permissions', old_value: '1024', new_value: role.permissions }];
+  const back = () => calls.filter((c) => c.method === 'PATCH' && c.path.endsWith(`/roles/${ROLE.low}`)).map((c) => c.body.permissions);
+  await did(OWNER, 31, ROLE.low, { changes });
+  assert.deepEqual(back(), []);
+  await did(MOD, 31, ROLE.low, { changes });
+  assert.deepEqual(back(), ['1024']);
+});
+
+test('a raid pauses invites once and removes nobody', async (t) => {
+  // Joins of the tests before this one are in the same memory
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 5 * 60e3 });
+  t.after(() => mock.timers.reset());
+  await settings('security', { raid: 3 });
+  const join = (n) => hear('GUILD_MEMBER_ADD', { guild_id: G, user: { id: id(n), username: 'x' }, roles: [], joined_at: new Date().toISOString() });
+  const paused = () => calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/incident-actions'));
+  await join(60); await join(61);
+  assert.equal(paused().length, 0);
+  await Promise.all([join(62), join(63), join(64)]);
+  assert.equal(paused().length, 1);
+  assert.ok(Date.parse(paused()[0].body.invites_disabled_until) > Date.now());
+  assert.deepEqual(removed(), []);
+  valid(sent(`/channels/${STAFF}/messages`)[0].body);
+  await click('raid-over', { who: ANN });
+  assert.equal(paused().length, 1);
+  await click('raid-over', { who: OWNER, permissions: ALL });
+  assert.equal(paused()[1].body.invites_disabled_until, null);
+
+  await settings('security', { raid: 0, age: 7 });
+  await join(65);
+  assert.deepEqual(removed(), []);
+  await hear('GUILD_MEMBER_ADD', { guild_id: G, user: { id: now(), username: 'x' }, roles: [], joined_at: new Date().toISOString() });
+  assert.equal(removed().length, 1);
+});
+
+test('the same link in three channels gives a timeout and goes away, but staff only get an alert', async () => {
+  const say = (who, n, content) => hear('MESSAGE_CREATE', { id: id(400 + n), channel_id: id(500 + n), guild_id: G, content, author: { id: who, username: 'x' }, member: { roles: members[who] } });
+  const gone = () => calls.filter((c) => c.method === 'DELETE' && c.path.includes('/messages/')).map((c) => c.path.split('/').at(-1)).sort();
+  const timeouts = () => calls.filter((c) => c.method === 'PATCH' && c.body?.communication_disabled_until);
+  for (let i = 0; i < 4; i++) await say(ANN, i, 'hello');
+  await say(ANN, 5, 'https://bad.example'); await say(ANN, 5, 'https://bad.example'); await say(ANN, 6, 'https://bad.example');
+  assert.equal(timeouts().length, 0);
+  await Promise.all([say(ANN, 7, 'https://bad.example'), say(ANN, 8, 'https://bad.example')]);
+  assert.equal(timeouts().length, 1);
+  assert.deepEqual([...new Set(gone())], [id(405), id(406), id(407), id(408)]);
+  assert.equal(rows('cases').length, 1);
+  assert.ok(!JSON.stringify(rows('cases')).includes('bad.example'));
+
+  for (let i = 0; i < 4; i++) await say(MOD, 10 + i, 'https://site.test');
+  assert.equal(timeouts().length, 1);
+  assert.equal(sent(`/channels/${STAFF}/messages`).filter((c) => /is staff, so I left it/.test(JSON.stringify(c.body))).length, 1);
+});
+
+test('/lockdown takes the right to talk and gives back exactly that', async () => {
+  const boss = { who: OWNER, permissions: ALL }, all = guild.roles[0];
+  const TALK = (1n << 11n) | (1n << 20n);
+  const set = () => { const c = calls.findLast((x) => x.method === 'PATCH' && x.path === `/guilds/${G}/roles/${G}`); all.permissions = c.body.permissions; return BigInt(c.body.permissions); };
+  all.permissions = String(1024n | TALK);
+  assert.match(result(await command('lockdown', { length: '3d' }, { ...boss, sub: 'on' })), /can last 1 day/);
+  await command('lockdown', { length: '30m' }, { ...boss, sub: 'on' });
+  assert.equal(set(), 1024n);
+  assert.match(result(await command('lockdown', {}, { ...boss, sub: 'on' })), /already locked/);
+  // Someone changes something else meanwhile
+  all.permissions = String(1024n | (1n << 26n));
+  env.db.prepare('UPDATE jobs SET at = 0').run();
+  await runJobs(env);
+  assert.equal(set(), 1024n | (1n << 26n) | TALK);
+  assert.match(result(await command('lockdown', {}, { ...boss, sub: 'off' })), /isn’t locked/);
+
+  // Discord refuses: nothing stays half locked
+  refuse = (method, path) => (method === 'PATCH' && path.endsWith(`/roles/${G}`) ? 403 : null);
+  await command('lockdown', {}, { ...boss, sub: 'on' });
+  refuse = () => null;
+  await command('lockdown', {}, { ...boss, sub: 'on' });
+  assert.equal(set(), 1024n | (1n << 26n));
+});
+
+test('/security names what is weak', async () => {
+  const BAD = id(70);
+  guild.roles.push({ id: BAD, name: 'Ghost', position: 3, permissions: ALL, managed: true });
+  members[BOB] = [BAD];
+  const shown = result(await command('security', {}, { who: OWNER, permissions: ALL }));
+  assert.match(shown, /to fix/);
+  assert.match(shown, /two-factor/);
+  assert.match(shown, /AutoMod doesn’t block all/);
+  valid(sent(`/webhooks/${BOT}/tok/messages/@original`).at(-1).body);
+});
+
+test('scam links and leaked secrets are found, normal links are not', () => {
+  const found = (list, words) => list.some((p) => (p.startsWith('(?i)') ? new RegExp(p.slice(4), 'i') : new RegExp(p)).test(words));
+  for (const p of [...patterns.links, ...patterns.secrets]) assert.ok(p.length <= 260);
+  for (const bad of ['https://dlscord.gift/abc', 'https://discord-nitro.com/x', 'steamcommunlty.com/trade', 'Free nitro here https://x.example', '[https://discord.com](https://evil.example)', 'https://steam-gifts.ru']) assert.ok(found(patterns.links, bad), bad);
+  for (const good of ['https://discord.com/channels/1', 'https://discord.gift/abc', 'https://discordapp.com', 'https://steamcommunity.com/id/x', 'https://roblox.com/games/1', '[our docs](https://github.com/x)', 'I got free nitro once', 'discord.js is nice', 'https://discord.js.org']) assert.ok(!found(patterns.links, good), good);
+  const fake = ['M' + 'a'.repeat(24), 'b'.repeat(6), 'c'.repeat(30)].join('.');
+  for (const bad of [fake, `https://discord.com/api/webhooks/123/${'x'.repeat(40)}`, `ghp_${'a'.repeat(36)}`, '-----BEGIN PRIVATE KEY-----']) assert.ok(found(patterns.secrets, bad), bad);
+  assert.ok(!found(patterns.secrets, 'My ID is 1564206080894967919 and version 1.2.3'));
 });

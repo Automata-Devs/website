@@ -68,7 +68,7 @@ async function send(env: Env, method: string, path: string, body?: unknown, reas
 
 export type Role = { id: string; name: string; position: number; permissions: string; managed: boolean };
 export type Guild = { id: string; name: string; owner_id: string; description: string | null; icon: string | null; roles: Role[]; features: string[]; approximate_member_count?: number; approximate_presence_count?: number;
-  verification_level: number; explicit_content_filter: number; default_message_notifications: number; system_channel_id: string | null; afk_channel_id: string | null; premium_subscription_count?: number };
+  mfa_level: number; verification_level: number; explicit_content_filter: number; default_message_notifications: number; system_channel_id: string | null; afk_channel_id: string | null; premium_subscription_count?: number };
 export type User = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
 export type Member = { user: User; roles: string[]; permissions?: string; joined_at: string; pending?: boolean; communication_disabled_until?: string | null };
 export type Channel = { id: string; type: number; parent_id?: string | null; name?: string; topic?: string | null; permission_overwrites?: { id: string; allow: string; deny: string }[] };
