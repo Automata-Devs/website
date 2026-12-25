@@ -1,11 +1,14 @@
 // Runs after `next build`. Writes the security headers for every file to out/_headers, with a content policy per page
-// that allows only the scripts Next.js wrote into that page, by their hash.
+// that allows only the scripts Next.js wrote into that page, by their hash. Scripts that directly follow each other become
+// one, because a long page has more of them than fit on one line of that file.
 import { createHash } from "node:crypto";
-import { appendFileSync, globSync, readFileSync } from "node:fs";
+import { appendFileSync, globSync, readFileSync, writeFileSync } from "node:fs";
 import { headers } from "../worker/headers.js";
 
 const hash = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 const inline = (html, tag) => [...new Set([...html.matchAll(new RegExp(`<${tag}(?![^>]*(?: src=|application/))[^>]*>(.*?)</${tag}>`, "gs"))].map(([, text]) => hash(text)))];
+
+const joined = (html) => html.replace(/(?:<script>(?:(?!<\/script>).)*<\/script>){2,}/gs, (run) => `<script>${run.slice(8, -9).replaceAll("</script><script>", ";")}</script>`);
 
 const policy = (html) => [
   "default-src 'self'",
@@ -17,7 +20,9 @@ const policy = (html) => [
 const rules = [["/*", ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`)]];
 for (const file of globSync("**/*.html", { cwd: "out" })) {
   const path = `/${file.replace(/(^index)?\.html$/, "")}`;
-  rules.push([path, `Content-Security-Policy: ${policy(readFileSync(`out/${file}`, "utf8"))}`]);
+  const html = joined(readFileSync(`out/${file}`, "utf8"));
+  writeFileSync(`out/${file}`, html);
+  rules.push([path, `Content-Security-Policy: ${policy(html)}`]);
 }
 
 // Cloudflare ignores what goes over its limits, and then a page would lose its policy.
