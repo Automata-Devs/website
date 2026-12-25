@@ -2,8 +2,9 @@ import { audit } from '../audit.ts';
 import { discord, DiscordError, permission, type Channel, type User } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { ask, type Turn } from './assistant.ts';
-import { form, post, Problem, slow, update, whisper, type Dispatch, type Part, type Use } from './kit.ts';
-import { button, card, cut, icon, input, label, line, message, quote, row, text, type Component } from './ui.ts';
+import { dm, form, post, Problem, slow, update, whisper, type Dispatch, type Part, type Use } from './kit.ts';
+import { transcript } from './transcript.ts';
+import { button, card, cut, icon, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
 
 /** thread_id is the ticket's channel. It was a thread at first. */
 type Ticket = { id: number; user_id: string; topic: string; thread_id: string | null; claimed_by: string | null; status: string };
@@ -34,6 +35,23 @@ const VIEW = permission.view, SEND = 1n << 11n, HISTORY = 1n << 16n, talk = VIEW
 const admit = (env: Env, channel: string, user: string, allow = talk, deny = 0n) => discord(env, 'PUT', `/channels/${channel}/permissions/${user}`, { type: 1, allow: String(allow), deny: String(deny) });
 /** What the AI and the bot say in a ticket: a normal message, without a card or link previews. */
 const speak = (env: Env, channel: string, content: string, users: string[] = []) => post(env, channel, { content, flags: 4, allowed_mentions: { parse: [], users } });
+
+/** Sends the member what was written in their ticket. The ticket is closed either way. */
+async function sendTranscript({ env, settings, user }: Use, t: Ticket, notice: string, why: string) {
+  let sent;
+  try {
+    const file = await transcript(env, settings, t, notice);
+    const data = new FormData();
+    data.append('payload_json', JSON.stringify({ ...message(card('lock', `Ticket ${t.id} is closed`, `**${t.topic}**\n${user.id === t.user_id ? 'You closed it.' : `Closed by ${plain(user.username)} from our staff.`}${why && `\n${quote(why)}`}\n-# This is everything that was written in it.`, [
+      { type: 13, file: { url: `attachment://${file.name}` } },
+    ])), attachments: [{ id: 0, filename: file.name }] }));
+    data.append('files[0]', file);
+    sent = await dm(env, t.user_id, data);
+  } catch (error) {
+    console.error('ticket transcript', error);
+  }
+  if (!sent) await speak(env, t.thread_id!, `<@${t.user_id}>, I couldn’t send you a copy of this ticket. You may not accept messages from this server. You can still read it here until our staff delete it.`, [t.user_id]);
+}
 
 /** Asks staff to join, once per ticket. They get the topic, and read the rest after they take it. */
 async function callStaff({ env, settings: s }: Dispatch, t: Ticket, why: string) {
@@ -190,12 +208,13 @@ export const tickets: Part = {
       if (ticket.user_id !== use.user.id) await audit(use.env, use.user, 'bot', 'tickets', `Closed ticket ${ticket.id}`);
       const why = String(use.values.why ?? '').trim();
       const body = `Closed by <@${use.user.id}>.${why ? `\n${quote(why)}` : ''}`;
-      await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.`, [remove(ticket)])));
+      const notice = await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.`, [remove(ticket)])));
       // Also here, because staff who didn't take the ticket can't open its channel
       await log(use, card('lock', `Ticket ${ticket.id} was closed`, `<@${ticket.user_id}>  ·  **${ticket.topic}**\nClosed by <@${use.user.id}>.`, [remove(ticket)]));
       // They can still read it
       use.later(admit(use.env, ticket.thread_id!, ticket.user_id, VIEW | HISTORY, SEND).catch((error) => console.error('ticket lock', error)));
-      return card('check', 'Ticket closed', 'You can open a new one at any time.');
+      use.later(sendTranscript(use, ticket, notice.id, why).catch((error) => console.error('ticket transcript', error)));
+      return card('check', 'Ticket closed', ticket.user_id !== use.user.id ? 'The member gets a copy of it in a DM.' : 'You get a copy of it in a DM, and can open a new one at any time.');
     }),
     'ticket-delete': (use) => (helper(use)
       ? whisper(card('trash', `Delete ticket ${use.args[0]}?`, 'Its channel and every message in it are gone for good.', [row(button(`ticket-deleted:${use.args.join(':')}`, 'Delete it', 'bad', 'trash'))]))

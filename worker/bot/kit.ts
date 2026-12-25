@@ -77,11 +77,11 @@ export function slow(use: Use, work: () => Promise<Component | Component[]>, how
   return how === 'update' ? { type: 6 } : { type: 5, data: { flags: how === 'public' ? 0 : EPHEMERAL } };
 }
 
-export const post = (env: Env, channel: string, body: Message) => discord<Sent>(env, 'POST', `/channels/${channel}/messages`, body);
+export const post = (env: Env, channel: string, body: Message | FormData) => discord<Sent>(env, 'POST', `/channels/${channel}/messages`, body);
 export const edit = (env: Env, channel: string, id: string, body: Message) => discord<Sent>(env, 'PATCH', `/channels/${channel}/messages/${id}`, body);
 
 /** Sends a DM. Many people don't accept them, so a no is an answer and not an error. */
-export async function dm(env: Env, user: string, body: Message): Promise<Sent | null> {
+export async function dm(env: Env, user: string, body: Message | FormData): Promise<Sent | null> {
   try {
     const { id } = await discord<{ id: string }>(env, 'POST', '/users/@me/channels', { recipient_id: user });
     return await post(env, id, body);
