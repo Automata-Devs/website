@@ -90,7 +90,7 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
           }
         />
         <section>
-          <h2 className="text-section">How it works</h2>
+          <h2 className="reveal text-section">How it works</h2>
           <Rows items={name ? steps.slice(1) : steps} />
         </section>
       </>

@@ -25,7 +25,6 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organization) }} />
       <div className="page sections">
         <Opening
-          animate
           title={["Bots,", "plugins,", "mods"]}
           figure={<OpeningLogo className="w-1/2 md:row-span-2 md:w-full" />}
           text={<p><Words name="intro" /></p>}
@@ -38,7 +37,7 @@ export default function Home() {
         />
 
         <section id="projects">
-          <h2 className="text-section">Projects</h2>
+          <h2 className="reveal text-section">Projects</h2>
           <ProjectList />
         </section>
       </div>

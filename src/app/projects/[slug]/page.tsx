@@ -36,7 +36,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
             </ViewTransition>
           </h1>
           <div className="mt-8 grid grid-cols-1 gap-12 md:mt-12 md:grid-cols-2 md:gap-16">
-            <div>
+            <div className="rise [--i:1]">
               <p className="flex items-center gap-4 text-item font-bold">
                 <Icon name={project.slug} className="size-12" />
                 {project.kind}
@@ -48,18 +48,18 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
                 <a href={project.source} className={buttonVariants({ size: "lg", variant: project.get ? "outline" : "default" })}>View the code</a>
               </div>
             </div>
-            <Demo slug={project.slug} />
+            <div className="rise grid grid-cols-1 [--i:3]"><Demo slug={project.slug} /></div>
           </div>
         </section>
 
         <section>
-          <h2 className="text-section">What it does</h2>
+          <h2 className="reveal text-section">What it does</h2>
           <Rows items={project.features} />
         </section>
 
         <section>
-          <h2 className="text-section">How to start</h2>
-          <div className="mt-6 grid gap-x-16 gap-y-8 border-t pt-6 md:mt-8 md:grid-cols-2">
+          <h2 className="reveal text-section">How to start</h2>
+          <div className="reveal mt-6 grid gap-x-16 gap-y-8 border-t pt-6 md:mt-8 md:grid-cols-2">
             <div className="prose">
               <h3 className="text-item">What you need</h3>
               <ul className="mt-2 flex flex-col gap-2">

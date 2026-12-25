@@ -20,7 +20,7 @@ export default function Projects() {
         actions={<SiteLink to="github" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="github" />Open GitHub</SiteLink>}
       />
       <section>
-        <h2 className="text-section">Pick a project</h2>
+        <h2 className="reveal text-section">Pick a project</h2>
         <ProjectList />
       </section>
     </div>

@@ -12,9 +12,9 @@ export const ProjectList = () => (
       // The link covers its whole row.
       <IfListed key={p.slug} slug={p.slug}>
         <li
-          className="group relative grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-2 border-t-2 border-foreground py-6 has-focus-visible:outline-3 has-focus-visible:outline-offset-4 md:grid-cols-[1fr_1fr_auto] md:py-8"
+          className="reveal group relative grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-2 border-t-2 border-foreground py-6 has-focus-visible:outline-3 has-focus-visible:outline-offset-4 md:grid-cols-[1fr_1fr_auto] md:py-8"
         >
-          <h3 className="text-name">
+          <h3 className="text-name transition-[translate] duration-350 ease-glide group-hover:translate-x-3">
             <Link href={`/projects/${p.slug}`} className="outline-none after:absolute after:inset-0">
               <ViewTransition name={`project-${p.slug}`} share="name" default="none">
                 <span className="inline-block">{p.name}</span>
