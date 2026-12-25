@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { beforeEach, mock, test } from 'node:test';
+import { roles } from '../../src/lib/roles.ts';
 import { defaults, features } from '../../src/lib/settings.ts';
 import worker from '../index.js';
 import { ready } from '../schema.ts';
@@ -10,6 +11,7 @@ import { readServer, readSettings, saveSettings, writeStored } from '../settings
 import { database } from '../stand-in.js';
 import { runJobs, tick } from './index.ts';
 import { levelOf, needed } from './levels.ts';
+import { postApplication } from './applications.ts';
 import { commandsFor, parts } from './parts.ts';
 import { postPanel } from './panels.ts';
 import { Presence } from './presence.ts';
@@ -96,6 +98,7 @@ function valid(body) {
     if (c.type === 18) assert.ok(c.label.length <= 45 && (c.description?.length ?? 0) <= 100);
     if (c.type === 21) assert.ok(c.options.length >= 2 && c.options.length <= 10);
     if (c.type === 22) assert.ok(c.options.length >= 1 && c.options.length <= 10);
+    if (c.type === 24) { assert.ok(c.items.length >= 1 && c.items.length <= 10); for (const i of c.items) { assert.ok(i.label && i.label.length <= 100 && i.components.length); i.components.forEach(visit); } }
     if (c.type === 4 && c.value) assert.ok(c.value.length <= c.max_length);
     for (const child of [...(c.components ?? []), c.component, c.accessory].filter(Boolean)) visit(child);
   };
@@ -527,6 +530,17 @@ test('small readers', () => {
   for (const wrong of ['', 'soon', '5', '10m later', '0m', '900w']) assert.equal(duration(wrong), undefined, wrong);
   assert.deepEqual(newest('<feed><title>x</title><entry><id>tag:1</id><link rel="alternate" href="https://github.com/a/b/releases/tag/v1"/><title>v1 &amp; more</title></entry></feed>'), { id: 'tag:1', link: 'https://github.com/a/b/releases/tag/v1', title: 'v1 & more' });
   assert.equal(newest('<feed></feed>'), null);
+});
+
+test('an applicant gets a card with what their role does, for every role', async () => {
+  for (const role of roles) {
+    await (await postApplication(env, CHANNEL, 'a', { id: ANN, username: 'ann' }, role.name, []))();
+    const { body } = calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/messages'));
+    valid(body);
+    assert.equal(body.flags, 1 << 15);
+    const sent = JSON.stringify(body);
+    for (const said of [role.name, role.about, ...role.job, ...role.need, ...role.expect, '/roles']) assert.ok(sent.includes(said), said);
+  }
 });
 
 test('an application: approve gives the role, deny doesn’t, and each is decided once', async () => {

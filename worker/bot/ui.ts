@@ -24,6 +24,8 @@ export const emoji = (name?: IconName) => { const upload = name && uploadName(na
 
 export const text = (content: string): Component => ({ type: 10, content });
 export const line = (): Component => ({ type: 14, divider: true, spacing: 1 });
+/** Titles that open and close their text. The first one starts open. */
+export const collapsible = (items: [title: string, content: string][]): Component => ({ type: 24, items: items.map(([label, content], i) => ({ label, expanded: !i, components: [text(content)] })) });
 export const row = (...components: Component[]): Component => ({ type: 1, components });
 export const button = (custom_id: string, label: string, style: 'plain' | 'main' | 'good' | 'bad' = 'plain', name?: IconName, disabled = false): Component =>
   ({ type: 2, style: { main: 1, plain: 2, good: 3, bad: 4 }[style], label, custom_id, disabled, ...emoji(name) });

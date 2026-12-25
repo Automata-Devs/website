@@ -4,12 +4,19 @@ import { API, DiscordError, giveRole, guildOf, memberOf, permission, rank, takeR
 import type { Env } from '../env.ts';
 import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
 import { loadEmojis } from './sync.ts';
-import { card, emoji, EPHEMERAL, icon, input, label, type Component } from './ui.ts';
+import { card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, row, text, type Component } from './ui.ts';
 
 // Where the staff application starts on the website.
 const START = '/staff';
 const words = (content: string, components: Component[] = [], extra = {}) => ({ content, components, allowed_mentions: { parse: [] }, ...extra });
 export const guideText = (r: Guide) => `**${r.name}:** ${r.about}\n${parts.map(([key, title]) => `\n**${title}**\n${r[key]!.map((l) => `- ${l}`).join('\n')}`).join('\n')}`;
+/** Tells the applicant that it arrived, with what their role does to open and close. */
+const received = (env: Env, r: Guide) => card('apply', 'We’ve received your application', 'Thanks for applying to the **Automata Devs** staff team! I’ll message you here when there’s a decision.', [
+  line(),
+  text(`-# You applied for\n${icon(r.icon)}**${r.name}**\n${r.about}`),
+  collapsible(parts.map(([key, title]) => [title, r[key]!.map((l) => `- ${l}`).join('\n')])),
+  row(linkButton(`${env.ORIGIN}/roles`, 'See all roles', 'roles')),
+]);
 const no = (why: string) => show(card('error', 'That didn’t work', why));
 const unblockRow = (id: string) => [{ type: 1, components: [{ type: 2, style: 2, label: 'Remove from blacklist', custom_id: `unblock:${id}`, ...emoji('check') }] }];
 
@@ -21,7 +28,7 @@ export async function postApplication(env: Env, channel: string, id: string, use
     { type: 2, style: 3, label: 'Approve', custom_id: `approve:${id}`, ...emoji('check') },
     { type: 2, style: 4, label: 'Deny', custom_id: `deny:${id}`, ...emoji('close') },
   ] }], { embeds: [{ title: user.username, description: `User ID: ${user.id}`, color: 0xfdf8ed, fields }] }));
-  return () => dm(env, user.id, words(`${icon('apply')}Thanks for applying to the **Automata Devs** staff team! We’ve received your application. I’ll message you here when there’s a decision.\n\nThis is the role you applied for.\n\n${guideText(guide(role)!)}\n\nAll roles: <${env.ORIGIN}/roles>`));
+  return () => dm(env, user.id, message(received(env, guide(role)!)));
 }
 
 /** Why the bot can't give or take the role, or undefined when it can. */
