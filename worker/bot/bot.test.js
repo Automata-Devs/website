@@ -1002,7 +1002,9 @@ test('what staff do in Discord is in the audit log, and what fails is not', asyn
 
 test('/purge deletes as many messages as asked, also of one person far back, and leaves what must stay', async () => {
   const staff = { who: MOD, permissions: ALL };
-  const at = (days, n) => String((BigInt(Date.now() - days * 86400e3 - 1420070400000) << 22n) - BigInt(n));
+  // One moment for all, or a later message can get an older id
+  const start = Date.now();
+  const at = (days, n) => String((BigInt(start - days * 86400e3 - 1420070400000) << 22n) - BigInt(n));
   const from = (who, days, n, more) => ({ id: at(days, n), type: 0, author: { id: who }, pinned: false, ...more });
   const pinned = from(BOB, 1, 0, { pinned: true }), renamed = from(BOB, 1, 1, { type: 4 }), old = from(ANN, 15, 0);
   const bobs = Array.from({ length: 150 }, (_, n) => from(BOB, 1, n + 2)), anns = [from(ANN, 2, 0), from(ANN, 2, 1), from(ANN, 2, 2)];
