@@ -1,3 +1,4 @@
+import { audit } from '../audit.ts';
 import { permission } from '../discord.ts';
 import { draft, form, post, slow, takeDraft, whisper, type Part } from './kit.ts';
 import { button, card, cut, icon, input, label, line, linkButton, message, quote, row, text } from './ui.ts';
@@ -30,6 +31,7 @@ export const reports: Part = {
     }),
     'report-done': (use) => {
       if (!use.can(permission.messages)) return whisper(card('lock', 'Staff only'));
+      use.later(audit(use.env, use.user, 'bot', 'reports', 'Marked a report as handled'));
       const [box] = use.event.message!.components as { type: number; components: { type: number; components?: { url?: string }[] }[] }[];
       const kept = box.components.map((c) => (c.type === 1 ? { ...c, components: c.components!.filter((b) => b.url) } : c));
       return { type: 7, data: message({ ...box, components: [...kept, text(`${icon('check')}Handled by <@${use.user.id}>`)] }) };

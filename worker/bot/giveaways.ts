@@ -1,3 +1,4 @@
+import { audit } from '../audit.ts';
 import { permission } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { edit, plan, post, Problem, slow, update, whisper, type Part, type Use } from './kit.ts';
@@ -81,11 +82,14 @@ export const giveaways: Part = {
           throw error;
         }
         await plan(env, 'giveaway', ends, { id: g.id });
+        await audit(env, use.user, 'bot', 'giveaways', `Started “${g.prize}” in <#${use.channel}>`);
         return card('check', 'The giveaway has started', `I’ll pick the winner${g.winners > 1 ? 's' : ''} ${when(ends)}.`);
       }
       const id = Number(use.values.giveaway);
       if (use.sub === 'end') {
-        if (!(await end(env, id))) throw new Problem('That giveaway doesn’t exist or already ended.');
+        const ended = await end(env, id);
+        if (!ended) throw new Problem('That giveaway doesn’t exist or already ended.');
+        await audit(env, use.user, 'bot', 'giveaways', `Ended “${ended.prize}”`);
         return card('check', 'The giveaway has ended');
       }
       const g = await env.DB.prepare("SELECT * FROM giveaways WHERE id = ? AND status = 'ended'").bind(id).first<Giveaway>();
@@ -96,6 +100,7 @@ export const giveaways: Part = {
       const now = (await env.DB.prepare('UPDATE giveaways SET won_by = ? WHERE id = ? RETURNING *').bind(JSON.stringify([...before, ...won]), id).first<Giveaway>())!;
       if (g.message_id) await edit(env, g.channel_id, g.message_id, message(await face(env, now))).catch((error) => console.error('giveaway card', error));
       await post(env, g.channel_id, message(card('trophy', 'One more winner', `Congratulations ${names(won)}! You won **${plain(g.prize)}**.\n${address(env, g)}`), { users: won }));
+      await audit(env, use.user, 'bot', 'giveaways', `Chose another winner for “${g.prize}”`);
       return card('check', 'Another winner is chosen');
     }),
   }],

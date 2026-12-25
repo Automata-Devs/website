@@ -1,4 +1,5 @@
 import { features, type Feature, type Field, type Value } from '../../src/lib/settings.ts';
+import { audit, changes } from '../audit.ts';
 import { permission } from '../discord.ts';
 import { readSettings, saveSettings } from '../settings.ts';
 import { form, Problem, slow, whisper, type Handler, type Part, type Use } from './kit.ts';
@@ -90,13 +91,15 @@ const guard = (run: Handler): Handler => (use) => (use.can(permission.server) ? 
 
 const save = (use: Use, f: Feature, change: Record<string, unknown>) => slow(use, async () => {
   const result = await saveSettings(use.env, f.id, { ...values(use, f.id), ...change }, { id: use.user.id, name: use.user.username });
-  const now = page(f, (await readSettings(use.env) as unknown as Record<string, Values>)[f.id]);
+  const after = (await readSettings(use.env) as unknown as Record<string, Values>)[f.id], now = page(f, after);
+  if ('ok' in result) await audit(use.env, use.user, f.area, f.id, ...changes(f, values(use, f.id), after));
   return 'error' in result ? [card('error', 'Nothing was saved', result.error), now] : now;
 }, 'update');
 
 const panel = (use: Use, which: Panel, channel: string) => slow(use, async () => {
   const result = await postPanel(use.env, which, channel);
   if ('error' in result) throw new Problem(result.error);
+  await audit(use.env, use.user, 'bot', which, `Posted it in <#${channel}>`);
   return card('check', 'Posted', `It’s in <#${channel}>.`);
 });
 

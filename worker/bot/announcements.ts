@@ -1,4 +1,5 @@
 import type { Settings } from '../../src/lib/settings.ts';
+import { audit } from '../audit.ts';
 import { discord, permission, type Sent } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { draft, form, Problem, slow, takeDraft, type Part } from './kit.ts';
@@ -71,6 +72,7 @@ export const announcements: Part = {
       if (!use.can(permission.server)) throw new Problem('That needs the Manage Server permission.');
       const d = await takeDraft<Draft>(use.env, use.user.id, use.args[0]);
       const sent = await announce(use.env, use.settings, d, d.image && await download(d.image));
+      await audit(use.env, use.user, 'messages', 'Messages', `Posted an announcement in <#${d.channel}>`);
       return card('check', 'Posted', `https://discord.com/channels/${use.env.GUILD_ID}/${d.channel}/${sent.id}`);
     }),
     'announce-drop': async (use) => {

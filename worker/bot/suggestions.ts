@@ -1,4 +1,5 @@
 import type { IconName } from '../../src/lib/icons.ts';
+import { audit } from '../audit.ts';
 import { discord } from '../discord.ts';
 import { dm, form, isStaff, post, slow, update, whisper, type Part, type Use } from './kit.ts';
 import { button, card, cut, icon, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
@@ -62,6 +63,7 @@ export const suggestions: Part = {
       const open = status === 'open';
       const s = await use.env.DB.prepare('UPDATE suggestions SET status = ?, reason = ?, decided_by = ? WHERE id = ? RETURNING *').bind(status, String(use.values.why ?? '').trim() || null, open ? null : use.user.id, Number(use.args[0])).first<Suggestion>();
       if (!s) return whisper(card('error', 'I can’t find this suggestion'));
+      use.later(audit(use.env, use.user, 'bot', 'suggestions', `Set “${s.title}” to: ${states[status as keyof typeof states]}`));
       if (!open) use.later(dm(use.env, s.user_id, message(card(looks[status as keyof typeof states], 'News about your suggestion', `**${plain(s.title)}** is now: **${states[status as keyof typeof states]}**${s.reason ? `\n${quote(s.reason)}` : ''}`))).catch((error) => console.error(error)));
       return update(await face(use, s));
     },

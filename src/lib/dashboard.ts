@@ -4,7 +4,7 @@ import { website, type OwnFeature, type Site, type Values } from "./website.ts";
 
 export type AnyFeature = Feature | OwnFeature;
 /** The parts of the dashboard that show people and numbers instead of settings. */
-export const places = ["applications", "appeals", "members", "messages", "analytics"] as const;
+export const places = ["applications", "appeals", "members", "messages", "analytics", "audit"] as const;
 export type Area = AnyFeature["area"] | (typeof places)[number];
 
 /** Who can open the dashboard. Only administrators of the server can change this. */
@@ -19,6 +19,7 @@ export const access = {
     { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
     { id: "messages", type: "roles", label: "Messages", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
     { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
+    { id: "audit", type: "roles", label: "Audit log", hint: "These roles see everything staff did, also in the parts they can’t open, with the names of members it was about.", default: [] },
     { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff. When empty, everyone with a role that can moderate or manage the server.", default: [] },
   ],
 } as const satisfies OwnFeature;
@@ -52,6 +53,12 @@ export const wrongFormat = (fields: OwnFeature["fields"], values: Values) => {
 };
 
 export type LogEntry = { at: string; name: string; area: Area; feature: string; fields: string[] };
+/** A value in the audit log. Long ones are cut, and of a table it is the number of rows. */
+export type Brief = string | number | boolean | string[];
+/** What someone did: a sentence, or a setting with its value before and after. Older entries only have the id of the setting. */
+export type AuditEntry = Omit<LogEntry, "fields"> & { fields: (string | [id: string, before: Brief, after: Brief])[] };
+/** What GET /dashboard/audit answers, with the people and parts that have entries. */
+export type Audit = { entries: AuditEntry[]; more: boolean; names: string[]; areas: Area[] };
 /** What GET /dashboard/settings answers to someone who gets in. */
 export type Dashboard = {
   user: { id: string; name: string; admin: boolean };

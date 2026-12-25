@@ -46,6 +46,7 @@ beforeEach(async () => {
     if (method === 'GET') {
       if (path === `/guilds/${G}`) return Response.json(guild);
       if (path === '/applications/@me') return Response.json({ flags });
+      if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
       if (path.endsWith('/emojis')) return Response.json({ items: [] });
       if (path.endsWith('/rules')) return Response.json(rules);
       const member = path.match(/members\/(\d+)$/)?.[1];
@@ -660,4 +661,19 @@ test('icons: every one has a file and a name Discord takes, and an upload that s
   refuse = () => null;
   await tick(env);
   assert.equal(uploads(), emojiNames.length);
+});
+
+test('what staff do in Discord is in the audit log, and what fails is not', async () => {
+  const log = () => rows('dashboard_log').map((r) => [r.name, r.area, ...JSON.parse(r.fields)]);
+  const staff = { who: MOD, permissions: ALL };
+  await command('ban', { user: OWNER }, staff);
+  assert.deepEqual(log(), []);
+  await command('warn', { user: ANN, reason: 'spam' }, staff);
+  await command('slowmode', { seconds: 5 }, staff);
+  await click('settings-on:levels:1', staff);
+  await click(`case-delete:${ANN}:0`, { ...staff, values: ['1'] });
+  assert.deepEqual(log(), [['user1', 'members', 'Warned x'], ['user1', 'bot', `Set slowmode in <#${CHANNEL}> to 5 s`], ['user1', 'bot', ['on', false, true]], ['user1', 'members', 'Deleted case 1 of x']].map(([, ...rest]) => [`user${MOD.slice(-1)}`, ...rest]));
+  env.db.exec("UPDATE dashboard_log SET at = datetime('now', '-91 days') WHERE area = 'members'");
+  await tick(env);
+  assert.equal(log().length, 2);
 });
