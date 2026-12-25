@@ -4,6 +4,7 @@ import { Accordion } from "@base-ui/react/accordion";
 import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
+import { Mentions } from "@/components/mentions";
 import { Button } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
@@ -128,7 +129,7 @@ function AnswerList({ id }: { id: string }) {
       {data.answers.map(({ name, value }) => (
         <div key={name} className="grid gap-x-16 md:grid-cols-[14rem_1fr]">
           <dt className="font-bold">{name}</dt>
-          <dd className="wrap-anywhere whitespace-pre-wrap">{value}</dd>
+          <dd className="wrap-anywhere whitespace-pre-wrap"><Mentions>{value}</Mentions></dd>
         </div>
       ))}
     </dl>
@@ -187,7 +188,7 @@ function Cases({ user }: { user: string }) {
           {data.cases.map((c) => (
             <li key={c.id}>
               {happened(c)}{c.appeal && <>. <b className="font-bold">{appealed[c.appeal]}</b></>}
-              {c.reason && <span className="block wrap-anywhere text-muted-foreground">{c.reason}</span>}
+              {c.reason && <span className="block wrap-anywhere text-muted-foreground"><Mentions>{c.reason}</Mentions></span>}
             </li>
           ))}
         </ul>

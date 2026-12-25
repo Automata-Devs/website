@@ -113,6 +113,15 @@
   max-width: 34rem;
   text-wrap: pretty;
 }
+/* An "@" or "#" mention. In a text field it lies over the typed text, so nothing here may change how wide the text is. */
+@utility mention {
+  margin-inline: -0.08em -0.04em;
+  padding: 0.05em 0.04em 0.05em 0.08em;
+  border-radius: 0.4em;
+  background: var(--foreground);
+  color: var(--background);
+  box-decoration-break: clone;
+}
 @utility text-link {
   display: inline-flex;
   min-height: 2.75rem;
