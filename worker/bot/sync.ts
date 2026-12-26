@@ -41,7 +41,7 @@ export async function everyone(env: Env): Promise<Member[]> {
 /** What the connection to Discord needs: the events that the dashboard shows and that switched-on features use, and the bot's status. */
 export async function connection(env: Env, s: Settings) {
   const reads = s.tickets.on && s.tickets.ai;
-  const watches = s.security.on && s.security.spam;
+  const watches = s.security.on && (s.security.spam || s.security.ai);
   const intents = (s.levels.on || s.tools.afk || reads || watches ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | intent.server | intent.moderation | intent.rules
     // Discord ends the connection when it isn't allowed, so check first
     | ((reads || watches) && (await contentIntent(env)) ? intent.content : 0)
