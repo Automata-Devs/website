@@ -7,11 +7,11 @@ const hmacKey = (env: Env) => crypto.subtle.importKey('raw', enc.encode(env.SIGN
 
 /** "session" signs someone in on the website. "verify" is the personal link from the button under the rules. One never works as the other. */
 type Kind = 'session' | 'verify';
-type Pass = { id: string; name: string; at: number; kind: Kind };
+type Pass = { id: string; name: string; avatar?: string | null; at: number; kind: Kind };
 
 /** A signed text that says who someone is. Nobody else can make or change one. */
-export async function signPass(env: Env, kind: Kind, user: { id: string; username: string }) {
-  const body = b64(enc.encode(JSON.stringify({ id: user.id, name: user.username, at: Date.now(), kind })));
+export async function signPass(env: Env, kind: Kind, user: { id: string; username: string; avatar?: string | null }) {
+  const body = b64(enc.encode(JSON.stringify({ id: user.id, name: user.username, avatar: user.avatar ?? null, at: Date.now(), kind })));
   return `${body}.${b64(await crypto.subtle.sign('HMAC', await hmacKey(env), enc.encode(body)))}`;
 }
 
