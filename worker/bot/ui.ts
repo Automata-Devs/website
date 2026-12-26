@@ -9,12 +9,12 @@ export type Component = Record<string, unknown>;
 export type Message = { components?: Component[]; flags?: number; allowed_mentions?: object; poll?: object; [other: string]: unknown };
 
 /** Every icon of the website is also an emoji of the bot. scripts/bot-icons.mjs draws them in public/bot. */
-export const emojiNames = Object.keys(icons) as (keyof typeof icons)[];
+export const emojiNames = Object.keys(icons) as IconName[];
 
 /** Raise it after a redraw. The icons then get new names in Discord, so old messages keep the ones they were sent with. */
 const VERSION = 2;
 /** The name in Discord, which takes no hyphens. */
-export const uploadName = (name: string) => `${name.replace('-', '_')}_${VERSION}`;
+export const uploadName = (name: IconName) => `${name.replace('-', '_')}_${VERSION}`;
 
 let ids: Record<string, string> = {};
 export const setEmojis = (saved: Record<string, string>) => { ids = saved; };

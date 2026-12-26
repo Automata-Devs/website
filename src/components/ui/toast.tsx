@@ -28,8 +28,8 @@ export const Toaster = () => (
     closeButton
     style={{ "--width": "24rem", fontFamily: "inherit" } as React.CSSProperties}
     icons={{
-      success: <span className={`${badge} bg-accent text-accent-foreground`}><Icon name="check" className="size-4" /></span>,
-      error: <span className={`${badge} bg-required text-[#1a0000]`}><Icon name="error" className="size-5" /></span>,
+      success: <span className={`${badge} bg-foreground text-background`}><Icon name="check" className="size-4" /></span>,
+      error: <span className={`${badge} bg-required text-[#fdf8ed]`}><Icon name="error" className="size-5" /></span>,
       loading: <span className={badge}><Ring className="size-6" /></span>,
       close: <Icon name="close" className="size-3.5" />,
     }}

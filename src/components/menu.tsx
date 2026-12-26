@@ -42,7 +42,7 @@ export function Menu({ label = "Menu", children }: { label?: string; children: R
 export const MenuGroup = ({ title, beside, children }: { title?: string; beside?: boolean; children: React.ReactNode }) => (
   <div>
     {title && <h2 className="mb-1.5 pl-4 text-base font-normal text-muted-foreground">{title}</h2>}
-    <ul className={`grid gap-1.5 ${beside ? "grid-cols-3 [&_a]:justify-center [&_a]:px-2 [&_a>svg:last-child]:hidden" : ""}`}>{children}</ul>
+    <ul className={`grid gap-1.5 ${beside ? "grid-cols-2" : ""}`}>{children}</ul>
   </div>
 );
 
@@ -55,7 +55,7 @@ export function MenuLink({ href, icon, here, plain, children }: { href: string; 
       <A
         href={href}
         aria-current={(here ?? path === href) ? "page" : undefined}
-        className="group flex min-h-12 items-center gap-3 rounded-2xl bg-card px-4 font-bold transition-[background-color,color,scale] duration-300 ease-glide hover:bg-border active:scale-97 active:duration-100 aria-[current]:bg-accent aria-[current]:text-accent-foreground"
+        className="group flex min-h-12 items-center gap-3 rounded-2xl bg-card px-4 font-bold transition-[background-color,color,scale] duration-300 ease-glide hover:bg-border active:scale-97 active:duration-100 aria-[current]:bg-foreground aria-[current]:text-background"
       >
         {icon && <Icon name={icon} />}
         <span className="grow">{children}</span>

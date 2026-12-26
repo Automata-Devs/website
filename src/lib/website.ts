@@ -25,7 +25,7 @@ export const website = [
   {
     id: "words", area: "website", name: "Texts", about: "The introduction on the home page and the call for staff.", icon: "welcome",
     fields: [
-      { id: "intro", type: "long", label: "Introduction", required: true, max: 200, default: "Automata Devs is a software team and community. We make bots, plugins and apps for Discord, Roblox Studio, Android and the web." },
+      { id: "intro", type: "long", label: "Introduction", required: true, max: 200, default: "We are Automata Devs. We make software for Discord, Roblox Studio, Android and the web." },
       { id: "staffTitle", type: "text", label: "Call for staff, title", required: true, max: 40, default: "Discord staff wanted" },
       { id: "staffText", type: "long", label: "Call for staff, text", hint: "Hidden while staff applications are closed.", required: true, max: 200, default: "Help run a game and software dev community. Volunteer role, unpaid." },
     ],
