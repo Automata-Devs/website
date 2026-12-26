@@ -20,7 +20,14 @@ const find = async (params: PageProps<"/projects/[slug]">["params"]) => {
 
 export async function generateMetadata({ params }: PageProps<"/projects/[slug]">): Promise<Metadata> {
   const project = await find(params);
-  return { title: `${project.name}, ${project.kind}`, description: project.summary };
+  const image = { url: `/og/${project.slug}.png`, width: 1200, height: 630, alt: `Automata Devs. ${project.name}` };
+  return {
+    title: `${project.name}, ${project.kind}`,
+    description: project.summary,
+    // Made by scripts/banners.mjs. Repeats the layout's openGraph and twitter, because a page's own replaces them whole.
+    openGraph: { siteName: "Automata Devs", type: "website", locale: "en_US", url: "./", images: [image] },
+    twitter: { card: "summary_large_image", site: "@AutomataDevs", images: [image] },
+  };
 }
 
 export default async function ProjectPage({ params }: PageProps<"/projects/[slug]">) {

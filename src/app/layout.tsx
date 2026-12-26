@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   description: site.description,
   // "./" is the address of each page itself.
   alternates: { canonical: "./" },
+  // Link previews on Discord, X, WhatsApp, Instagram and the rest. Each page has its own banner: opengraph-image.png next to it, made by scripts/banners.mjs.
+  openGraph: { siteName: site.name, type: "website", locale: "en_US", url: "./" },
+  twitter: { card: "summary_large_image", site: "@AutomataDevs" },
 };
 
 export const viewport: Viewport = { themeColor: "#fdf8ed" };
