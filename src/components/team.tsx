@@ -1,41 +1,18 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { box } from "@/components/ui/field";
+import Link from "next/link";
+import { Icon } from "@/components/icon";
+import { buttonVariants } from "@/components/ui/button";
 import { useMe, useTeam, type Group } from "@/lib/live";
 
 type Person = Group["people"][number];
 
-const problems: Record<string, string> = {
-  text: "Write a message, up to 500 characters.",
-  signin: "Your sign-in has ended. Sign in again, then send it.",
-  closed: "They aren’t taking messages.",
-  busy: "That was too many messages in a short time. Wait a minute.",
-  failed: "We couldn’t send that. Try again.",
-};
-
-/** A card like a Discord profile: who they are, and a message when they allow one. */
+/** A card like a profile on this site: who they are, and a way to talk when they allow it. */
 function PersonCard({ person, role }: { person: Person; role: string }) {
   const me = useMe();
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const [sent, setSent] = useState(false);
   const mine = me.id === person.id;
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (mine || !text.trim()) return setProblem(mine ? undefined : "text");
-    setSending(true);
-    setProblem(undefined);
-    const error = await fetch("/team/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: person.id, text }) })
-      .then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
-    setSending(false);
-    if (error) return setProblem(Object.hasOwn(problems, error) ? error : "failed");
-    setText("");
-    setSent(true);
-  };
+  const chat = `/chat?with=${person.id}`;
   return (
     <Popover.Root>
       <Popover.Trigger className="flex cursor-pointer items-center gap-3 rounded-full border py-1.5 pr-4 pl-1.5 transition-[background-color,scale] duration-300 ease-glide hover:bg-card active:scale-97">
@@ -56,23 +33,19 @@ function PersonCard({ person, role }: { person: Person; role: string }) {
               </div>
             </div>
             <p className="text-base text-muted-foreground">{[role, person.pronouns].filter(Boolean).join(" · ")}</p>
-            {person.messages && (mine || me.name) && (
-              <form onSubmit={send} className="grid gap-3">
-                <label className="font-bold" htmlFor={`note-${person.id}`}>Message</label>
-                <textarea id={`note-${person.id}`} maxLength={500} disabled={mine} value={text} onChange={(e) => { setText(e.target.value); setSent(false); }} placeholder={mine ? "Other people write here." : "They get this on Discord."} className={`${box} min-h-24 text-base disabled:opacity-60`} />
-                {mine
-                  ? <p className="text-base text-muted-foreground">Messages are open. This is what other people can send you.</p>
-                  : (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Button type="submit" disabled={sending}>{sending ? "Sending…" : "Send"}</Button>
-                      <p role="status" className="text-base empty:hidden">{sent && "Sent."}</p>
-                    </div>
-                  )}
-                <p role="alert" className="text-base font-bold empty:hidden">{problem && problems[problem]}</p>
-              </form>
+            {person.messages && !mine && (
+              me.name
+                ? <Link href={chat} className={buttonVariants()}><Icon name="messages" />Message</Link>
+                : <a href={`/login?to=${encodeURIComponent(chat)}`} className={buttonVariants()}><Icon name="messages" />Sign in to message</a>
             )}
-            {person.messages && !mine && !me.name && <a href="/login?to=/about" className="text-link">Sign in to send a message</a>}
-            {mine && !person.messages && <p className="text-base text-muted-foreground">Messages are closed. Open them in <a href="/settings" className="text-link">Settings</a>.</p>}
+            {mine && <Link href="/chat" className={buttonVariants({ variant: "outline" })}><Icon name="messages" />Your chats</Link>}
+            {mine && (
+              <p className="text-base text-muted-foreground">
+                {person.messages
+                  ? "Messages are open. People talk to you on this website, not on Discord."
+                  : <>Messages are closed. Open them in <a href="/settings" className="text-link">Settings</a>.</>}
+              </p>
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -86,7 +59,7 @@ export const Team = () => {
   return groups.length > 0 && (
     <section>
       <h2 className="text-section">The team</h2>
-      <p className="prose mt-4">The people who run the server and the projects. Open someone to see them. A message reaches them on Discord when they allow it.</p>
+      <p className="prose mt-4">The people who run the server and the projects. Open someone to see them. If they allow messages, you can talk with them here on the website.</p>
       <dl className="mt-6 border-b md:mt-8">
         {groups.map(({ role, people }) => (
           <div key={role} className="grid gap-x-16 gap-y-4 border-t py-6 md:grid-cols-2">

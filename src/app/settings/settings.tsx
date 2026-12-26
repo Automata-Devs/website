@@ -178,17 +178,18 @@ export function SettingsPage() {
               <span>{draft.listed ? "Shown" : "Hidden"}</span>
             </label>
           </Line>
-          <Line title="Messages" hint="Off unless you switch it on. Someone on the website can then send you a short note, and our bot delivers it as a Discord DM.">
+          <Line title="Messages" hint="Off unless you switch it on. Someone on the About page can then open a chat with you on this website. It is not sent to Discord.">
             <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-3">
               <input type="checkbox" role="switch" checked={draft.messages} onChange={(e) => set({ messages: e.target.checked })} className={cover} />
               <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
               <span>{draft.messages ? "Open" : "Closed"}</span>
             </label>
+            <p className="mt-3"><Link href="/chat" className="text-link">Your chats</Link></p>
           </Line>
           <div className="grid gap-x-16 gap-y-3 border-t py-6 md:grid-cols-2">
             <div>
               <p className="font-bold">Your data</p>
-              <p className="max-w-[40ch] text-base text-muted-foreground">Ask for a copy of what we store, or have it deleted. That includes these settings.</p>
+              <p className="max-w-[40ch] text-base text-muted-foreground">Ask for a copy of what we store, or have it deleted. That includes these settings and your chats.</p>
             </div>
             <p><Link href="/privacy#your-data" className="text-link">Privacy policy</Link></p>
           </div>

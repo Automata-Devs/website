@@ -6,7 +6,7 @@ import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
 import { everyone, loadEmojis } from './bot/sync.ts';
-import { born, card, message, quote } from './bot/ui.ts';
+import { born, card, message } from './bot/ui.ts';
 import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, onTeam, permission, powers, rank, takeRole, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
 import { typingTag } from './live.ts';
@@ -480,30 +480,4 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=0, must-revalidate' } });
   ctx.waitUntil(cache.put(TEAM_CACHE, answer.clone()));
   return answer;
-}
-
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-
-/** A short note from someone who is signed in, delivered by the bot as a DM. Only if that person switched messages on. */
-export async function teamMessage(request: Request, env: Env & { SUBMIT_LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> } }, me: { id: string; name: string } | null) {
-  if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'failed' }, 403);
-  if (!me) return json({ error: 'signin' }, 401);
-  if (!(await env.SUBMIT_LIMIT.limit({ key: `note:${me.id}` })).success) return json({ error: 'busy' }, 429);
-  if (!(Number(request.headers.get('content-length') ?? NaN) <= 4000)) return json({ error: 'failed' }, 413);
-  const sent = Object(await request.json().catch(() => null)) as { id?: unknown; text?: unknown };
-  const text = typeof sent.text === 'string' ? sent.text.trim() : '';
-  const to = typeof sent.id === 'string' ? sent.id : '';
-  if (!text || text.length > 500) return json({ error: 'text' }, 400);
-  if (!/^\d{17,20}$/.test(to) || to === me.id) return json({ error: 'closed' }, 403);
-  await ready(env);
-  const row = await env.DB.prepare('SELECT messages FROM user_settings WHERE user_id = ?').bind(to).first<{ messages: number }>();
-  if (row?.messages !== 1) return json({ error: 'closed' }, 403);
-  const [guild, member, { access }] = await Promise.all([
-    guildOf(env),
-    memberOf(env, to).catch(() => undefined),
-    readStored(env, [accessFeature] as never),
-  ]);
-  if (!member || (member.user.id !== guild.owner_id && !onTeam(guild, access.staff as string[], member))) return json({ error: 'closed' }, 403);
-  const sentDm = await dm(env, to, message(card('messages', `Message from ${me.name}`, quote(text))));
-  return sentDm ? json({ ok: true }) : json({ error: 'closed' }, 403);
 }

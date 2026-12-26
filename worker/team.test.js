@@ -443,18 +443,40 @@ test('the About page lists staff once, under their highest team role, and nothin
   assert.equal(chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'mod').messages, undefined);
 });
 
-test('a message from the website arrives as a DM only when that person allows it', async () => {
+test('a chat on the website is only with someone who allows it, and it never goes to Discord', async () => {
   await writeStored(env, 'access', { website: [], bot: [], server: [], applications: [], members: [], analytics: [], staff: [ROLE.team] }, { id: WHO.owner });
   members[WHO.mod] = [ROLE.team, ROLE.mod];
   const send = async (cookie, body) => {
     const text = JSON.stringify(body);
-    const response = await call('/team/message', { method: 'POST', cookie, body: text, headers: { origin: site, 'content-length': String(text.length) } });
+    const response = await call('/talk', { method: 'POST', cookie, body: text, headers: { origin: site, 'content-length': String(text.length) } });
     return { status: response.status, ...(await response.json()) };
   };
-  assert.equal((await send('', { id: WHO.mod, text: 'Hello' })).status, 401);
-  assert.equal((await send(await pass('ann'), { id: WHO.mod, text: 'Hello' })).error, 'closed');
-  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(WHO.mod, '', '', 'cream', 'device', 1, 1, 1).run();
-  assert.deepEqual(await send(await pass('ann'), { id: WHO.mod, text: 'Hello' }), { status: 200, ok: true });
-  assert.ok(did('POST', '/users/@me/channels'));
-  assert.equal((await send(await pass('ann'), { id: WHO.mod, text: '   ' })).error, 'text');
+  const read = async (cookie, query = '') => {
+    const response = await call(`/talk${query}`, { cookie });
+    return { status: response.status, ...(await response.json()) };
+  };
+  assert.equal((await send('', { with: WHO.mod, text: 'Hello' })).status, 401);
+  assert.equal((await send(await pass('ann'), { with: WHO.mod, text: 'Hello' })).error, 'closed');
+  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(WHO.mod, 'Mod', 'he/him', 'cream', 'device', 1, 1, 1).run();
+  const hello = await send(await pass('ann'), { with: WHO.mod, text: 'Hello' });
+  assert.equal(hello.ok, true);
+  assert.equal(hello.line.mine, true);
+  assert.equal(calls.some((c) => c.method === 'POST' && c.path.includes('/channels')), false);
+  const seen = await read(await pass('ann'), `?with=${WHO.mod}`);
+  assert.deepEqual(seen.lines.map((line) => line.text), ['Hello']);
+  assert.equal(seen.name, 'Mod');
+  assert.equal(seen.pronouns, 'he/him');
+  assert.equal(seen.open, true);
+  const back = await send(await pass('mod'), { with: WHO.ann, text: 'Hi there' });
+  assert.equal(back.ok, true);
+  const both = await read(await pass('mod'), `?with=${WHO.ann}`);
+  assert.deepEqual(both.lines.map((line) => [line.mine, line.text]), [[false, 'Hello'], [true, 'Hi there']]);
+  const list = await read(await pass('mod'));
+  assert.deepEqual(list.talks.map((talk) => talk.name), ['ann']);
+  assert.equal((await send(await pass('ann'), { with: WHO.mod, text: '   ' })).error, 'text');
+  await env.DB.prepare('UPDATE user_settings SET messages = 0 WHERE user_id = ?').bind(WHO.mod).run();
+  assert.equal((await send(await pass('ann'), { with: WHO.mod, text: 'Again' })).error, 'closed');
+  const kept = await read(await pass('ann'), `?with=${WHO.mod}`);
+  assert.equal(kept.open, false);
+  assert.equal(kept.lines.length, 2);
 });

@@ -42,6 +42,11 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, link TEXT, url TEXT NOT NULL, at INTEGER NOT NULL)',
   // What a person saves on /settings. Gone when they put everything back, or when they ask us to delete their data.
   "CREATE TABLE IF NOT EXISTS user_settings (user_id TEXT PRIMARY KEY, display TEXT NOT NULL DEFAULT '', pronouns TEXT NOT NULL DEFAULT '', look TEXT NOT NULL DEFAULT 'cream', motion TEXT NOT NULL DEFAULT 'device', listed INTEGER NOT NULL DEFAULT 1, messages INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)",
+  // A private chat on the website, between two signed-in people. low and high are their user ids, smaller one first.
+  'CREATE TABLE IF NOT EXISTS talks (id INTEGER PRIMARY KEY AUTOINCREMENT, low TEXT NOT NULL, high TEXT NOT NULL, created_at INTEGER NOT NULL)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS talks_pair ON talks (low, high)',
+  'CREATE TABLE IF NOT EXISTS talk_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, talk_id INTEGER NOT NULL, user_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS talk_lines_talk ON talk_lines (talk_id, id)',
 ];
 
 // Only that it worked is kept, never the promise: a promise of one request can't be awaited in another. When the request that made it was
