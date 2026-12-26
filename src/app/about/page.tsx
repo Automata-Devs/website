@@ -36,7 +36,7 @@ export default function About() {
       <div className="page sections">
         <section>
           <h1 className="rise text-page">We build <br className="max-md:hidden" />the extra parts</h1>
-          <p className="rise prose mt-8 font-serif text-item [--i:2]">
+          <p className="rise prose mt-8 font-sub text-item [--i:2]">
             Automata Devs is a game and software dev community. We make bots, plugins, mods and apps
             for the places people already play, build and talk.
           </p>

@@ -13,7 +13,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Animation  | Plain CSS, in `src/app/globals.css`                                                                  |
 | Icons      | Our own set of 49 plus platform logos, in `src/lib/icons.ts`                           |
 | Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
-| Fonts      | [Mona Sans](https://fontsource.org/fonts/mona-sans) for everything, [Source Serif 4](https://fontsource.org/fonts/source-serif-4) for the sentence under a title, both served from the site itself |
+| Fonts      | [Mona Sans](https://fontsource.org/fonts/mona-sans) for everything, [Hubot Sans](https://fontsource.org/fonts/hubot-sans) for the sentence under a title, both served from the site itself |
 
 ## Run it
 
