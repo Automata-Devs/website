@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Mentions } from "@/components/mentions";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
 import { fileSize } from "@/lib/application";
@@ -148,30 +148,39 @@ function AnswerList({ id }: { id: string }) {
   );
 }
 
-/** Questions to the applicant, sent as the bot, and their answers from their DMs. */
-function Talk({ id, name, can }: { id: string; name: string; can: boolean }) {
+/** The chat with an applicant on its own page: questions sent as the bot, and their answers from their DMs. */
+export function ChatPage({ id }: { id: string }) {
   const { data, error, reload } = useAnswer<Chat>(`/dashboard/applications?chat=${encodeURIComponent(id)}`, "dm");
   const [text, setText] = useState("");
   const { act, busy } = useAct(() => { setText(""); reload(); });
+  const name = data?.name ?? "";
   return (
-    <div className="grid gap-5 border-t pt-6">
-      <h3 className="font-bold">Questions</h3>
-      {!data ? <Waiting error={error} /> : !data.messages.length ? <p className="text-muted-foreground">No questions yet. {name} gets yours as a DM from the bot and can answer there.</p> : (
-        <Glide of={id} as="ul" className="grid gap-3">{data.messages.map((m) => (
-            <li key={m.id} className={`grid max-w-[85%] gap-1 rounded-panel px-4 py-3 ${m.mine ? "justify-self-end border" : "bg-card"}`}>
-              <span className="text-base text-muted-foreground">{m.mine ? "Staff team, as the bot" : name} · {when(m.at)}</span>
-              {m.text && <span className="wrap-anywhere whitespace-pre-wrap"><Mentions>{m.text}</Mentions></span>}
-              {m.files.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-link wrap-anywhere">{f.name}</a>)}
-            </li>
-          ))}</Glide>
+    <section className="grid grid-cols-1 gap-10">
+      <div>
+        <a href="#applications" className="text-link">Back to applications</a>
+        <h1 className="mt-4 text-name wrap-anywhere"><span className="open-line"><span>Chat with {name || "…"}</span></span></h1>
+        <p className="rise mt-3 font-sub text-item [--i:1]">The bot sends your questions as a DM. Their replies show up here.</p>
+      </div>
+      {!data ? <Waiting error={error} /> : (
+        <>
+          {!data.messages.length ? <p className="text-muted-foreground">No questions yet. {name} can answer in their DMs with the bot.</p> : (
+            <Glide of={id} as="ul" className="grid gap-3">{data.messages.map((m) => (
+              <li key={m.id} className={`grid max-w-[85%] gap-1 rounded-panel px-4 py-3 ${m.mine ? "justify-self-end border" : "justify-self-start bg-card"}`}>
+                <span className="text-base text-muted-foreground">{m.mine ? "Staff team, as the bot" : name} · {when(m.at)}</span>
+                {m.text && <span className="wrap-anywhere whitespace-pre-wrap"><Mentions>{m.text}</Mentions></span>}
+                {m.files.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-link wrap-anywhere">{f.name}</a>)}
+              </li>
+            ))}</Glide>
+          )}
+          {data.can ? (
+            <div className="grid gap-3 border-t pt-6">
+              <Reason title="Ask a question" value={text} max={1500} hint={`The bot sends it to ${name} as a DM.`} onChange={setText} />
+              <div><Button type="button" disabled={busy || !text.trim()} onClick={() => act({ do: "ask", application: id, text })}>Send</Button></div>
+            </div>
+          ) : <p className="text-muted-foreground">You need the Manage Server permission in Discord to ask questions.</p>}
+        </>
       )}
-      {can && (
-        <div className="grid gap-3">
-          <Reason title="Ask a question" value={text} max={1500} hint={`The bot sends it to ${name} as a DM. Their reply appears here.`} onChange={setText} />
-          <div><Button type="button" disabled={busy || !text.trim()} onClick={() => act({ do: "ask", application: id, text })}>Send</Button></div>
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -189,7 +198,7 @@ export function ApplicationsPage({ server }: { server: Server }) {
           <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
             <AnswerList id={a.id} />
-            <Talk id={a.id} name={a.name} can={can.decide} />
+            <div><a href={`#chat=${encodeURIComponent(a.id)}`} className={buttonVariants({ variant: "outline" })}><Icon name="messages" />Chat with {a.name}</a></div>
             <Decide application={a} can={can} give={give} server={server} done={reload} />
             {can.decide && <Remove application={a} done={reload} />}
           </Item>

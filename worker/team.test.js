@@ -205,8 +205,11 @@ test('staff ask an applicant questions as the bot and see the answers from their
     { id: at(1000), author: { id: BOT }, content: 'We’ve received your application', components: [] },
     { id: at(-3600e3), author: { id: WHO.ann }, content: 'Old message' },
   ];
-  assert.equal((await see('helper', 'applications?chat=a')).status, 200);
-  const { messages } = await see('owner', 'applications?chat=a');
+  const helper = await see('helper', 'applications?chat=a');
+  assert.equal(helper.can, false);
+  const { messages, name, can } = await see('owner', 'applications?chat=a');
+  assert.equal(name, 'ann');
+  assert.equal(can, true);
   assert.deepEqual(messages.map(({ mine, text, files }) => ({ mine, text, files })), [
     { mine: true, text: 'Why us?', files: [] },
     { mine: false, text: 'I like bots', files: [{ name: 'bot.png', url: 'https://cdn.discordapp.com/bot.png' }] },

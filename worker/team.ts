@@ -110,7 +110,7 @@ const applicantOf = async (env: Env, id: string) => {
 };
 
 /** The questions sent from the dashboard and what the applicant wrote to the bot since applying. Only Discord has them, never the database. */
-export async function chatOf(env: Env, id: string): Promise<Chat> {
+export async function chatOf(env: Env, who: Asker, id: string): Promise<Chat> {
   const row = await applicantOf(env, id);
   const { id: channel } = await discord<{ id: string }>(env, 'POST', '/users/@me/channels', { recipient_id: row.user_id });
   const since = BigInt(Date.parse(`${row.created_at.replace(' ', 'T')}Z`) - 1420070400000) << 22n;
@@ -125,7 +125,8 @@ export async function chatOf(env: Env, id: string): Promise<Chat> {
       const mine = m.author.id === env.DISCORD_CLIENT_ID, text = m.content ?? '';
       return { id: m.id, mine, text: mine ? text.slice(ASKED.length + 1, -REPLY.length - 1) : text, at: m.timestamp ?? new Date(born(m.id)).toISOString(), files: (m.attachments ?? []).map(({ filename, url }) => ({ name: filename, url })) };
     });
-  return { messages };
+  const name = (await namesOf(env, [row.user_id])).get(row.user_id)!;
+  return named(env, who.member, { name, can: can(who)(permission.server), messages });
 }
 
 /** Sends the applicant a question in their DMs, as the bot. */
