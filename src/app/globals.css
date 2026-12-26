@@ -380,12 +380,10 @@
     scrollbar-color: color-mix(in srgb, var(--foreground) 35%, transparent) transparent;
   }
   /* Only once the page's own bar is running, so without scripts the usual one stays. */
-  @media (hover: hover) and (pointer: fine) {
-    html[data-scrollbar] {
-      scrollbar-width: none;
-      &::-webkit-scrollbar {
-        display: none;
-      }
+  html[data-scrollbar] {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
     }
   }
 }
@@ -394,9 +392,16 @@
   inset: 0.25rem 0.125rem 0.25rem auto;
   z-index: 60;
   width: 0.875rem;
-  /* Phones, and the page under the open menu, keep things as they are. */
+  /* On touch screens only the pill takes a finger, so taps near the edge still reach the page. */
   @media not ((hover: hover) and (pointer: fine)) {
-    display: none;
+    pointer-events: none;
+    & > div {
+      pointer-events: auto;
+      touch-action: none;
+    }
+    &:not([data-awake]) > div {
+      pointer-events: none;
+    }
   }
   html:has(.menu[open]) & {
     display: none;
@@ -407,7 +412,8 @@
   & > div {
     position: absolute;
     top: 0;
-    right: 0.1875rem;
+    /* It slides in from the edge when the page moves, and back out when it rests. */
+    right: -0.5rem;
     width: 0.375rem;
     border-radius: 999px;
     /* Ink with a cream edge, so it shows on the cream pages and on the dark bands alike. */
@@ -419,6 +425,7 @@
   }
   &[data-awake] > div, &:hover > div {
     opacity: 0.55;
+    right: 0.1875rem;
   }
   &:hover > div, &[data-drag] > div {
     opacity: 0.9;
