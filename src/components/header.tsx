@@ -39,6 +39,7 @@ export function Header() {
           <MenuGroup beside>
             <MenuLink href="/impressum">Impressum</MenuLink>
             <MenuLink href="/privacy">Privacy</MenuLink>
+            <MenuLink href="/terms">Terms</MenuLink>
           </MenuGroup>
         </Menu>
       </div>
