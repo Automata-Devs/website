@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
+import { Search } from "@/components/search";
 import { useMe } from "@/lib/live";
 
 export function Header() {
@@ -13,11 +14,12 @@ export function Header() {
   const back = path === "/staff/form" ? "/staff" : path;
   return (
     <header className="header-line sticky top-0 z-40 bg-background [view-transition-name:header]">
-      <div className="page flex h-18 items-center justify-between gap-4 md:h-20">
+      <div className="page flex h-18 items-center justify-between gap-2 md:h-20">
         <Link href="/" aria-label="Automata Devs, home" className="group flex min-h-11 items-center gap-3 font-bold">
           <Logo className="w-12 transition-[rotate] duration-350 ease-glide group-hover:-rotate-8" />
           <span className="hidden sm:block">Automata Devs</span>
         </Link>
+        <Search />
         <Menu>
           <MenuGroup>
             <MenuLink href="/" icon="home">Home</MenuLink>
