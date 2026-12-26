@@ -57,6 +57,7 @@ const pages = [
   { dir: "verify", title: "Verify", line: "Show that you are a person to get into the server.", art: big("shield") + star },
   { dir: "status", title: "Status", line: "Is the website or the bot down right now?", art: big("pending") + star },
   { dir: "news", title: "News", line: "Announcements and new releases.", art: big("event") + star },
+  { dir: "terms", title: "Terms", line: "The rules for the website, the staff application and appeals.", art: big("check") + star },
   { dir: "dashboard", title: "Staff dashboard", line: "Where staff run the website, the bot and the server.", art: big("crown") + star, dark: true },
 ];
 
