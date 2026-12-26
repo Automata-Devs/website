@@ -94,7 +94,8 @@ export type Application = { id: string; user: string; name: string; at: string; 
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
 export type Answers = { answers: { name: string; value: string }[] | null; files: { name: string; size: number; url: string }[] };
 /** What GET /dashboard/applications?chat= answers: the questions staff sent as the bot, and the applicant's DMs to the bot since they applied. Oldest first. */
-export type Chat = { name: string; can: boolean; messages: { id: string; mine: boolean; text: string; at: string; files: { name: string; url: string }[] }[] };
+/** `event` marks the bot's note that staff closed or opened the chat again. The newest one decides whether it is closed. */
+export type Chat = { name: string; decision: string | null; can: boolean; closed: boolean; messages: { id: string; mine: boolean; event?: "closed" | "opened"; text: string; at: string; files: { name: string; url: string }[] }[] };
 
 export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
 /** What GET /dashboard/analytics answers. Oldest day first. */
@@ -112,6 +113,12 @@ export type Action =
   | { do: "remove"; application: string }
   /** Sends the applicant a question as the bot. */
   | { do: "ask"; application: string; text: string }
+  /** Closes the chat with an applicant, or opens it again. The bot tells them in their DMs. */
+  | { do: "close" | "open"; application: string }
+  /** Deletes a question the staff sent, in the applicant's DMs too. */
+  | { do: "unsend"; application: string; message: string }
+  /** Shows "typing…" in the applicant's DMs for about 10 seconds. Not in the audit log. */
+  | { do: "typing"; application: string }
   | { do: "appeal"; appeal: number; accept: boolean; reason?: string }
   | { do: "leave"; leave: number; approve: boolean; reason?: string }
   | { do: "warn" | "timeout" | "untimeout" | "kick" | "unban"; user: string; minutes?: number; reason?: string }

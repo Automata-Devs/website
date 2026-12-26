@@ -118,7 +118,8 @@ async function handle(env, sent, me) {
   if (error) return json({ error }, status);
   const done = await perform(env, asker, Object(sent), areas);
   if (done.error) return json({ error: done.error }, done.status ?? 400);
-  await audit(env, asker.member.user, done.log.area, done.log.feature, done.log.field);
+  // Typing in a chat is no change
+  if (done.log) await audit(env, asker.member.user, done.log.area, done.log.feature, done.log.field);
   return json({ ok: true, text: done.text });
 }
 

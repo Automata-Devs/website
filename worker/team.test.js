@@ -40,6 +40,7 @@ beforeEach(async () => {
       if (path.startsWith('/users/')) return Response.json({ id: path.slice(7), username: nameOf(path.slice(7)) });
       if (path === `/channels/${STAFF}/messages`) return Response.json(posts);
       if (path === `/channels/${id(99)}/messages`) return Response.json(dms);
+      if (path.startsWith(`/channels/${id(99)}/messages/`)) { const m = dms.find((d) => d.id === path.split('/').at(-1)); return m ? Response.json(m) : Response.json({}, { status: 404 }); }
       if (path === `/guilds/${G}`) return Response.json({ id: G, name: 'Server', owner_id: WHO.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
         { id: G, name: '@everyone', permissions: '0', position: 0 }, { id: ROLE.helper, name: 'Helper', permissions: '0', position: 1 },
         { id: ROLE.mod, name: 'Moderator', permissions: String((1n << 1n) | (1n << 28n) | (1n << 40n)), position: 5 }, { id: ROLE.bot, name: 'Bot', permissions: '0', position: 8, managed: true },
@@ -215,6 +216,33 @@ test('staff ask an applicant questions as the bot and see the answers from their
     { mine: false, text: 'I like bots', files: [{ name: 'bot.png', url: 'https://cdn.discordapp.com/bot.png' }] },
   ]);
   assert.ok(env.db.prepare("SELECT 1 FROM dashboard_log WHERE fields LIKE '%Asked ann a question%'").get());
+
+  // Typing shows in Discord, not in the log
+  const logged = env.db.prepare('SELECT count(*) AS n FROM dashboard_log').get().n;
+  assert.equal((await act('owner', { do: 'typing', application: 'a' })).ok, true);
+  assert.ok(did('POST', `/channels/${id(99)}/typing`));
+  assert.equal(env.db.prepare('SELECT count(*) AS n FROM dashboard_log').get().n, logged);
+
+  // Only a question from the dashboard can be taken back
+  const [, question, card] = dms.map((m) => m.id);
+  assert.match((await act('owner', { do: 'unsend', application: 'a', message: card })).error, /already gone/);
+  const back = await act('owner', { do: 'unsend', application: 'a', message: question });
+  assert.equal(back.text, 'Taken back. They no longer see it.');
+  assert.ok(did('DELETE', `/channels/${id(99)}/messages/${question}`));
+
+  // Closing tells them, and nobody can ask until it is open again
+  assert.match((await act('owner', { do: 'close', application: 'a' })).text, /^Closed/);
+  const note = calls.findLast((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`).body.content;
+  const shut = at(4000);
+  dms.unshift({ id: shut, author: { id: BOT }, content: note });
+  const closed = await see('owner', 'applications?chat=a');
+  assert.equal(closed.closed, true);
+  assert.deepEqual(closed.messages.at(-1), { id: shut, mine: true, event: 'closed', text: '', at: closed.messages.at(-1).at, files: [] });
+  assert.match((await act('owner', { do: 'ask', application: 'a', text: 'One more?' })).error, /closed/);
+  await act('owner', { do: 'open', application: 'a' });
+  dms.unshift({ id: at(5000), author: { id: BOT }, content: calls.findLast((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`).body.content });
+  assert.equal((await see('owner', 'applications?chat=a')).closed, false);
+  assert.equal((await act('owner', { do: 'ask', application: 'a', text: 'One more?' })).text, 'Sent. Their answer shows up here.');
 });
 
 test('removing an application deletes it, takes the role back and lets them apply again', async () => {
