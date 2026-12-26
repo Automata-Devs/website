@@ -16,7 +16,7 @@ export type Clause = { id?: string; title: string; body: React.ReactNode };
 export const LegalPage = ({ title, clauses }: { title: string; clauses: Clause[] }) => (
   <div className="page sections">
     <section>
-      <h1 className="rise text-page">{title}</h1>
+      <h1 className="rise open-rule py-1 pl-6 text-page md:pl-10">{title}</h1>
       <div className="mt-6 border-b md:mt-8">
         {clauses.map(({ id, title, body }) => (
           <section key={title} id={id} className="reveal grid gap-x-16 gap-y-2 border-t py-6 md:grid-cols-[1fr_2fr] md:py-8">

@@ -4,6 +4,7 @@ import { SiteLink, Words } from "@/components/live";
 import { Opening } from "@/components/opening";
 import { OpeningLogo } from "@/components/opening-logo";
 import { ProjectList } from "@/components/project-list";
+import { Releases } from "@/components/releases";
 import { StaffWanted } from "@/components/staff-wanted";
 import { buttonVariants } from "@/components/ui/button";
 import { site } from "@/lib/site";
@@ -26,7 +27,12 @@ export default function Home() {
       <div className="page sections">
         <Opening
           title={["Bots,", "plugins,", "mods"]}
-          figure={<OpeningLogo className="w-1/2 md:row-span-2 md:w-full" />}
+          figure={
+            <div className="relative grid aspect-square w-3/5 place-items-center justify-self-center md:w-full">
+              <div className="open-icon absolute inset-[4%] rounded-full bg-card" />
+              <OpeningLogo className="relative w-4/5 translate-x-[4%]" />
+            </div>
+          }
           text={<p><Words name="intro" /></p>}
           actions={
             <>
@@ -37,9 +43,11 @@ export default function Home() {
         />
 
         <section id="projects">
-          <h2 className="reveal text-section">Projects</h2>
+          <h2 className="reveal title-rule text-section">Projects</h2>
           <ProjectList />
         </section>
+
+        <Releases />
       </div>
 
       <StaffWanted />
