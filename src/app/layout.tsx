@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Chrome } from "@/components/chrome";
+import { Scrollbar } from "@/components/scrollbar";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <style>{"@layer theme { .fold { content-visibility: visible !important; display: block !important; height: auto !important } }"}</style>
         </noscript>
         <Chrome>{children}</Chrome>
+        <Scrollbar />
       </body>
     </html>
   );
