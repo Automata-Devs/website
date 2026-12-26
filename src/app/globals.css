@@ -373,46 +373,48 @@
   }
 }
 
-/* Scrollbars. The page has its own (src/components/scrollbar.tsx); every inner list gets a slim one in the house colours. */
+/* Scrollbars: every one on the site is drawn by src/components/scrollbar.tsx. */
 @layer base {
+  /* Until that runs, and without scripts, the usual ones stay, in the house colours. */
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--foreground) 35%, transparent) transparent;
   }
-  /* Only once the page's own bar is running, so without scripts the usual one stays. */
-  html[data-scrollbar] {
+  html[data-scrollbar], html[data-scrollbar] * {
     scrollbar-width: none;
-    &::-webkit-scrollbar {
-      display: none;
-    }
   }
-}
-@utility page-scrollbar {
-  position: fixed;
-  inset: 0.25rem 0.125rem 0.25rem auto;
-  z-index: 60;
-  width: 0.875rem;
-  /* On touch screens only the pill takes a finger, so taps near the edge still reach the page. */
-  @media not ((hover: hover) and (pointer: fine)) {
-    pointer-events: none;
-    & > div {
-      pointer-events: auto;
-      touch-action: none;
-    }
-    &:not([data-awake]) > div {
-      pointer-events: none;
-    }
-  }
-  html:has(.menu[open]) & {
+  html[data-scrollbar] ::-webkit-scrollbar {
     display: none;
   }
-  &[hidden] {
+}
+@utility scrollbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 60;
+  width: 0.875rem;
+  height: 100%;
+  /* Only the pill takes the pointer, so clicks and taps near an edge still reach what is under it. The page's own track can be clicked with a mouse. */
+  pointer-events: none;
+  & > div {
+    pointer-events: auto;
+    touch-action: none;
+  }
+  &:not([data-awake]):not(:hover) > div {
+    pointer-events: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &[data-page] {
+      pointer-events: auto;
+    }
+  }
+  html:has(.menu[open]) &[data-page], &[hidden] {
     display: none;
   }
   & > div {
     position: absolute;
     top: 0;
-    /* It slides in from the edge when the page moves, and back out when it rests. */
+    /* It slides in from the edge when things move, and back out when they rest. */
     right: -0.5rem;
     width: 0.375rem;
     border-radius: 999px;
@@ -421,6 +423,7 @@
     box-shadow: 0 0 0 1.5px #fdf8ed;
     opacity: 0;
     cursor: grab;
+    will-change: transform;
     transition: opacity 0.5s var(--ease-glide), width 0.35s var(--ease-glide), right 0.35s var(--ease-glide);
   }
   &[data-awake] > div, &:hover > div {

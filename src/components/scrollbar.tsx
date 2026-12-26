@@ -1,109 +1,199 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+
+/** The page, or a box that scrolls on its own (a list, the chat, a dropdown, the menu, a text field). */
+type Bar = {
+  el: Element;
+  page: boolean;
+  track: HTMLDivElement;
+  pill: HTMLDivElement;
+  last: number; // scroll position at the last frame, to feel the speed
+  x: number; // where a box's track is moved to
+  y: number;
+  stretch: number;
+  idle: number;
+  drag: { y: number; top: number } | null;
+};
 
 /**
- * The page's own scrollbar: a slim pill that glides after the page, widens under the pointer, can be dragged,
- * and fades away when the page stands still. On phones it shows while scrolling and can be dragged with a finger.
- * Keyboard and screen readers scroll the page as always, so this stays out of their way.
+ * Every scrollbar on the site is this one: a slim ink pill with a cream edge that follows the scroll exactly,
+ * stretches with the speed and springs back, slides in from the edge while things move, widens under the
+ * pointer, can be dragged (with a finger too), and slides away when everything rests.
+ * Keyboard, wheel and screen readers scroll as always; this only draws and drags.
  */
 export function Scrollbar() {
-  const track = useRef<HTMLDivElement>(null);
-  const thumb = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
-    const bar = track.current!;
-    const pill = thumb.current!;
     const root = document.documentElement;
     const still = matchMedia("(prefers-reduced-motion: reduce)");
-    let shown = 0; // where the pill is drawn, in px from the top
+    const bars = new Map<Element, Bar>();
+    const moving = new Set<Bar>();
     let frame = 0;
-    let idle = 0;
-    let drag: { y: number; top: number } | null = null;
 
-    const size = () => {
-      const view = innerHeight;
-      const full = root.scrollHeight;
-      const height = Math.max(40, (view / full) * view);
-      return { view, full, height, room: view - height, scroll: full - view };
+    const scrolls = (el: Element) => {
+      if (el.scrollHeight <= el.clientHeight + 1) return false;
+      const y = getComputedStyle(el).overflowY;
+      return y === "auto" || y === "scroll";
     };
-    const target = () => {
-      const s = size();
-      return s.scroll > 0 ? (scrollY / s.scroll) * s.room : 0;
-    };
-    const draw = () => {
-      const s = size();
-      bar.hidden = s.scroll <= 1;
-      pill.style.height = `${s.height}px`;
-      const goal = target();
-      // The pill eases after the page; it lands at once when motion is turned down or while dragging.
-      shown = still.matches || drag ? goal : shown + (goal - shown) * 0.22;
-      if (Math.abs(goal - shown) < 0.3) shown = goal;
-      // While it catches up, the pill stretches towards where it is going, and springs back as it lands.
-      const gap = goal - shown;
-      pill.style.transformOrigin = gap < 0 ? "bottom" : "top";
-      pill.style.scale = `1 ${1 + Math.min(Math.abs(gap) / s.height, 0.45)}`;
-      pill.style.translate = `0 ${shown}px`;
-      frame = shown === goal ? 0 : requestAnimationFrame(draw);
-    };
-    const wake = () => {
-      bar.dataset.awake = "";
-      clearTimeout(idle);
-      idle = window.setTimeout(() => !drag && delete bar.dataset.awake, 1100);
-      if (!frame) frame = requestAnimationFrame(draw);
+    /** The nearest thing that scrolls from here up; the page if nothing closer does. */
+    const find = (node: EventTarget | null): Element => {
+      for (let el = node instanceof Element ? node : null; el && el !== document.body && el !== root; el = el.parentElement) {
+        if (scrolls(el)) return el;
+      }
+      return root;
     };
 
-    const down = (e: PointerEvent) => {
+    const measure = (bar: Bar) => {
+      const { el, page } = bar;
+      const box = page ? { top: 0, right: innerWidth, height: innerHeight } : el.getBoundingClientRect();
+      const top = page ? scrollY : el.scrollTop;
+      const full = el.scrollHeight;
+      const view = page ? innerHeight : el.clientHeight;
+      const length = Math.max(page ? 40 : 24, (view / full) * box.height);
+      const room = box.height - length;
+      const scroll = full - view;
+      return { box, top, length, room, scroll };
+    };
+
+    const draw = (bar: Bar) => {
+      const m = measure(bar);
+      const { track, pill } = bar;
+      if (m.scroll <= 1 || !bar.el.isConnected) {
+        track.hidden = true;
+        return false;
+      }
+      track.hidden = false;
+      if (!bar.page) {
+        // A box moves with the page, so its track goes where the box is now. Where the track really sits is
+        // measured, so it also lands right inside the menu, which counts from its own corner.
+        const at = bar.track.getBoundingClientRect();
+        bar.x += m.box.right - at.right;
+        bar.y += m.box.top - at.top;
+        track.style.transform = `translate(${bar.x}px, ${bar.y}px)`;
+        track.style.height = `${m.box.height}px`;
+      }
+      // The faster it goes, the longer it gets; it springs back on its own.
+      const speed = Math.abs(m.top - bar.last);
+      bar.last = m.top;
+      bar.stretch = still.matches || bar.drag ? 1 : Math.max(1 + Math.min(speed / 120, 0.4), 1 + (bar.stretch - 1) * 0.82);
+      if (bar.stretch < 1.004) bar.stretch = 1;
+      const y = m.scroll > 0 ? (m.top / m.scroll) * m.room : 0;
+      pill.style.height = `${m.length}px`;
+      pill.style.transformOrigin = y > m.room / 2 ? "bottom" : "top";
+      pill.style.transform = `translateY(${y}px) scaleY(${bar.stretch})`;
+      return bar.stretch !== 1;
+    };
+
+    const tick = () => {
+      frame = 0;
+      for (const bar of moving) if (!draw(bar)) moving.delete(bar);
+      if (moving.size) frame = requestAnimationFrame(tick);
+    };
+    const wake = (bar: Bar) => {
+      bar.track.dataset.awake = "";
+      clearTimeout(bar.idle);
+      bar.idle = window.setTimeout(() => {
+        if (bar.drag) return;
+        delete bar.track.dataset.awake;
+        if (!bar.el.isConnected) forget(bar);
+      }, 1100);
+      redraw(bar);
+    };
+    const redraw = (bar: Bar) => {
+      moving.add(bar);
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+
+    const make = (el: Element): Bar => {
+      const old = bars.get(el);
+      if (old) return old;
+      const track = document.createElement("div");
+      const pill = document.createElement("div");
+      track.className = "scrollbar";
+      track.ariaHidden = "true";
+      track.append(pill);
+      // A dialog sits above everything else, so its bar has to live inside it.
+      (el.closest("dialog") ?? document.body).append(track);
+      const bar: Bar = { el, page: el === root, track, pill, last: 0, x: 0, y: 0, stretch: 1, idle: 0, drag: null };
+      if (bar.page) track.dataset.page = "";
+      bar.last = measure(bar).top;
+      track.addEventListener("pointerdown", (e) => down(bar, e));
+      pill.addEventListener("pointermove", (e) => move(bar, e));
+      pill.addEventListener("pointerup", () => up(bar));
+      pill.addEventListener("pointercancel", () => up(bar));
+      bars.set(el, bar);
+      return bar;
+    };
+    const forget = (bar: Bar) => {
+      bar.track.remove();
+      bars.delete(bar.el);
+      moving.delete(bar);
+    };
+
+    const go = (bar: Bar, top: number, smooth: boolean) => {
+      const m = measure(bar);
+      const to = (Math.min(Math.max(top, 0), m.room) / m.room) * m.scroll;
+      (bar.page ? window : bar.el).scrollTo({ top: to, behavior: smooth && !still.matches ? "smooth" : "instant" });
+    };
+    const down = (bar: Bar, e: PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      const s = size();
-      if (e.target !== pill) {
-        // A click on the track takes the page there, with the pill centred under the pointer.
-        const top = Math.min(Math.max(e.clientY - s.height / 2, 0), s.room);
-        scrollTo({ top: (top / s.room) * s.scroll, behavior: still.matches ? "instant" : "smooth" });
+      e.stopPropagation();
+      const m = measure(bar);
+      if (e.target !== bar.pill) {
+        // A click on the track takes it there, with the pill centred under the pointer.
+        const offset = bar.track.getBoundingClientRect().top;
+        go(bar, e.clientY - offset - m.length / 2, true);
         return;
       }
-      drag = { y: e.clientY, top: target() };
-      bar.dataset.drag = "";
-      pill.setPointerCapture(e.pointerId);
+      bar.drag = { y: e.clientY, top: m.scroll > 0 ? (m.top / m.scroll) * m.room : 0 };
+      bar.track.dataset.drag = "";
+      bar.pill.setPointerCapture(e.pointerId);
     };
-    const move = (e: PointerEvent) => {
-      if (!drag) return;
-      const s = size();
-      const top = Math.min(Math.max(drag.top + e.clientY - drag.y, 0), s.room);
-      scrollTo({ top: (top / s.room) * s.scroll, behavior: "instant" });
+    const move = (bar: Bar, e: PointerEvent) => {
+      if (bar.drag) go(bar, bar.drag.top + e.clientY - bar.drag.y, false);
     };
-    const up = () => {
-      drag = null;
-      delete bar.dataset.drag;
-      wake();
+    const up = (bar: Bar) => {
+      bar.drag = null;
+      delete bar.track.dataset.drag;
+      wake(bar);
     };
 
-    const grow = new ResizeObserver(wake);
+    const onScroll = (e: Event) => {
+      const el = e.target === document ? root : (e.target as Element);
+      wake(make(el));
+      // Boxes that are showing move with the page, so they follow along.
+      if (el === root) for (const bar of bars.values()) if (!bar.page && bar.track.dataset.awake !== undefined) wake(bar);
+    };
+    // With a mouse, a box shows its bar as soon as the pointer is over it, so people see it scrolls.
+    const onOver = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const el = find(e.target);
+      if (el !== root) wake(make(el));
+    };
+    const onResize = () => bars.forEach(redraw);
+
+    const page = make(root);
+    const grow = new ResizeObserver(() => redraw(page));
     grow.observe(document.body);
-    addEventListener("scroll", wake, { passive: true });
-    addEventListener("resize", wake);
-    bar.addEventListener("pointerdown", down);
-    pill.addEventListener("pointermove", move);
-    pill.addEventListener("pointerup", up);
-    pill.addEventListener("pointercancel", up);
+    addEventListener("scroll", onScroll, { capture: true, passive: true });
+    addEventListener("pointerover", onOver, { passive: true });
+    addEventListener("resize", onResize);
     root.dataset.scrollbar = "";
-    shown = target();
-    draw();
+    draw(page);
     return () => {
       delete root.dataset.scrollbar;
       grow.disconnect();
-      removeEventListener("scroll", wake);
-      removeEventListener("resize", wake);
-      bar.removeEventListener("pointerdown", down);
+      removeEventListener("scroll", onScroll, { capture: true });
+      removeEventListener("pointerover", onOver);
+      removeEventListener("resize", onResize);
       cancelAnimationFrame(frame);
-      clearTimeout(idle);
+      bars.forEach((bar) => {
+        clearTimeout(bar.idle);
+        bar.track.remove();
+      });
     };
   }, []);
 
-  return (
-    <div ref={track} aria-hidden className="page-scrollbar">
-      <div ref={thumb} />
-    </div>
-  );
+  return null;
 }
