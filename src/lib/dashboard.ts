@@ -94,8 +94,21 @@ export type Application = { id: string; user: string; name: string; at: string; 
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
 export type Answers = { answers: { name: string; value: string }[] | null; files: { name: string; size: number; url: string }[] };
 /** What GET /dashboard/applications?chat= answers: the questions staff sent as the bot, and the applicant's DMs to the bot since they applied. Oldest first. */
-/** `event` marks the bot's note that staff closed or opened the chat again. The newest one decides whether it is closed. */
-export type Chat = { name: string; decision: string | null; can: boolean; closed: boolean; messages: { id: string; mine: boolean; event?: "closed" | "opened"; text: string; at: string; files: { name: string; url: string }[] }[] };
+/** One message in the chat with an applicant. `event` marks the bot's note that staff closed or opened the chat again. */
+export type ChatMessage = {
+  id: string; mine: boolean; event?: "closed" | "opened"; text: string; at: string; edited?: boolean;
+  files: { name: string; url: string; image: boolean }[];
+  reply?: { id: string; mine: boolean; text: string };
+  reactions: { emoji: string; count: number; me: boolean }[];
+  /** The staff member who sent a question. */
+  by?: string;
+  /** On the note that closed the chat: who closed it, and the applicant's rating of 1 to 5. */
+  closed?: { by: string; rating: number | null };
+};
+/** The newest note decides whether the chat is closed. `faces` are Discord's pictures of the bot and the applicant. */
+/** `typing` is the tag in the news when they type. */
+export type Chat = { name: string; typing: string; faces: { me: string; them: string }; decision: string | null; can: boolean; closed: boolean; messages: ChatMessage[] };
+export const reactions = ["👍", "❤️", "😂", "👀", "✅", "🎉"];
 
 export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
 /** What GET /dashboard/analytics answers. Oldest day first. */
@@ -112,7 +125,11 @@ export type Action =
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }
   /** Sends the applicant a question as the bot. */
-  | { do: "ask"; application: string; text: string }
+  | { do: "ask"; application: string; text: string; reply?: string }
+  /** Changes the text of a question the staff sent. */
+  | { do: "edit"; application: string; message: string; text: string }
+  /** Adds or removes the bot's reaction. Not in the audit log. */
+  | { do: "react"; application: string; message: string; emoji: string; on: boolean }
   /** Closes the chat with an applicant, or opens it again. The bot tells them in their DMs. */
   | { do: "close" | "open"; application: string }
   /** Deletes a question the staff sent, in the applicant's DMs too. */

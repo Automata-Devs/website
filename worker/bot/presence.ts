@@ -2,7 +2,7 @@ import type { DurableObjectState, WebSocket as Socket } from '@cloudflare/worker
 import type { Settings } from '../../src/lib/settings.ts';
 import { guildOf } from '../discord.ts';
 import type { Env } from '../env.ts';
-import { watch, type News } from '../live.ts';
+import { typingTag, watch, type News } from '../live.ts';
 import { readSettings } from '../settings.ts';
 import { isOn, parts } from './parts.ts';
 import { loadEmojis, type Connection } from './sync.ts';
@@ -166,7 +166,8 @@ export class Presence {
     } else if (t) {
       if (seen.test(t) && (d?.guild_id ?? d?.id) === this.env.GUILD_ID) this.tell('change');
       // An applicant who answers a question from the dashboard
-      if (t === 'MESSAGE_CREATE' && !d?.guild_id && !d?.author?.bot) this.tell('dm');
+      if (t.startsWith('MESSAGE_') && !d?.guild_id) this.tell('dm');
+      if (t === 'TYPING_START' && !d?.guild_id && d?.user_id) this.tell(`typing:${await typingTag(this.env, d.user_id)}`);
       if (d?.guild_id === this.env.GUILD_ID) await this.hear(t, d);
     }
   }

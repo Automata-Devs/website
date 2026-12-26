@@ -26,7 +26,8 @@ import { LeavePage } from "./leave";
 import { MyLeavePage } from "./my-leave";
 import { Swap } from "./motion";
 import { Now, Overview } from "./overview";
-import { ApplicationsPage, ChatPage, MembersPage } from "./people";
+import { ChatPage } from "./chat";
+import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 

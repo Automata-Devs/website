@@ -194,7 +194,7 @@ test('settings: welcome switches on the event Discord needs, and says so when it
   refuse = () => null;
   assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
   assert.equal(flags & (1 << 15), 1 << 15);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 12) | (1 << 15) | (1 << 20)); // the dashboard shows the server and DMs to the bot, and away messages and protection are on by default
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 20)); // the dashboard shows the server and DMs to the bot, and away messages and protection are on by default
 });
 
 test('server settings change only what is different, and AutoMod follows its form', async () => {
@@ -882,7 +882,7 @@ test('every 15 minutes: commands and icons go to Discord only when they change',
   await settings('levels', { on: true });
   await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 2);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 12) | (1 << 15) | (1 << 20));
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 20));
 });
 
 test('old data goes away, as the privacy policy says', async () => {
@@ -1290,4 +1290,21 @@ test('the same text in four channels is spam, and the AI removes bait from new m
   await say(13, 'old member here', { member: { roles: [], joined_at: '2020-01-01T00:00:00Z' } });
   assert.equal(timeouts().length, 2);
   assert.equal(calls.filter((c) => c.method === 'AI').length, 3);
+});
+
+test('an applicant rates a closed chat once, from the buttons in their DMs', async () => {
+  await ready(env);
+  env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('c', '${ANN}')`);
+  env.db.exec(`INSERT INTO chat_closes (message_id, application_id, closed_by, at) VALUES ('77', 'c', '${OWNER}', 1)`);
+  const note = { id: '77', channel_id: 'dm', content: 'closed', components: [], embeds: [{ title: 'Chat summary' }] };
+  const rate = (n, who = ANN) => send({ id: '1', token: 'tok', type: 3, user: { id: who, username: 'x' }, channel: { id: 'dm', type: 1 }, data: { custom_id: `chatrate:c:${n}` }, message: note });
+  assert.match(JSON.stringify(await rate(4, OWNER)), /already rated/); // only the applicant
+  assert.match(JSON.stringify(await rate(9)), /already rated/);
+  const rated = await rate(4);
+  assert.equal(rated.type, 7);
+  assert.deepEqual(rated.data.components, []);
+  assert.equal(rated.data.content, 'closed');
+  assert.match(rated.data.embeds[0].footer.text, /★★★★☆/);
+  assert.equal(env.db.prepare("SELECT rating FROM chat_closes WHERE message_id = '77'").get().rating, 4);
+  assert.match(JSON.stringify(await rate(5)), /already rated/);
 });

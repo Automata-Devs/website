@@ -47,7 +47,8 @@ function connect() {
 }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", connect);
 
-function listen(hear: (news: string) => void) {
+/** Hears every piece of news while the page is open. The function it returns stops it. */
+export function listen(hear: (news: string) => void) {
   listeners.add(hear);
   connect();
   return () => {

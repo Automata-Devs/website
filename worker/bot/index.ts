@@ -2,6 +2,7 @@ import { permission } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { readSettings } from '../settings.ts';
 import { sentence, whisper, type Answer, type Command, type Event, type Job, type Use } from './kit.ts';
+import { rateChat } from './applications.ts';
 import { isOn, parts } from './parts.ts';
 import { loadEmojis, refresh } from './sync.ts';
 import { card } from './ui.ts';
@@ -21,6 +22,8 @@ async function signed(request: Request, env: Env, body: string) {
 /** Answers a command, button, menu or form. Discord waits 3 seconds. */
 async function answer(event: Event, env: Env, ctx: Waiting): Promise<Answer> {
   const { data, member } = event;
+  // The one button that works in DMs: an applicant rates the chat with staff
+  if (!event.guild_id && event.user && data.custom_id?.startsWith('chatrate:')) return rateChat(env, event);
   if (event.guild_id !== env.GUILD_ID || !member) return whisper(card('error', 'Not here', 'I only work in the Automata Devs server.'));
   const [settings] = await Promise.all([readSettings(env), loadEmojis(env)]);
 
@@ -105,6 +108,8 @@ async function tidy(env: Env) {
     old('DELETE FROM afk WHERE at < ?', 90),
     old("DELETE FROM tickets WHERE at < ? AND status = 'closed'", 90),
     env.DB.prepare('DELETE FROM ticket_steps WHERE ticket_id NOT IN (SELECT id FROM tickets)'),
+    env.DB.prepare('DELETE FROM chat_questions WHERE application_id NOT IN (SELECT id FROM applications)'),
+    env.DB.prepare('DELETE FROM chat_closes WHERE application_id NOT IN (SELECT id FROM applications)'),
     old("DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE status = 'ended' AND ends_at < ?)", 30),
     old("DELETE FROM giveaways WHERE status = 'ended' AND ends_at < ?", 30),
   ]);

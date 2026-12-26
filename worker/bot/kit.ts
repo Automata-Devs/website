@@ -9,6 +9,8 @@ export type Picked = { users?: Record<string, User>; members?: Record<string, Om
 /** What Discord sends when someone uses a command, button, menu or form. */
 export type Event = {
   id: string; type: number; token: string; guild_id?: string; channel?: Channel; member?: Member & { permissions: string };
+  /** Only in DMs, where there is no member. */
+  user?: User;
   data: { name?: string; type?: number; custom_id?: string; target_id?: string; options?: Option[]; values?: string[]; components?: { component?: Sub }[]; resolved?: Picked };
   message?: { id: string; content: string; embeds: object[]; components: Component[]; channel_id: string };
 };
