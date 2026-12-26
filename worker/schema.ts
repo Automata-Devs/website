@@ -38,6 +38,8 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS chat_questions (message_id TEXT PRIMARY KEY, application_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL)',
   // Each time staff closed that chat: who, and the applicant's rating of 1 to 5. message_id: the bot's note in their DMs.
   'CREATE TABLE IF NOT EXISTS chat_closes (message_id TEXT PRIMARY KEY, application_id TEXT NOT NULL, closed_by TEXT NOT NULL, rating INTEGER, at INTEGER NOT NULL)',
+  // Announcements that are also on the news page of the website (worker/news.ts). url: the post in Discord.
+  'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, link TEXT, url TEXT NOT NULL, at INTEGER NOT NULL)',
 ];
 
 // Only that it worked is kept, never the promise: a promise of one request can't be awaited in another. When the request that made it was

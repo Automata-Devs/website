@@ -16,6 +16,7 @@ import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit, team } from './team.ts';
 import { readFiles } from './uploads.ts';
+import { news } from './news.ts';
 import { updates } from './updates.ts';
 
 export { Presence } from './bot/presence.ts';
@@ -296,6 +297,7 @@ async function respond(request, env, ctx) {
       return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
     }
     if (url.pathname === '/updates.json') return await updates(ctx);
+    if (url.pathname === '/news.json') { await ready(env); return await news(env); }
     if (url.pathname === '/team.json') return await team(env, ctx);
     if (url.pathname === '/staff/me') return await status(request, env);
     if (url.pathname === '/appeals/me') {

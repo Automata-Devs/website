@@ -5,6 +5,7 @@ import { Problem, sentence } from './bot/kit.ts';
 import { loadEmojis } from './bot/sync.ts';
 import { channelsOf } from './discord.ts';
 import type { Env } from './env.ts';
+import { remember } from './news.ts';
 import { linker, sees } from './mentions.ts';
 import { readSettings } from './settings.ts';
 import type { Asker } from './team.ts';
@@ -41,7 +42,11 @@ export async function postMessage(env: Env, who: Asker, sent: FormData): Promise
     const { id } = announcement
       ? await announce(env, settings, { channel: channel.id, title, body, ping: read('ping') === 'yes', ...(link && { link }) }, picture)
       : await publish(env, channel.id, () => ({ content: body, allowed_mentions: { parse: [] } }), picture);
-    return { url: `https://discord.com/channels/${env.GUILD_ID}/${channel.id}/${id}`, log: `Posted ${announcement ? 'an announcement' : 'a message'} in #${channel.name}` };
+    const url = `https://discord.com/channels/${env.GUILD_ID}/${channel.id}/${id}`;
+    // The words as staff wrote them: the website can't show Discord's mentions
+    const shown = announcement && read('news') === 'yes';
+    if (shown) await remember(env, { title, text, link, url });
+    return { url, log: `Posted ${announcement ? 'an announcement' : 'a message'} in #${channel.name}${shown ? ', also on the news page' : ''}` };
   } catch (error) {
     return { error: sentence(error) };
   }
