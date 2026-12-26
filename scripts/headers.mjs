@@ -20,6 +20,8 @@ const added = `${hash(JSON.parse(sonner[1]))} ${hash("")}`;
 
 const policy = (html) => [
   "default-src 'self'",
+  // Profile pictures and pictures in the applicant chat come from Discord.
+  "img-src 'self' https://cdn.discordapp.com https://media.discordapp.net",
   `script-src 'self' ${turnstile} ${inline(html, "script").join(" ")}`,
   `style-src 'self' ${added} ${inline(html, "style").join(" ")}`,
   "style-src-attr 'unsafe-inline'",
