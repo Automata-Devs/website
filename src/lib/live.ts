@@ -3,23 +3,26 @@
 import { useSyncExternalStore } from "react";
 import { siteDefaults, type Site } from "@/lib/website";
 
-/** Asks the Worker once per page load, and only when something on the page needs the answer. */
-function ask<T>(path: string, fallback: T) {
+/** Asks the Worker once per page load, and only when something on the page needs the answer. `fresh` skips the browser cache. `always` asks again whenever a component starts listening. */
+function ask<T>(path: string, fallback: T, options?: { fresh?: boolean; always?: boolean }) {
   let now = fallback;
   let asked = false;
   const listeners = new Set<() => void>();
+  const load = () => {
+    fetch(path, { cache: options?.fresh ? "no-store" : "default", signal: AbortSignal.timeout(8000) })
+      .then((res) => (res.ok ? (res.json() as Promise<T>) : fallback))
+      .then((answer) => {
+        now = answer;
+        listeners.forEach((tell) => tell());
+      })
+      .catch(() => {}); // The fallback is already on the page.
+  };
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
-      if (!asked) {
+      if (!asked || options?.always) {
         asked = true;
-        fetch(path, { signal: AbortSignal.timeout(8000) })
-          .then((res) => (res.ok ? (res.json() as Promise<T>) : fallback))
-          .then((answer) => {
-            now = answer;
-            listeners.forEach((tell) => tell());
-          })
-          .catch(() => {}); // The fallback is already on the page.
+        load();
       }
       return () => void listeners.delete(listener);
     },
@@ -47,7 +50,7 @@ export const useMe = () => useSyncExternalStore(access.subscribe, access.get, ac
 export const noteMe = (patch: Partial<Me>) => access.patch(patch);
 export const useDashboardOpen = () => useMe().open;
 
-/** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. */
+/** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. `v=6` skips a copy the browser kept from before messages existed. */
 export type Group = { role: string; people: { id: string; name: string; username: string; picture: string; pronouns?: string; messages?: true }[] };
-const team = ask<Group[]>("/team.json", []);
+const team = ask<Group[]>("/team.json?v=6", [], { fresh: true, always: true });
 export const useTeam = () => useSyncExternalStore(team.subscribe, team.get, team.first);

@@ -26,7 +26,7 @@ function PersonCard({ person, role }: { person: Person; role: string }) {
   const mine = me.id === person.id;
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return setProblem("text");
+    if (mine || !text.trim()) return setProblem(mine ? undefined : "text");
     setSending(true);
     setProblem(undefined);
     const error = await fetch("/team/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: person.id, text }) })
@@ -52,23 +52,27 @@ function PersonCard({ person, role }: { person: Person; role: string }) {
               <img src={person.picture} alt="" width={64} height={64} className="size-16 rounded-full bg-card object-cover" />
               <div className="min-w-0">
                 <p className="truncate text-item font-bold">{person.name}</p>
-                <p className="truncate text-base text-muted-foreground">@{person.username}</p>
+                {person.username && <p className="truncate text-base text-muted-foreground">@{person.username}</p>}
               </div>
             </div>
             <p className="text-base text-muted-foreground">{[role, person.pronouns].filter(Boolean).join(" · ")}</p>
-            {person.messages && !mine && (
-              me.name ? (
-                <form onSubmit={send} className="grid gap-3">
-                  <label className="font-bold" htmlFor={`note-${person.id}`}>Message</label>
-                  <textarea id={`note-${person.id}`} maxLength={500} value={text} onChange={(e) => { setText(e.target.value); setSent(false); }} placeholder="They get this on Discord." className={`${box} min-h-24 text-base`} />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={sending}>{sending ? "Sending…" : "Send"}</Button>
-                    <p role="status" className="text-base empty:hidden">{sent && "Sent."}</p>
-                  </div>
-                  <p role="alert" className="text-base font-bold empty:hidden">{problem && problems[problem]}</p>
-                </form>
-              ) : <a href="/login?to=/about" className="text-link">Sign in to send a message</a>
+            {person.messages && (mine || me.name) && (
+              <form onSubmit={send} className="grid gap-3">
+                <label className="font-bold" htmlFor={`note-${person.id}`}>Message</label>
+                <textarea id={`note-${person.id}`} maxLength={500} disabled={mine} value={text} onChange={(e) => { setText(e.target.value); setSent(false); }} placeholder={mine ? "Other people write here." : "They get this on Discord."} className={`${box} min-h-24 text-base disabled:opacity-60`} />
+                {mine
+                  ? <p className="text-base text-muted-foreground">Messages are open. This is what other people can send you.</p>
+                  : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button type="submit" disabled={sending}>{sending ? "Sending…" : "Send"}</Button>
+                      <p role="status" className="text-base empty:hidden">{sent && "Sent."}</p>
+                    </div>
+                  )}
+                <p role="alert" className="text-base font-bold empty:hidden">{problem && problems[problem]}</p>
+              </form>
             )}
+            {person.messages && !mine && !me.name && <a href="/login?to=/about" className="text-link">Sign in to send a message</a>}
+            {mine && !person.messages && <p className="text-base text-muted-foreground">Messages are closed. Open them in <a href="/settings" className="text-link">Settings</a>.</p>}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

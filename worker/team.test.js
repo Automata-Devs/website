@@ -11,7 +11,7 @@ import { countMembers } from './team.ts';
 const site = 'https://site.test';
 const id = (n) => String(1564206080894967000n + BigInt(n));
 const [G, BOT, STAFF] = [id(1), id(2), id(9)];
-const ROLE = { helper: id(20), mod: id(21), bot: id(22), high: id(23), admin: id(24), team: id(25) };
+const ROLE = { helper: id(20), mod: id(21), bot: id(22), high: id(23), admin: id(24), team: id(25), banner: id(26) };
 const WHO = { owner: id(3), mod: id(4), ann: id(5), helper: id(6), boss: id(7) };
 let env, calls, members, posts, dms, waits, intent, bans, refuse;
 
@@ -44,7 +44,7 @@ beforeEach(async () => {
       if (path === `/guilds/${G}`) return Response.json({ id: G, name: 'Server', owner_id: WHO.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
         { id: G, name: '@everyone', permissions: '0', position: 0 }, { id: ROLE.helper, name: 'Helper', permissions: '0', position: 1 },
         { id: ROLE.team, name: 'Automata Staff', permissions: '0', position: 2 }, { id: ROLE.mod, name: 'Moderator', permissions: String((1n << 1n) | (1n << 28n) | (1n << 40n)), position: 5 }, { id: ROLE.bot, name: 'Bot', permissions: '0', position: 8, managed: true },
-        { id: ROLE.high, name: 'Boss', permissions: '0', position: 9 }, { id: ROLE.admin, name: 'Admin', permissions: '8', position: 2 }] });
+        { id: ROLE.high, name: 'Boss', permissions: '0', position: 9 }, { id: ROLE.admin, name: 'Admin', permissions: '8', position: 2 }, { id: ROLE.banner, name: 'Automata Team', permissions: '0', position: 12 }] });
     }
     if (refuse && path.includes('/bans/')) return Response.json({}, { status: 403 });
     calls.push({ method, path, body: init.body && JSON.parse(init.body) });
@@ -425,17 +425,22 @@ test('leave on the dashboard: staff who can open nothing else can ask, and the o
 test('the About page lists staff once, under their highest team role, and nothing more', async () => {
   globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
   await writeStored(env, 'access', { website: [], bot: [], server: [], applications: [], members: [], analytics: [], staff: [ROLE.team] }, { id: WHO.owner });
-  Object.assign(members, { [WHO.mod]: [ROLE.team, ROLE.mod], [WHO.ann]: [ROLE.team, ROLE.mod, ROLE.helper], [WHO.helper]: [ROLE.team], [WHO.owner]: [ROLE.high, ROLE.mod], [WHO.boss]: [ROLE.helper] });
-  const groups = await (await call('/team.json')).json();
-  // Helper is a role other members have too. Automata Staff and Automata Team are not headings.
+  Object.assign(members, { [WHO.mod]: [ROLE.team, ROLE.mod], [WHO.ann]: [ROLE.team, ROLE.mod, ROLE.helper], [WHO.helper]: [ROLE.team, ROLE.banner], [WHO.owner]: [ROLE.high, ROLE.mod, ROLE.banner], [WHO.boss]: [ROLE.helper] });
+  const response = await call('/team.json');
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+  const groups = await response.json();
+  // Helper is a role other members have too. Automata Staff and Automata Team are not headings, even when they sit above every other role.
   assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['ann', 'mod']]]);
   assert.deepEqual(Object.keys(groups[0].people[0]).sort(), ['id', 'name', 'picture', 'username']);
   assert.match(groups[0].people[0].picture, /^\/mentions\/picture\/\d+\/[0-5]$/);
-  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.ann, 'Ann', 'she/her', 'cream', 'device', 1, 1).run();
+  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(WHO.ann, 'Ann', 'she/her', 'cream', 'device', 1, 1, 1).run();
   await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.helper, '', '', 'cream', 'device', 0, 1).run();
   const chosen = await (await call('/team.json')).json();
   assert.deepEqual(chosen.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['Ann', 'mod']]]);
-  assert.equal(chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'Ann').pronouns, 'she/her');
+  const ann = chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'Ann');
+  assert.equal(ann.pronouns, 'she/her');
+  assert.equal(ann.messages, true);
+  assert.equal(chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'mod').messages, undefined);
 });
 
 test('a message from the website arrives as a DM only when that person allows it', async () => {

@@ -428,15 +428,15 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
 
 /** One group on the About page: a role and the staff whose highest role it is. */
 export type Shown = { role: string; people: { id: string; name: string; username: string; picture: string; pronouns?: string; messages?: true }[] };
-export const TEAM_CACHE = 'https://team.cache/v5';
+export const TEAM_CACHE = 'https://team.cache/v6';
 /** Headings that are the whole team, not a job, so they are not a group on the page. */
-const quiet = new Set(['Automata Staff', 'Automata Team']);
+const quiet = new Set(['automata staff', 'automata team']);
 
 /**
  * Who is on the team, for the About page: staff as "Who gets in" names them, under their highest team role, such as Moderator or Developer.
  * A team role is one that only staff have and that sits above every role other members have, so level, ping and supporter roles stay out.
  * The general staff roles from "Who gets in" are only a heading for staff who have no other team role.
- * Only a name and a picture, unless they saved a display name or pronouns, and nothing staff didn't already show the whole server. Someone can leave themselves off the list. Kept ten minutes, so Discord is asked a few times an hour at most.
+ * Only a name and a picture, unless they saved a display name or pronouns, and nothing staff didn't already show the whole server. Someone can leave themselves off the list. The Worker keeps this for ten minutes, so Discord is asked a few times an hour at most. Browsers ask again each time, so a saved setting shows up on the next visit.
  */
 export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
   const cache = (caches as unknown as { default: Cache }).default;
@@ -461,7 +461,7 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   for (const m of staff) {
     const choice = chosen.get(m.user.id);
     if (choice?.listed === 0) continue;
-    const mine = roles(m).filter((r) => r.position > floor && !quiet.has(r.name)).sort((a, b) => b.position - a.position);
+    const mine = roles(m).filter((r) => r.position > floor && !quiet.has(r.name.trim().toLowerCase())).sort((a, b) => b.position - a.position);
     // Only their highest team role, so everyone shows once. The general staff role is not a heading.
     const role = mine.find((r) => !staffRoles.includes(r.id));
     if (!role) continue;
@@ -477,7 +477,7 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
     groups.set(role.id, group);
   }
   const shown: Shown[] = [...groups.values()].sort((a, b) => b.position - a.position).map(({ role, people }) => ({ role, people: people.sort((a, b) => a.name.localeCompare(b.name)) }));
-  const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=600' } });
+  const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=0, must-revalidate' } });
   ctx.waitUntil(cache.put(TEAM_CACHE, answer.clone()));
   return answer;
 }
