@@ -422,13 +422,13 @@ test('leave on the dashboard: staff who can open nothing else can ask, and the o
   assert.equal((await me('helper')).on, false);
 });
 
-test('the About page lists staff under their team roles, and nothing more', async () => {
+test('the About page lists staff once, under their highest team role, and nothing more', async () => {
   globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
   await writeStored(env, 'access', { website: [], bot: [], server: [], applications: [], members: [], analytics: [], staff: [ROLE.team] }, { id: WHO.owner });
-  Object.assign(members, { [WHO.mod]: [ROLE.team, ROLE.mod], [WHO.ann]: [ROLE.team, ROLE.mod, ROLE.helper], [WHO.helper]: [ROLE.team], [WHO.boss]: [ROLE.helper] });
+  Object.assign(members, { [WHO.mod]: [ROLE.team, ROLE.mod], [WHO.ann]: [ROLE.team, ROLE.mod, ROLE.helper], [WHO.helper]: [ROLE.team], [WHO.owner]: [ROLE.high, ROLE.mod], [WHO.boss]: [ROLE.helper] });
   const groups = await (await call('/team.json')).json();
   // Helper is a role other members have too, and the general staff role only shows for who has nothing else.
-  assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Moderator', ['ann', 'mod']], ['Automata Staff', ['helper']], ['Staff', ['owner']]]);
+  assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['ann', 'mod']], ['Automata Staff', ['helper']]]);
   assert.deepEqual(Object.keys(groups[0].people[0]), ['name', 'picture']);
   assert.match(groups[0].people[0].picture, /^\/mentions\/picture\/\d+\/[0-5]$/);
 });

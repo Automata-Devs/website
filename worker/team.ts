@@ -428,10 +428,10 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
 
 /** One group on the About page: a role and the staff whose highest role it is. */
 export type Shown = { role: string; people: { name: string; picture: string }[] };
-const TEAM = 'https://team.cache/v2';
+const TEAM = 'https://team.cache/v3';
 
 /**
- * Who is on the team, for the About page: staff as "Who gets in" names them, under each of their team roles, such as Moderator or Developer.
+ * Who is on the team, for the About page: staff as "Who gets in" names them, under their highest team role, such as Moderator or Developer.
  * A team role is one that only staff have and that sits above every role other members have, so level, ping and supporter roles stay out.
  * The general staff roles from "Who gets in" are only a heading for staff who have no other team role.
  * Only names and pictures, nothing staff didn't already show the whole server. Kept ten minutes, so Discord is asked a few times an hour at most.
@@ -450,14 +450,12 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   const floor = Math.max(-1, ...others.flatMap((m) => roles(m).map((r) => r.position)));
   const groups = new Map<string, Shown & { position: number }>();
   for (const m of staff) {
-    const mine = roles(m).filter((r) => r.position > floor);
-    const named = mine.filter((r) => !staffRoles.includes(r.id));
-    const under = named.length ? named : mine.length ? [mine.sort((a, b) => b.position - a.position)[0]] : [{ id: 'staff', name: 'Staff', position: -1 }];
-    for (const role of under) {
-      const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
-      group.people.push({ name: m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}` });
-      groups.set(role.id, group);
-    }
+    const mine = roles(m).filter((r) => r.position > floor).sort((a, b) => b.position - a.position);
+    // Only their highest team role, so everyone shows once.
+    const role = mine.find((r) => !staffRoles.includes(r.id)) ?? mine[0] ?? { id: 'staff', name: 'Staff', position: -1 };
+    const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
+    group.people.push({ name: m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}` });
+    groups.set(role.id, group);
   }
   const shown: Shown[] = [...groups.values()].sort((a, b) => b.position - a.position).map(({ role, people }) => ({ role, people: people.sort((a, b) => a.name.localeCompare(b.name)) }));
   const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=600' } });
