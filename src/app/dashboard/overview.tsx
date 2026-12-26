@@ -73,7 +73,7 @@ export const Overview = ({ data: { waiting, log, areas }, views, sections }: { d
       {sections}
       {areas.includes("analytics") && <Growth />}
       <section>
-        <h2 className="reveal title-rule text-section">Latest changes</h2>
+        <h2 className="reveal text-section">Latest changes</h2>
         {log.length ? (
           <Glide as="ul" className="mt-6 border-b">
             {/* Who can open the audit log finds the rest there. */}
