@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 /**
  * The page's own scrollbar: a slim pill that glides after the page, widens under the pointer, can be dragged,
- * and fades away when the page stands still. Only with a mouse or trackpad; phones keep their own.
+ * and fades away when the page stands still. On phones it shows while scrolling and can be dragged with a finger.
  * Keyboard and screen readers scroll the page as always, so this stays out of their way.
  */
 export function Scrollbar() {
@@ -39,6 +39,10 @@ export function Scrollbar() {
       // The pill eases after the page; it lands at once when motion is turned down or while dragging.
       shown = still.matches || drag ? goal : shown + (goal - shown) * 0.22;
       if (Math.abs(goal - shown) < 0.3) shown = goal;
+      // While it catches up, the pill stretches towards where it is going, and springs back as it lands.
+      const gap = goal - shown;
+      pill.style.transformOrigin = gap < 0 ? "bottom" : "top";
+      pill.style.scale = `1 ${1 + Math.min(Math.abs(gap) / s.height, 0.45)}`;
       pill.style.translate = `0 ${shown}px`;
       frame = shown === goal ? 0 : requestAnimationFrame(draw);
     };
