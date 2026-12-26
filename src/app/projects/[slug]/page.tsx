@@ -53,12 +53,12 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
         </section>
 
         <section>
-          <h2 className="reveal title-rule text-section">What it does</h2>
+          <h2 className="reveal text-section">What it does</h2>
           <Rows items={project.features} />
         </section>
 
         <section>
-          <h2 className="reveal title-rule text-section">How to start</h2>
+          <h2 className="reveal text-section">How to start</h2>
           <div className="reveal mt-6 grid gap-x-16 gap-y-8 border-t pt-6 md:mt-8 md:grid-cols-2">
             <div className="prose">
               <h3 className="text-item">What you need</h3>

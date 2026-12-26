@@ -144,7 +144,7 @@ export function AppealsPage() {
         <>
           <Opening title={["Appeal a", "decision"]} icon="gavel" text={<p>Were you warned, timed out, kicked or banned in our Discord server, and do you think that was wrong? Ask us to look at it again.</p>} actions={signIn} />
           <section>
-            <h2 className="reveal title-rule text-section">How it works</h2>
+            <h2 className="reveal text-section">How it works</h2>
             <Rows items={steps} />
           </section>
         </>
@@ -154,7 +154,7 @@ export function AppealsPage() {
         <>
           <Opening title={["Appeal a", "decision"]} icon="gavel" text={<p>These are the decisions about you in our Discord server. If one is wrong, tell us why and staff look at it again.</p>} />
           <section>
-            <h2 className="reveal title-rule text-section">About you</h2>
+            <h2 className="reveal text-section">About you</h2>
             <ul className="mt-6 border-b md:mt-8">{mine.cases.map((c) => <CaseItem key={c.id} item={c} done={() => setTurn((n) => n + 1)} />)}</ul>
           </section>
         </>

@@ -43,7 +43,7 @@ export default function Home() {
         />
 
         <section id="projects">
-          <h2 className="reveal title-rule text-section">Projects</h2>
+          <h2 className="reveal text-section">Projects</h2>
           <ProjectList />
         </section>
 

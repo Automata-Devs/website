@@ -42,11 +42,11 @@ export default function About() {
           </p>
         </section>
         <section>
-          <h2 className="reveal title-rule text-section">How we work</h2>
+          <h2 className="reveal text-section">How we work</h2>
           <Rows items={habits} />
         </section>
         <section>
-          <h2 className="reveal title-rule text-section">Talk to us</h2>
+          <h2 className="reveal text-section">Talk to us</h2>
           <p className="reveal prose mt-4">Ask questions on Discord. Report bugs on the project&apos;s GitHub page. For anything else, email us at <Email />.</p>
           <div className="reveal mt-8 flex flex-wrap gap-3">
             <SiteLink to="discord" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Open Discord</SiteLink>
