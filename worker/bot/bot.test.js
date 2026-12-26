@@ -194,7 +194,7 @@ test('settings: welcome switches on the event Discord needs, and says so when it
   refuse = () => null;
   assert.deepEqual(await saveSettings(env, 'welcome', welcome, { id: OWNER }), { ok: true });
   assert.equal(flags & (1 << 15), 1 << 15);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 15) | (1 << 20)); // the dashboard shows the server, and away messages and protection are on by default
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 1) | (1 << 2) | (1 << 9) | (1 << 12) | (1 << 15) | (1 << 20)); // the dashboard shows the server and DMs to the bot, and away messages and protection are on by default
 });
 
 test('server settings change only what is different, and AutoMod follows its form', async () => {
@@ -882,7 +882,7 @@ test('every 15 minutes: commands and icons go to Discord only when they change',
   await settings('levels', { on: true });
   await tick(env);
   assert.equal(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).length, 2);
-  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 15) | (1 << 20));
+  assert.equal(calls.findLast((c) => c.method === 'WAKE').body.intents, 1 | (1 << 2) | (1 << 9) | (1 << 12) | (1 << 15) | (1 << 20));
 });
 
 test('old data goes away, as the privacy policy says', async () => {

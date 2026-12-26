@@ -93,6 +93,8 @@ export type Application = { id: string; user: string; name: string; at: string; 
 /** What GET /dashboard/applications answers. */
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
 export type Answers = { answers: { name: string; value: string }[] | null; files: { name: string; size: number; url: string }[] };
+/** What GET /dashboard/applications?chat= answers: the questions staff sent as the bot, and the applicant's DMs to the bot since they applied. Oldest first. */
+export type Chat = { messages: { id: string; mine: boolean; text: string; at: string; files: { name: string; url: string }[] }[] };
 
 export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
 /** What GET /dashboard/analytics answers. Oldest day first. */
@@ -108,6 +110,8 @@ export type Action =
   | { do: "approve"; application: string; role: string; reason?: string }
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }
+  /** Sends the applicant a question as the bot. */
+  | { do: "ask"; application: string; text: string }
   | { do: "appeal"; appeal: number; accept: boolean; reason?: string }
   | { do: "leave"; leave: number; approve: boolean; reason?: string }
   | { do: "warn" | "timeout" | "untimeout" | "kick" | "unban"; user: string; minutes?: number; reason?: string }

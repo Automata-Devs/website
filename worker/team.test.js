@@ -13,13 +13,13 @@ const id = (n) => String(1564206080894967000n + BigInt(n));
 const [G, BOT, STAFF] = [id(1), id(2), id(9)];
 const ROLE = { helper: id(20), mod: id(21), bot: id(22), high: id(23), admin: id(24) };
 const WHO = { owner: id(3), mod: id(4), ann: id(5), helper: id(6), boss: id(7) };
-let env, calls, members, posts, waits, intent, bans, refuse;
+let env, calls, members, posts, dms, waits, intent, bans, refuse;
 
 beforeEach(async () => {
   const limit = { limit: async () => ({ success: true }) };
   env = { ...database(), SIGNIN_LIMIT: limit, SUBMIT_LIMIT: limit, SAVE_LIMIT: limit, SIGNING_SECRET: 'test', DISCORD_BOT_TOKEN: 'bot', GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, ORIGIN: site, ASSETS: { fetch: async () => new Response('404') } };
   members = { [BOT]: [ROLE.bot], [WHO.owner]: [], [WHO.mod]: [ROLE.mod], [WHO.ann]: [], [WHO.helper]: [ROLE.helper], [WHO.boss]: [ROLE.high] };
-  calls = []; posts = []; waits = []; intent = true; bans = {}; refuse = false;
+  calls = []; posts = []; dms = []; waits = []; intent = true; bans = {}; refuse = false;
   const nameOf = (user) => Object.keys(WHO).find((n) => WHO[n] === user) ?? 'gone';
   const person = (user) => ({ user: { id: user, username: nameOf(user), bot: user === BOT }, roles: members[user], joined_at: new Date().toISOString() });
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
@@ -39,6 +39,7 @@ beforeEach(async () => {
       if (path === `/users/${id(77)}`) return Response.json({}, { status: 404 });
       if (path.startsWith('/users/')) return Response.json({ id: path.slice(7), username: nameOf(path.slice(7)) });
       if (path === `/channels/${STAFF}/messages`) return Response.json(posts);
+      if (path === `/channels/${id(99)}/messages`) return Response.json(dms);
       if (path === `/guilds/${G}`) return Response.json({ id: G, name: 'Server', owner_id: WHO.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
         { id: G, name: '@everyone', permissions: '0', position: 0 }, { id: ROLE.helper, name: 'Helper', permissions: '0', position: 1 },
         { id: ROLE.mod, name: 'Moderator', permissions: String((1n << 1n) | (1n << 28n) | (1n << 40n)), position: 5 }, { id: ROLE.bot, name: 'Bot', permissions: '0', position: 8, managed: true },
@@ -185,6 +186,32 @@ test('applications: the answers come from the staff channel, and a decision ther
   members[WHO.ann] = [ROLE.mod];
   assert.match((await act('owner', { do: 'fire', user: WHO.ann, again: true })).text, /ann is off the team/);
   assert.deepEqual((await see('owner', 'analytics')).decisions, { blacklisted: 1, fired: 1 });
+});
+
+test('staff ask an applicant questions as the bot and see the answers from their DMs', async () => {
+  apply('a', WHO.ann, 'ann');
+  const at = (ms) => String(BigInt(Date.now() + ms - 1420070400000) << 22n);
+  assert.equal((await act('helper', { do: 'ask', application: 'a', text: 'Why us?' })).status, 403);
+  assert.match((await act('owner', { do: 'ask', application: 'a', text: '  ' })).error, /Write a question/);
+  assert.equal((await act('owner', { do: 'ask', application: 'gone', text: 'Hi' })).error, 'This application no longer exists.');
+  assert.equal((await act('owner', { do: 'ask', application: 'a', text: 'Why us?' })).text, 'Sent. Their answer shows up here.');
+  const sent = calls.find((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`);
+  assert.match(sent.body.content, /\nWhy us\?\n/);
+  assert.deepEqual(sent.body.allowed_mentions, { parse: [] });
+  // Newest first, like Discord. Before the application and the bot's other DMs don't belong in the chat
+  dms = [
+    { id: at(3000), author: { id: WHO.ann }, content: 'I like bots', attachments: [{ filename: 'bot.png', url: 'https://cdn.discordapp.com/bot.png' }] },
+    { id: at(2000), author: { id: BOT }, content: sent.body.content },
+    { id: at(1000), author: { id: BOT }, content: 'We’ve received your application', components: [] },
+    { id: at(-3600e3), author: { id: WHO.ann }, content: 'Old message' },
+  ];
+  assert.equal((await see('helper', 'applications?chat=a')).status, 200);
+  const { messages } = await see('owner', 'applications?chat=a');
+  assert.deepEqual(messages.map(({ mine, text, files }) => ({ mine, text, files })), [
+    { mine: true, text: 'Why us?', files: [] },
+    { mine: false, text: 'I like bots', files: [{ name: 'bot.png', url: 'https://cdn.discordapp.com/bot.png' }] },
+  ]);
+  assert.ok(env.db.prepare("SELECT 1 FROM dashboard_log WHERE fields LIKE '%Asked ann a question%'").get());
 });
 
 test('removing an application deletes it, takes the role back and lets them apply again', async () => {

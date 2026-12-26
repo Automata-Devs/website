@@ -11,7 +11,7 @@ import type { ShownCase } from "@/lib/appeals";
 import { fileSize } from "@/lib/application";
 import { MentionField } from "@/components/ui/mention-field";
 import { toast } from "@/components/ui/toast";
-import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
+import type { Action, Answers, Application, Applications, Chat, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when } from "./ask";
 import { Glide, Swap } from "./motion";
 import { rolesOf, Select } from "./setting";
@@ -148,6 +148,33 @@ function AnswerList({ id }: { id: string }) {
   );
 }
 
+/** Questions to the applicant, sent as the bot, and their answers from their DMs. */
+function Talk({ id, name, can }: { id: string; name: string; can: boolean }) {
+  const { data, error, reload } = useAnswer<Chat>(`/dashboard/applications?chat=${encodeURIComponent(id)}`, "dm");
+  const [text, setText] = useState("");
+  const { act, busy } = useAct(() => { setText(""); reload(); });
+  return (
+    <div className="grid gap-5 border-t pt-6">
+      <h3 className="font-bold">Questions</h3>
+      {!data ? <Waiting error={error} /> : !data.messages.length ? <p className="text-muted-foreground">No questions yet. {name} gets yours as a DM from the bot and can answer there.</p> : (
+        <Glide of={id} as="ul" className="grid gap-3">{data.messages.map((m) => (
+            <li key={m.id} className={`grid max-w-[85%] gap-1 rounded-panel px-4 py-3 ${m.mine ? "justify-self-end border" : "bg-card"}`}>
+              <span className="text-base text-muted-foreground">{m.mine ? "Staff team, as the bot" : name} · {when(m.at)}</span>
+              {m.text && <span className="wrap-anywhere whitespace-pre-wrap"><Mentions>{m.text}</Mentions></span>}
+              {m.files.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-link wrap-anywhere">{f.name}</a>)}
+            </li>
+          ))}</Glide>
+      )}
+      {can && (
+        <div className="grid gap-3">
+          <Reason title="Ask a question" value={text} max={1500} hint={`The bot sends it to ${name} as a DM. Their reply appears here.`} onChange={setText} />
+          <div><Button type="button" disabled={busy || !text.trim()} onClick={() => act({ do: "ask", application: id, text })}>Send</Button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ApplicationsPage({ server }: { server: Server }) {
   const [page, setPage] = useState(0);
   const { data, error, of, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
@@ -162,6 +189,7 @@ export function ApplicationsPage({ server }: { server: Server }) {
           <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
             <AnswerList id={a.id} />
+            <Talk id={a.id} name={a.name} can={can.decide} />
             <Decide application={a} can={can} give={give} server={server} done={reload} />
             {can.decide && <Remove application={a} done={reload} />}
           </Item>

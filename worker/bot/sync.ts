@@ -5,7 +5,7 @@ import { Problem } from './kit.ts';
 import { commandsFor } from './parts.ts';
 import { emojiNames, setEmojis, uploadName } from './ui.ts';
 
-const intent = { server: 1 << 0, members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15, rules: 1 << 20 };
+const intent = { dms: 1 << 12, server: 1 << 0, members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15, rules: 1 << 20 };
 // What the app may ask for: approved by Discord, or (the last one) switched on for a small bot.
 const MEMBERS = [1 << 14, 1 << 15], CONTENT = [1 << 18, 1 << 19];
 
@@ -42,7 +42,7 @@ export async function everyone(env: Env): Promise<Member[]> {
 export async function connection(env: Env, s: Settings) {
   const reads = s.tickets.on && s.tickets.ai;
   const watches = s.security.on && (s.security.spam || s.security.ai);
-  const intents = (s.levels.on || s.tools.afk || reads || watches ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | intent.server | intent.moderation | intent.rules
+  const intents = (s.levels.on || s.tools.afk || reads || watches ? intent.messages : 0) | (s.starboard.on ? intent.reactions : 0) | intent.server | intent.moderation | intent.rules | intent.dms
     // Discord ends the connection when it isn't allowed, so check first
     | ((reads || watches) && (await contentIntent(env)) ? intent.content : 0)
     | ((await membersIntent(env)) ? intent.members : 0);
