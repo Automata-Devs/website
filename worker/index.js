@@ -269,6 +269,21 @@ async function mentionable(request, env) {
 
 const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
+// The public status page. Answering at all means the website is up; the database is what its forms and dashboard need.
+async function health(env) {
+  const [bot, database] = await Promise.allSettled([
+    presence(env).fetch('https://presence/status').then((res) => res.json()),
+    env.DB.prepare('SELECT 1').first(),
+  ]);
+  if (bot.status === 'rejected') console.error('status: bot', bot.reason);
+  if (database.status === 'rejected') console.error('status: database', database.reason);
+  return Response.json({
+    website: database.status === 'fulfilled',
+    bot: bot.status === 'fulfilled' ? bot.value : { online: false, since: null },
+    checked: new Date().toISOString(),
+  }, { headers: { 'cache-control': 'public, max-age=30' } });
+}
+
 // Connects an open page to the news of worker/live.ts. The news says only that something changed, so everyone who is signed in may have it.
 async function listen(request, env) {
   if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
@@ -297,6 +312,7 @@ async function respond(request, env, ctx) {
       return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
     }
     if (url.pathname === '/updates.json') return await updates(ctx);
+    if (url.pathname === '/status.json') return await health(env);
     if (url.pathname === '/news.json') { await ready(env); return await news(env); }
     if (url.pathname === '/team.json') return await team(env, ctx);
     if (url.pathname === '/staff/me') return await status(request, env);
