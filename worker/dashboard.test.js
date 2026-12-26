@@ -117,6 +117,9 @@ test('only people who can open the dashboard are shown the way to it', async () 
   const [admin, helper] = [await pass('admin'), await pass('helper')];
   assert.equal(await shown(''), false);
   assert.equal(await shown(await pass('member')), false);
+  // The header shows their profile picture, through our own Worker.
+  assert.match((await (await call('/dashboard/access', { cookie: admin })).json()).picture, /^\/mentions\/picture\/\d+\/[0-5a-f_]+$/);
+  assert.equal((await (await call('/dashboard/access', { cookie: '' })).json()).picture, null);
   assert.equal(await shown(admin), true);
   assert.equal(await shown(helper), true); // Staff, for their own leave
   await save(admin, 'access', { staff: [BOT_TEAM] });

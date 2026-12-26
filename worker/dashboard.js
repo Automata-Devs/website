@@ -44,14 +44,16 @@ async function enter(env, me) {
 
 /** Tells the website who is signed in and whether to show them the way to the dashboard. It guards nothing: every request there is checked again. */
 export async function mayOpen(env, me) {
-  if (!me) return json({ name: null, open: false });
+  if (!me) return json({ name: null, picture: null, open: false });
+  // Sessions from before pictures were kept show one of Discord's standard pictures until the next sign-in.
+  const picture = `/mentions/picture/${me.id}/${me.avatar ?? Number((BigInt(me.id) >> 22n) % 6n)}`;
   try {
     await ready(env);
     const { error, staff } = await enter(env, me);
-    return json({ name: me.name, open: !error || !!staff });
+    return json({ name: me.name, picture, open: !error || !!staff });
   } catch (error) {
     console.error('dashboard access', error);
-    return json({ name: me.name, open: false });
+    return json({ name: me.name, picture, open: false });
   }
 }
 

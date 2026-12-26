@@ -8,7 +8,7 @@ import { Search } from "@/components/search";
 import { useMe } from "@/lib/live";
 
 export function Header() {
-  const { name, open } = useMe();
+  const { name, picture, open } = useMe();
   const path = usePathname();
   // The form needs a signed-in person, so signing out there goes to the page before it.
   const back = path === "/staff/form" ? "/staff" : path;
@@ -20,6 +20,26 @@ export function Header() {
           <span className="hidden sm:block">Automata Devs</span>
         </Link>
         <Search />
+        {/* Nothing until the Worker has answered, so a signed-in person never sees "Log in" flash. */}
+        {picture ? (
+          <button
+            type="button"
+            aria-label={`Logged in as ${name}, open menu`}
+            aria-haspopup="dialog"
+            onClick={() => (document.getElementById("menu") as HTMLDialogElement | null)?.showModal()}
+            className="size-11 shrink-0 cursor-pointer overflow-hidden rounded-full bg-card transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
+            <img src={picture} alt="" width={44} height={44} className="size-full object-cover" />
+          </button>
+        ) : picture === null && (
+          <a
+            href={`/login?to=${back}`}
+            className="flex h-11 shrink-0 items-center rounded-full bg-foreground px-4 font-bold text-background transition-[scale] duration-300 ease-glide hover:scale-105 active:scale-97"
+          >
+            Log in
+          </a>
+        )}
         <Menu>
           <MenuGroup>
             <MenuLink href="/" icon="home">Home</MenuLink>

@@ -20,6 +20,7 @@ export function Menu({ label = "Menu", children }: { label?: string; children: R
       {/* The panel fills the dialog, so a click on the dialog itself is a click beside the menu. */}
       <dialog
         ref={menu}
+        id="menu"
         aria-label={label}
         onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && close()}
         className="menu ink"
