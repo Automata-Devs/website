@@ -24,7 +24,7 @@ export function Releases() {
   if (!listed.length) return null;
   return (
     <section className="swap">
-      <h2 className="title-rule text-section">Latest releases</h2>
+      <h2 className="text-section">Latest releases</h2>
       <ul className="mt-6 grid gap-6 md:mt-8 md:grid-cols-3">
         {listed.map((u) => (
           <li key={u.url}>

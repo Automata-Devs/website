@@ -282,18 +282,6 @@
     animation: open-rule 0.9s var(--ease-glide) backwards;
   }
 }
-/* A section title with a thin line running on to the right edge. */
-@utility title-rule {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  &::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: var(--border);
-  }
-}
 @utility star-turn {
   transition: rotate 0.35s var(--ease-glide);
   .group:hover & {
