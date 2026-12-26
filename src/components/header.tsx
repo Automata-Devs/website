@@ -1,11 +1,49 @@
 "use client";
 
+import { Menu as AccountMenu } from "@base-ui/react/menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Search } from "@/components/search";
 import { useMe } from "@/lib/live";
+
+const accountRow =
+  "group flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-card px-4 font-bold outline-none transition-[background-color,scale] duration-300 ease-glide data-highlighted:bg-border active:scale-97 active:duration-100";
+
+/** The Discord picture in the header. It opens this small menu, not the site menu. */
+function Account({ name, picture, back }: { name: string | null; picture: string; back: string }) {
+  return (
+    <AccountMenu.Root>
+      <AccountMenu.Trigger
+        aria-label={name ? `Logged in as ${name}` : "Account"}
+        className="size-11 shrink-0 cursor-pointer overflow-hidden rounded-full bg-card transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97 data-popup-open:scale-110"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
+        <img src={picture} alt="" width={44} height={44} className="size-full object-cover" />
+      </AccountMenu.Trigger>
+      <AccountMenu.Portal>
+        <AccountMenu.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
+          <AccountMenu.Popup className="ink grid w-56 origin-(--transform-origin) gap-1 rounded-panel p-2 outline-none transition-[opacity,scale] duration-200 ease-glide data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
+            {name && <p className="truncate px-4 pt-2 pb-1.5 text-base text-muted-foreground">Signed in as {name}</p>}
+            <AccountMenu.LinkItem closeOnClick className={accountRow} render={<Link href="/dashboard" />}>
+              <Icon name="style" />
+              <span className="grow">Settings</span>
+              <Icon name="arrow" className="size-4 transition-[translate] duration-300 ease-glide group-data-[highlighted]:translate-x-1" />
+            </AccountMenu.LinkItem>
+            {/* The Worker answers this, so it stays a normal link. */}
+            <AccountMenu.LinkItem closeOnClick href={`/logout?to=${back}`} className={accountRow}>
+              <Icon name="logout" />
+              <span className="grow">Log out</span>
+              <Icon name="arrow" className="size-4 transition-[translate] duration-300 ease-glide group-data-[highlighted]:translate-x-1" />
+            </AccountMenu.LinkItem>
+          </AccountMenu.Popup>
+        </AccountMenu.Positioner>
+      </AccountMenu.Portal>
+    </AccountMenu.Root>
+  );
+}
 
 export function Header() {
   const { name, picture, open } = useMe();
@@ -22,16 +60,7 @@ export function Header() {
         <Search />
         {/* Nothing until the Worker has answered, so a signed-in person never sees "Log in" flash. */}
         {picture ? (
-          <button
-            type="button"
-            aria-label={`Logged in as ${name}, open menu`}
-            aria-haspopup="dialog"
-            onClick={() => (document.getElementById("menu") as HTMLDialogElement | null)?.showModal()}
-            className="size-11 shrink-0 cursor-pointer overflow-hidden rounded-full bg-card transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
-            <img src={picture} alt="" width={44} height={44} className="size-full object-cover" />
-          </button>
+          <Account name={name} picture={picture} back={back} />
         ) : picture === null && (
           <a
             href={`/login?to=${back}`}
