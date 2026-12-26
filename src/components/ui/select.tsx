@@ -32,7 +32,7 @@ export const Select = ({ value, options, onChange, placeholder, name, required, 
       </Base.Trigger>
       <Base.Portal>
         <Base.Positioner alignItemWithTrigger={false} sideOffset={8} collisionPadding={16} className="z-50 w-(--anchor-width) outline-none">
-          <Base.Popup className="origin-(--transform-origin) rounded-panel border-2 border-foreground bg-background text-foreground outline-none transition-[opacity,scale] duration-200 ease-glide data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
+          <Base.Popup className="origin-(--transform-origin) rounded-panel border bg-raised shadow-[0_1.5rem_3rem_-1rem_#000] text-foreground outline-none transition-[opacity,scale] duration-200 ease-glide data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
             <Base.List className="max-h-[min(20.5rem,var(--available-height))] overflow-y-auto overscroll-contain rounded-[inherit] p-2 outline-none">
               {options.map((o) => (
                 <Base.Item key={o.value} value={o.value} className="flex min-h-12 cursor-pointer items-center gap-4 rounded-2xl px-4 py-2 outline-none select-none data-highlighted:bg-foreground data-highlighted:text-background data-selected:font-bold">

@@ -3,29 +3,39 @@
 @import "@fontsource-variable/hubot-sans/wdth.css";
 
 /* The whole look is set here: colours, type, spacing and corners. Spacing goes in steps of 8px (Tailwind's even numbers). */
+/*
+ * The look: near-black surfaces lit by one blue, #00ABFF, and hairline borders. Panels take the corner of the logo and
+ * the icons: three soft corners and one sharp one at the bottom left ("notch").
+ */
 :root {
-  --background: #fdf8ed;
-  --foreground: #1c1d20;
-  --card: #f3ebd9;
-  --muted-foreground: #65625a;
-  --border: #d9d0bd;
+  color-scheme: dark;
+  --background: #07090c;
+  --foreground: #eef2f6;
+  --card: #0f1217;
+  --raised: #161a21;
+  --muted-foreground: #8b95a4;
+  --border: #20262f;
+  --accent: #00abff;
+  /* Text on the blue. */
+  --accent-foreground: #00111c;
+  /* The blue as a faint light, for fills and glows. */
+  --accent-soft: rgb(0 171 255 / 0.12);
   /* Only for the * at a required question. */
-  --required: #c62828;
-  --section: 4rem;
-  --gutter: 1.5rem;
+  --required: #ff5c5c;
+  --section: 4.5rem;
+  --gutter: 1.25rem;
   @media (width >= 48rem) {
-    --section: 7rem;
+    --section: 7.5rem;
     --gutter: 2.5rem;
   }
 }
 
-/* The same names, swapped, for the dark bands. */
+/* A band one step up from the page: the footer, the end of a page, the menu. */
 .ink {
-  --background: #1c1d20;
-  --foreground: #fdf8ed;
-  --card: #2a2b2f;
-  --muted-foreground: #b5b0a4;
-  --border: #45464b;
+  --background: #0c0f13;
+  --card: #151920;
+  --raised: #1b2029;
+  --border: #232a34;
   background: var(--background);
   color: var(--foreground);
 }
@@ -50,13 +60,17 @@
   --text-body--line-height: 1.6;
   /* The one bold weight. Everything else is regular. */
   --font-weight-bold: 750;
-  --radius-panel: 1.5rem;
+  --radius-panel: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-required: var(--required);
+  --color-raised: var(--raised);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
   /* The main typeface, for everything except the sentence under a title. */
   --font-sans: "Mona Sans Variable", system-ui, sans-serif;
   /* Only for the sentence under a title: Mona Sans's sister face, same makers. */
@@ -100,13 +114,13 @@
     letter-spacing: -0.03em;
   }
   :focus-visible {
-    outline: 3px solid var(--foreground);
+    outline: 2px solid var(--accent);
     outline-offset: 4px;
     border-radius: 4px;
   }
   ::selection {
-    background: var(--foreground);
-    color: var(--background);
+    background: var(--accent);
+    color: var(--accent-foreground);
   }
 }
 
@@ -124,6 +138,40 @@
   gap: var(--section);
   padding-block: calc(var(--section) / 2) var(--section);
 }
+/* The signature corner: soft everywhere but the bottom left, like the A of the logo and every icon. */
+@utility notch {
+  border-radius: var(--radius-panel) var(--radius-panel) var(--radius-panel) 0.375rem;
+}
+/* The small label above a heading: condensed capitals in the second typeface. */
+@utility eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-family: var(--font-sub);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-stretch: 85%;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+/* A hairline panel, one step up from where it sits. */
+@utility panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+/* A faint blue light from above, behind a page opening or a panel. */
+@utility glow {
+  background-image: radial-gradient(60% 55% at 50% 0%, var(--accent-soft), transparent 70%);
+}
+/* The fine grid of a drawing board, fading out at its edges. */
+@utility grid-lines {
+  background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 2.5rem 2.5rem;
+  background-position: center;
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 72%);
+}
 /* Lines of at most about 65 characters. */
 @utility prose {
   max-width: 34rem;
@@ -134,8 +182,8 @@
   margin-inline: -0.08em -0.04em;
   padding: 0.05em 0.04em 0.05em 0.08em;
   border-radius: 0.4em;
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--accent-soft);
+  color: var(--accent);
   box-decoration-break: clone;
 }
 @utility text-link {
@@ -248,14 +296,14 @@
   translate: 100%;
   transition: translate 0.45s var(--ease-glide), display 0.45s allow-discrete, overlay 0.45s allow-discrete;
   &::backdrop {
-    background: #1c1d20;
+    background: #000;
     opacity: 0;
     transition: opacity 0.45s var(--ease-glide), display 0.45s allow-discrete, overlay 0.45s allow-discrete;
   }
   &[open] {
     translate: 0;
     &::backdrop {
-      opacity: 0.5;
+      opacity: 0.6;
     }
     @starting-style {
       translate: 100%;
@@ -343,4 +391,28 @@
     animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The home page's figure: the star of the logo in blue, a dash of blue that travels its middle orbit, platforms that float. */
+.hero-logo .open-star {
+  fill: var(--accent);
+}
+@utility orbit-dash {
+  stroke-dasharray: 9 91;
+  animation: orbit-dash 14s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+}
+@utility float {
+  animation: float 7s ease-in-out calc(var(--i, 0) * -1.7s) infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+}
+@keyframes orbit-dash {
+  to { stroke-dashoffset: -100; }
+}
+@keyframes float {
+  50% { translate: 0 -0.4rem; }
 }

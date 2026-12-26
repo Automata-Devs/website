@@ -2,7 +2,7 @@
 
 The website of Automata Devs: bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.
 
-The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`, bold headlines, pills, stars and the logo. Each page says one thing at a time.
+The look: near-black surfaces (`#07090C`) lit by one blue, `#00ABFF`, hairline borders, bold wide headlines, pills and the logo. Panels take the logo's corner (`notch`: three soft corners, a sharp one bottom left), labels are condensed capitals (`eyebrow`), and figures sit on a faint drawing-board grid (`grid-lines`). Each project has its own tint, used only for the light behind its icon. All of it is at the top of `src/app/globals.css`.
 
 ## Built with
 
@@ -78,7 +78,7 @@ Every feature is one file in `worker/bot/` that exports a `Part`: its commands, 
 - **Settings:** `src/lib/settings.ts` lists every setting with its default. `/settings` in Discord and the staff dashboard both draw their forms from it, and `worker/settings.ts` checks and saves. Add a field there and it shows up in both.
 - **Commands** are given to Discord by the bot itself, within 15 minutes after a deploy and right after a settings change. Commands of a feature that is off disappear.
 - **Database:** `worker/schema.ts` creates missing tables by itself. Only add to it.
-- **Look:** cards from `worker/bot/ui.ts`. Every icon of the website is also an emoji of the bot: cream with an ink edge and no background, and the official social logos in white. After adding or changing an icon, run `node scripts/bot-icons.mjs`; the bot uploads new ones. After a redraw, also raise `VERSION` in `worker/bot/ui.ts`.
+- **Look:** cards from `worker/bot/ui.ts`. Every icon in `icons` of `src/lib/icons.ts` is also an emoji of the bot (`siteIcons` are for the website only): cream with an ink edge and no background, and the official social logos in white. After adding or changing an icon, run `node scripts/bot-icons.mjs`; the bot uploads new ones. After a redraw, also raise `VERSION` in `worker/bot/ui.ts`.
 - **Permissions the bot needs:** View Channels, Send Messages, Manage Messages, Read Message History, Create Private Threads, Create Public Threads, Send Messages in Threads, Manage Threads, Manage Channels, Manage Roles, Manage Server, Kick Members, Ban Members, Timeout Members, View Audit Log and Mention Everyone. Its role must be above every role it gives. It never needs Administrator.
 - **Tickets:** `worker/bot/tickets.ts` makes a channel for each ticket that only the member and the bot see, and deletes it a day after the ticket is closed. `worker/bot/assistant.ts` holds what the AI (Cloudflare Workers AI) knows and its rules. It has no tools: it answers, or staff are called. Limits per ticket and per day are at the top of `tickets.ts`. The AI needs the Message Content Intent, which the bot tries to switch on itself.
 - **Events:** the connection in `presence.ts` only asks Discord for what the dashboard shows and switched-on features use. Open dashboards are connected to it too: `worker/live.ts` tells them that something changed, and `src/lib/follow.ts` then asks for it. A tab that nobody looks at is not connected. Welcome messages need the Server Members Intent, which the bot tries to switch on itself.
@@ -131,7 +131,7 @@ To add one, put its path in `src/lib/icons.ts`. It is then in the `IconName` typ
 - **Bars:** 3.2 thick with flat ends, up to 3.8 for a single bare stroke such as the check.
 - **Corners:** bodies have three soft corners (radius 4.6) and one hard corner at the bottom left (0.5), like a speech bubble. Everything else has 0.5.
 - **Angles:** slanted cuts lean like the legs of the A in the logo.
-- **Balance:** centre by eye, and check at 16, 20, 24 and 52 pixels on cream and on ink.
+- **Balance:** centre by eye, and check at 16, 20, 24 and 52 pixels on the dark page and on cream (the bot's emojis).
 
 The Discord, GitHub, Instagram, X and YouTube icons are the official logos, taken unchanged from [simple-icons](https://simpleicons.org). The marks belong to those companies, so don't redraw them.
 

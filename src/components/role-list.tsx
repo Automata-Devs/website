@@ -8,9 +8,9 @@ import { roles } from "@/lib/roles";
 
 /** The staff roles. Several can stay open: closing one above would push the one you just opened off the screen. */
 export const RoleList = () => (
-  <Accordion.Root multiple hiddenUntilFound defaultValue={[roles[0].name]} className="mt-6 border-b-2 border-foreground md:mt-8">
+  <Accordion.Root multiple hiddenUntilFound defaultValue={[roles[0].name]} className="mt-6 border-b md:mt-8">
     {roles.map((r) => (
-      <Accordion.Item key={r.name} value={r.name} className="reveal border-t-2 border-foreground">
+      <Accordion.Item key={r.name} value={r.name} className="reveal border-t">
         <Accordion.Header>
           <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-6 text-left md:gap-8 md:py-8">
             <Icon name={r.icon} className="size-8 md:size-12" />
@@ -18,7 +18,7 @@ export const RoleList = () => (
               <span className="block text-section">{r.name}</span>
               <span className="mt-1 block text-body font-stretch-normal font-normal tracking-normal">{r.about}</span>
             </span>
-            <Star className="size-8 shrink-0 transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90 md:size-10" />
+            <Star className="size-8 shrink-0 text-accent transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90 md:size-10" />
           </Accordion.Trigger>
         </Accordion.Header>
         {/* "fold" is what the layout opens when there is no JavaScript. */}

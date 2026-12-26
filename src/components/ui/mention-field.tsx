@@ -104,7 +104,7 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
       <Popover.Root open={open} onOpenChange={(open) => open || close()}>
         <Popover.Portal>
           <Popover.Positioner anchor={field} align="start" sideOffset={12} collisionPadding={16} className="z-50 w-(--anchor-width) max-w-96 outline-none">
-            <Popover.Popup role="listbox" id={id} aria-label="Mention" initialFocus={false} finalFocus={false} className="max-h-[min(20.5rem,var(--available-height))] overflow-y-auto overscroll-contain rounded-panel border-2 border-foreground bg-background p-2 text-foreground outline-none">
+            <Popover.Popup role="listbox" id={id} aria-label="Mention" initialFocus={false} finalFocus={false} className="max-h-[min(20.5rem,var(--available-height))] overflow-y-auto overscroll-contain rounded-panel border shadow-[0_1.5rem_3rem_-1rem_#000] bg-raised p-2 text-foreground outline-none">
               {found.map((m, i) => (
                 <Fragment key={i}>
                   {m.group && m.group !== found[i - 1]?.group && <p role="presentation" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} className="truncate px-4 pt-3 pb-1 text-base text-muted-foreground">{m.group}</p>}
