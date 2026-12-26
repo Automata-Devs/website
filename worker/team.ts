@@ -428,10 +428,12 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
 
 /** One group on the About page: a role and the staff whose highest role it is. */
 export type Shown = { role: string; people: { name: string; picture: string }[] };
-const TEAM = 'https://team.cache/v1';
+const TEAM = 'https://team.cache/v2';
 
 /**
- * Who is on the team, for the About page: staff as "Who gets in" names them, grouped by their highest staff role.
+ * Who is on the team, for the About page: staff as "Who gets in" names them, under each of their team roles, such as Moderator or Developer.
+ * A team role is one that only staff have and that sits above every role other members have, so level, ping and supporter roles stay out.
+ * The general staff roles from "Who gets in" are only a heading for staff who have no other team role.
  * Only names and pictures, nothing staff didn't already show the whole server. Kept ten minutes, so Discord is asked a few times an hour at most.
  */
 export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
@@ -441,14 +443,21 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   const [guild, { access }, people] = await Promise.all([guildOf(env), readStored(env, [accessFeature] as never), everyone(env)]);
   const staffRoles = access.staff as string[];
   const byId = new Map(guild.roles.map((r) => [r.id, r]));
+  const roles = (m: Member) => m.roles.map((id) => byId.get(id)!).filter((r) => r && !r.managed && r.id !== guild.id);
+  // The owner runs the place, also without a staff role.
+  const staff = people.filter((p) => p.user.id === guild.owner_id || onTeam(guild, staffRoles, p));
+  const others = people.filter((p) => !p.user.bot && !staff.includes(p));
+  const floor = Math.max(-1, ...others.flatMap((m) => roles(m).map((r) => r.position)));
   const groups = new Map<string, Shown & { position: number }>();
-  for (const m of people.filter((p) => onTeam(guild, staffRoles, p))) {
-    // Without chosen staff roles, the highest role they have shows what they do.
-    const top = m.roles.map((id) => byId.get(id)!).filter((r) => r && !r.managed && (!staffRoles.length || staffRoles.includes(r.id))).sort((a, b) => b.position - a.position)[0];
-    const role = top ?? { id: 'staff', name: 'Staff', position: -1 };
-    const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
-    group.people.push({ name: m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}` });
-    groups.set(role.id, group);
+  for (const m of staff) {
+    const mine = roles(m).filter((r) => r.position > floor);
+    const named = mine.filter((r) => !staffRoles.includes(r.id));
+    const under = named.length ? named : mine.length ? [mine.sort((a, b) => b.position - a.position)[0]] : [{ id: 'staff', name: 'Staff', position: -1 }];
+    for (const role of under) {
+      const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
+      group.people.push({ name: m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}` });
+      groups.set(role.id, group);
+    }
   }
   const shown: Shown[] = [...groups.values()].sort((a, b) => b.position - a.position).map(({ role, people }) => ({ role, people: people.sort((a, b) => a.name.localeCompare(b.name)) }));
   const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=600' } });
