@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "./" },
 };
 
-export const viewport: Viewport = { themeColor: "#07090c" };
+export const viewport: Viewport = { themeColor: "#fdf8ed" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

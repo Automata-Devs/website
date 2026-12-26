@@ -74,7 +74,7 @@ export function SaveBar({ form, count, saving, onUndo }: { form: string; count: 
           {open && (
             <m.div key="bar" layoutRoot initial={{ y: 96, scale: 0.8, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 96, scale: 0.8, opacity: 0 }} className="save-bar pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 side:left-76 side:pb-6">
               <m.div animate={shake} className="flex max-w-full">
-                <m.div layout animate={{ backgroundColor: warned && !saving ? "#b3261e" : "#1b2029" }} style={{ borderRadius: 32 }} className="ink pointer-events-auto max-w-full overflow-hidden border p-2 shadow-[0_1rem_3rem_-1rem_#000]">
+                <m.div layout animate={{ backgroundColor: warned && !saving ? "#c62828" : "#1c1d20" }} style={{ borderRadius: 32 }} className="ink pointer-events-auto max-w-full overflow-hidden p-2">
                   <AnimatePresence mode="popLayout" initial={false}>
                     <m.div key={saving ? "saving" : "edit"} layout="position" initial={{ opacity: 0, filter: "blur(6px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, filter: "blur(6px)" }} className="flex min-h-11 items-center gap-2 pl-3">
                       {saving ? <Ring className="size-5" /> : <Icon name={warned ? "error" : "edit"} className="size-5" />}

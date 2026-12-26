@@ -39,8 +39,8 @@ const RolePicker = ({ picked }: { picked?: string }) => {
       {roles.filter((r) => open.includes(r.name)).map((r) => (
         <label key={r.name} className="relative flex cursor-pointer items-center gap-5 border-t py-5">
           <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
-          <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border border-[color-mix(in_srgb,var(--foreground)_35%,transparent)] in-[label:has(:checked)]:border-accent ${ring}`}>
-            <span className="size-3.5 scale-0 rounded-full bg-accent transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
+          <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
+            <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
           </span>
           <span>
             <span className="block text-item font-bold">{r.name}</span>
