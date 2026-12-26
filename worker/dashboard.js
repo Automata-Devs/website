@@ -89,7 +89,7 @@ async function show(_, env, me) {
 const pageOf = (params) => Math.max(0, Number.parseInt(params.get('page'), 10) || 0);
 // The people and the numbers, each only for who may see that part.
 const pages = {
-  applications: (env, asker, params) => (params.has('chat') ? chatOf(env, params.get('chat')) : params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, pageOf(params))),
+  applications: (env, asker, params) => (params.has('chat') ? chatOf(env, asker, params.get('chat')) : params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, pageOf(params))),
   leave: (env, asker, params) => leave(env, asker, pageOf(params)),
   appeals: (env, asker, params) => appeals(env, asker, pageOf(params)),
   members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : params.has('banned') ? bansOf(env, asker) : members(env, asker)),

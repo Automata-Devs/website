@@ -94,7 +94,7 @@ export type Application = { id: string; user: string; name: string; at: string; 
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
 export type Answers = { answers: { name: string; value: string }[] | null; files: { name: string; size: number; url: string }[] };
 /** What GET /dashboard/applications?chat= answers: the questions staff sent as the bot, and the applicant's DMs to the bot since they applied. Oldest first. */
-export type Chat = { messages: { id: string; mine: boolean; text: string; at: string; files: { name: string; url: string }[] }[] };
+export type Chat = { name: string; can: boolean; messages: { id: string; mine: boolean; text: string; at: string; files: { name: string; url: string }[] }[] };
 
 export type Day = { day: string; members: number | null; visits: number; joined: number; applied: number };
 /** What GET /dashboard/analytics answers. Oldest day first. */

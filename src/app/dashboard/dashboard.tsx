@@ -26,7 +26,7 @@ import { LeavePage } from "./leave";
 import { MyLeavePage } from "./my-leave";
 import { Swap } from "./motion";
 import { Now, Overview } from "./overview";
-import { ApplicationsPage, MembersPage } from "./people";
+import { ApplicationsPage, ChatPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
@@ -179,7 +179,9 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
   // Staff who can open nothing else still find their own leave here.
   const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), ...(data.staff ? ["my-leave" as const] : []), ...data.areas];
-  const view = shown.find((v) => v === hash) ?? shown[0];
+  // #chat=<application> is the chat with an applicant, a page of Applications.
+  const chat = hash.startsWith("chat=") && shown.includes("applications") ? decodeURIComponent(hash.slice(5)) : null;
+  const view = chat ? "applications" : shown.find((v) => v === hash) ?? shown[0];
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<React.ReactNode>();
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
@@ -238,6 +240,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
       <div className={`page grid grid-cols-1 gap-10 pt-6 md:pt-10 ${changed.length ? "pb-44" : "pb-(--section)"}`}>
         {lost && <Status note={{ ok: false, text: lost }} />}
         {/* The key makes every section open anew. */}
+        {chat ? <ChatPage key={chat} id={chat} /> : <>
         <div key={view} className={view === "overview" ? "grid items-center gap-x-10 gap-y-8 md:grid-cols-2" : ""}>
           <div className="min-w-0">
             <h1 className="text-name wrap-anywhere">
@@ -270,6 +273,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
             </Accordion.Root>
           </form>
         )}
+        </>}
       </div>
       <SaveBar form="settings" count={changed.reduce((n, { id }) => n + Object.keys(drafts[id]).length, 0)} saving={saving} onUndo={() => setDrafts({})} />
       <Toaster />
