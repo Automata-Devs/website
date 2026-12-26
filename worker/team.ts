@@ -1,7 +1,7 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
 import { reactions, type Action, type Analytics, type ChatMessage, type Answers, type Application, type Chat, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { appealsFor, decide } from './bot/appeals.ts';
-import { applyButton, cannotGive, fire, rateRow, settle } from './bot/applications.ts';
+import { applyButton, cannotGive, fire, rateRow, settle, STAFF_ROLE } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
@@ -270,6 +270,9 @@ async function remove(env: Env, who: Asker, id: string, names: Map<string, strin
       throw new Problem(`I couldn’t take ${role.name} from ${username}, so I changed nothing. I need the Manage Roles permission, and my own role must be above that role.`);
     });
   } else if (decision === 'approved' && !role_id) problems.push('I don’t know which role they got, so take it away under Members.');
+  // Approving also gave the staff role
+  const staff = decision === 'approved' && who.guild.roles.find((r) => r.id !== role_id && r.name.trim().toLowerCase() === STAFF_ROLE.toLowerCase());
+  if (staff) await takeRole(env, user, staff.id, `Application removed by ${who.member.user.username}`).catch((error) => { if (!(error instanceof DiscordError && error.status === 404)) problems.push(`I couldn’t take ${staff.name} from ${username}. Please take it by hand.`); });
   await env.DB.batch(['applications WHERE id', 'chat_questions WHERE application_id', 'chat_closes WHERE application_id'].map((from) => env.DB.prepare(`DELETE FROM ${from} = ?`).bind(id)));
 
   if (post) await discord(env, 'DELETE', `/channels/${post.channel}/messages/${post.id}`).catch((error) => { console.error('removed application', error); problems.push('I couldn’t delete the message with the answers in the staff channel.'); });

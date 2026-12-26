@@ -11,7 +11,7 @@ import { countMembers } from './team.ts';
 const site = 'https://site.test';
 const id = (n) => String(1564206080894967000n + BigInt(n));
 const [G, BOT, STAFF] = [id(1), id(2), id(9)];
-const ROLE = { helper: id(20), mod: id(21), bot: id(22), high: id(23), admin: id(24) };
+const ROLE = { helper: id(20), mod: id(21), bot: id(22), high: id(23), admin: id(24), team: id(25) };
 const WHO = { owner: id(3), mod: id(4), ann: id(5), helper: id(6), boss: id(7) };
 let env, calls, members, posts, dms, waits, intent, bans, refuse;
 
@@ -43,7 +43,7 @@ beforeEach(async () => {
       if (path.startsWith(`/channels/${id(99)}/messages/`)) { const m = dms.find((d) => d.id === path.split('/').at(-1)); return m ? Response.json(m) : Response.json({}, { status: 404 }); }
       if (path === `/guilds/${G}`) return Response.json({ id: G, name: 'Server', owner_id: WHO.owner, features: [], approximate_member_count: 5, approximate_presence_count: 2, roles: [
         { id: G, name: '@everyone', permissions: '0', position: 0 }, { id: ROLE.helper, name: 'Helper', permissions: '0', position: 1 },
-        { id: ROLE.mod, name: 'Moderator', permissions: String((1n << 1n) | (1n << 28n) | (1n << 40n)), position: 5 }, { id: ROLE.bot, name: 'Bot', permissions: '0', position: 8, managed: true },
+        { id: ROLE.team, name: 'Automata Staff', permissions: '0', position: 2 }, { id: ROLE.mod, name: 'Moderator', permissions: String((1n << 1n) | (1n << 28n) | (1n << 40n)), position: 5 }, { id: ROLE.bot, name: 'Bot', permissions: '0', position: 8, managed: true },
         { id: ROLE.high, name: 'Boss', permissions: '0', position: 9 }, { id: ROLE.admin, name: 'Admin', permissions: '8', position: 2 }] });
     }
     if (refuse && path.includes('/bans/')) return Response.json({}, { status: 403 });
@@ -103,7 +103,7 @@ test('the list says who is staff, by the chosen roles or by what roles can do', 
 test('someone can only do what their roles in Discord allow', async () => {
   const { can, give } = await see('mod', 'members');
   assert.deepEqual(can, { decide: false, approve: false, roles: true, timeout: true, kick: true, ban: false, fire: false });
-  assert.deepEqual(give, [ROLE.helper]);
+  assert.deepEqual(give, [ROLE.helper, ROLE.team]);
   assert.match((await act('mod', { do: 'ban', user: WHO.ann })).error, /don’t allow/);
   assert.match((await act('mod', { do: 'give', user: WHO.ann, role: ROLE.high })).error, /below your own/);
   assert.match((await act('mod', { do: 'give', user: WHO.mod, role: ROLE.admin })).error, /below your own/);
