@@ -1,6 +1,8 @@
 "use client";
 
 import { Accordion } from "@base-ui/react/accordion";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
@@ -34,17 +36,25 @@ export function useAct(done: () => void) {
   return { act, busy };
 }
 
-/** A button for something that can't simply be undone: it asks once more. */
+/** A button for something that can't simply be undone: a pop-up asks once more. */
 export function Sure({ children, ask, small, className, disabled, onClick }: { children: React.ReactNode; ask: string; small?: boolean; className?: string; disabled: boolean; onClick: () => void }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking && small) return <button type="button" disabled={disabled} onClick={() => setAsking(true)} className="text-link cursor-pointer">{children}</button>;
-  if (!asking) return <Button type="button" variant="outline" disabled={disabled} className={className} onClick={() => setAsking(true)}>{children}</Button>;
   return (
-    <span role="group" aria-label={ask} className="flex flex-wrap items-center gap-3 rounded-panel bg-card px-4 py-2">
-      <span>{ask}</span>
-      <Button type="button" autoFocus disabled={disabled} onClick={() => { setAsking(false); onClick(); }}>Yes</Button>
-      <button type="button" onClick={() => setAsking(false)} className="text-link cursor-pointer">Cancel</button>
-    </span>
+    // The pop-up would otherwise bring its own <style>, which our security headers block.
+    <CSPProvider disableStyleElements>
+      <AlertDialog.Root>
+        <AlertDialog.Trigger disabled={disabled} render={small ? <button type="button" className="text-link cursor-pointer" /> : <Button type="button" variant="outline" className={className} />}>{children}</AlertDialog.Trigger>
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-foreground/40 transition-opacity duration-200 ease-glide data-ending-style:opacity-0 data-starting-style:opacity-0" />
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-1/2 rounded-panel border-2 border-foreground bg-background p-6 text-foreground outline-none transition-[opacity,scale] duration-200 ease-glide data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
+            <AlertDialog.Title className="text-item">{ask}</AlertDialog.Title>
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+              <AlertDialog.Close render={<Button type="button" variant="outline" />}>Cancel</AlertDialog.Close>
+              <AlertDialog.Close render={<Button type="button" disabled={disabled} />} onClick={onClick}>Yes</AlertDialog.Close>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+    </CSPProvider>
   );
 }
 
