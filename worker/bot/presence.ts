@@ -8,7 +8,9 @@ import { isOn, parts } from './parts.ts';
 import { loadEmojis, type Connection } from './sync.ts';
 
 type Session = { id: string; url: string; seq: number; intents?: number };
-type State = { key?: string; interval: number; acked: boolean; failures: number; session?: Session; wanted?: Connection };
+type State = { key?: string; interval: number; acked: boolean; failures: number; session?: Session; wanted?: Connection; since?: number; closed?: number };
+/** A reconnect shorter than this doesn't count as being offline on the status page. */
+const BLIP = 120e3;
 const plain: Connection = { intents: 0, presence: { since: null, activities: [], status: 'online', afk: false } };
 /** How long the settings are remembered between events. A change on the dashboard makes it forget them at once. */
 const REMEMBER = 60e3;
@@ -52,6 +54,7 @@ export class Presence {
       for (const news of (await request.text()).split(',')) this.tell(news as News);
       return new Response('OK');
     }
+    if (pathname === '/status') return Response.json(this.status());
     if (pathname === '/gateway') {
       const { key } = this.state;
       if (!key || request.headers.get('x-relay-key') !== key) return new Response(null, { status: 403 });
@@ -60,6 +63,19 @@ export class Presence {
     if (request.method === 'POST') await this.want((await request.json()) as Connection);
     if ((await this.ctx.storage.getAlarm()) === null) await this.later(0);
     return new Response('OK');
+  }
+
+  /** For the public status page: online while a logged-in connection to Discord is open. */
+  status() {
+    const { key, session, since } = this.state;
+    const online = Boolean(key && session && this.ctx.getWebSockets(key).length);
+    return { online, since: online ? since ?? null : null };
+  }
+
+  /** Remembers when the bot came online, unless it was only away for a moment. */
+  online() {
+    const { since, closed = 0 } = this.state;
+    if (!since || Date.now() - closed > BLIP) this.save({ since: Date.now() });
   }
 
   accept(tags: string[]) {
@@ -159,9 +175,11 @@ export class Presence {
       await this.later(op === 7 ? 0 : 1000 + Math.random() * 4000);
     } else if (t === 'READY') {
       this.save({ failures: 0, session: { id: d.session_id, url: d.resume_gateway_url, seq: s, intents: this.ctx.storage.kv.get<number>('asked') ?? 0 } });
+      this.online();
       console.log('gateway: online');
     } else if (t === 'RESUMED') {
       this.save({ failures: 0 });
+      this.online();
       ws.send(JSON.stringify({ op: 3, d: wanted.presence }));
     } else if (t) {
       if (seen.test(t) && (d?.guild_id ?? d?.id) === this.env.GUILD_ID) this.tell('change');
@@ -195,6 +213,7 @@ export class Presence {
     // Answers the goodbye of a page that nobody looks at anymore
     if (!this.current(ws)) return this.close(ws);
     console.log('gateway: closed', code);
+    this.save({ closed: Date.now() });
     // Discord doesn't allow these events (anymore): come back without them, and check again within 15 minutes
     if (code === 4013 || code === 4014) this.save({ wanted: { ...(this.state.wanted ?? plain), intents: 0 } });
     // Discord refuses the login, for example until a new token is saved here. Every 5 minutes stays far below the 1000 logins a day Discord allows

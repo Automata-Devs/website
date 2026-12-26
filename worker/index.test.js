@@ -237,3 +237,16 @@ test('every answer has the security headers, and another site cannot sign anyone
   assert.equal(cookies(await call('/logout', { headers: { 'sec-fetch-site': 'cross-site' } })).length, 0);
   assert.equal(value(await call('/logout', { headers: { 'sec-fetch-site': 'same-origin' } }), '__Host-me'), '__Host-me=');
 });
+
+test('the status page says whether the bot is online and the website works', async () => {
+  env.PRESENCE = { idFromName: (name) => name, get: () => ({ fetch: async (to) => (new URL(to).pathname === '/status' ? Response.json({ online: true, since: 1 }) : new Response('OK')) }) };
+  const up = await (await call('/status.json')).json();
+  assert.equal(up.website, true);
+  assert.deepEqual(up.bot, { online: true, since: 1 });
+  env.PRESENCE = { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error('gone'); } }) };
+  env.DB = { prepare: () => ({ first: async () => { throw new Error('gone'); } }) };
+  mock.method(console, 'error', () => {});
+  const down = await (await call('/status.json')).json();
+  assert.equal(down.website, false);
+  assert.deepEqual(down.bot, { online: false, since: null });
+});
