@@ -102,6 +102,8 @@ export type ChatMessage = {
   reactions: { emoji: string; count: number; me: boolean }[];
   /** The staff member who sent a question. */
   by?: string;
+  /** The picture of the staff member who sent it, only shown on the dashboard. */
+  face?: string;
   /** On the note that closed the chat: who closed it, and the applicant's rating of 1 to 5. */
   closed?: { by: string; rating: number | null };
 };

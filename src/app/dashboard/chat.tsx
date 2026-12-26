@@ -150,12 +150,12 @@ export function ChatPage({ id }: { id: string }) {
                         </p>
                       )}
                       {first
-                        ? <img src={m.mine ? data.faces.me : data.faces.them} alt="" className="row-span-3 mt-1 size-10 rounded-full" />
+                        ? <img src={m.mine ? m.face ?? data.faces.me : data.faces.them} alt="" className="row-span-3 mt-1 size-10 rounded-full" />
                         : <span className="pt-1 text-right text-xs text-muted-foreground opacity-0 group-hover:opacity-100" aria-hidden>{time(m.at)}</span>}
                       {first && (
                         <p className="col-start-2 flex flex-wrap items-baseline gap-x-2">
                           <b>{m.mine ? m.by ?? "Staff team" : name}</b>
-                          {m.mine && <span className="rounded-md bg-foreground px-1.5 text-xs font-bold text-background">BOT</span>}
+                          {m.mine && !m.by && <span className="rounded-md bg-foreground px-1.5 text-xs font-bold text-background">BOT</span>}
                           <span className="text-base text-muted-foreground">{time(m.at)}</span>
                         </p>
                       )}
@@ -208,13 +208,14 @@ export function ChatPage({ id }: { id: string }) {
                       <MentionField id="chat-field" aria-label={editing ? "Edit your question" : `Message ${name}`} placeholder={`Message @${name}`} maxLength={1500} value={text} rows={1}
                         className="min-h-12 max-h-48" onChange={(e) => write(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+                          // Phones have no Shift, so there Enter makes a new line and the button sends
+                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); send(); }
                           if (e.key === "Escape") cancel();
                         }} />
                     </div>
                     <Button type="button" aria-label={editing ? "Save" : "Send"} disabled={busy || !text.trim()} onClick={send} className="min-h-12"><Icon name={editing ? "check" : "arrow"} /></Button>
                   </div>
-                  <p className="mt-1 px-2 text-xs text-muted-foreground">Enter sends, Shift+Enter makes a new line. The bot sends it to {name} as a DM.</p>
+                  <p className="mt-1 px-2 text-xs text-muted-foreground"><span className="pointer-coarse:hidden">Enter sends, Shift+Enter makes a new line. </span>The bot sends it to {name} as a DM.</p>
                 </div>
               )}
           </div>
