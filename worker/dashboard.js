@@ -10,7 +10,7 @@ import { linker, named } from './mentions.ts';
 import { messages, postMessage } from './messages.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
-import { analytics, answersOf, appeals, applications, bansOf, casesOf, leave, members, perform } from './team.ts';
+import { analytics, answersOf, appeals, chatOf, applications, bansOf, casesOf, leave, members, perform } from './team.ts';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -89,7 +89,7 @@ async function show(_, env, me) {
 const pageOf = (params) => Math.max(0, Number.parseInt(params.get('page'), 10) || 0);
 // The people and the numbers, each only for who may see that part.
 const pages = {
-  applications: (env, asker, params) => (params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, pageOf(params))),
+  applications: (env, asker, params) => (params.has('chat') ? chatOf(env, params.get('chat')) : params.has('id') ? answersOf(env, asker, params.get('id')) : applications(env, asker, pageOf(params))),
   leave: (env, asker, params) => leave(env, asker, pageOf(params)),
   appeals: (env, asker, params) => appeals(env, asker, pageOf(params)),
   members: (env, asker, params) => (params.has('id') ? casesOf(env, asker, params.get('id')) : params.has('banned') ? bansOf(env, asker) : members(env, asker)),

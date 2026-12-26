@@ -3,7 +3,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { Env } from './env.ts';
 
 /** `change`: anything staff can see. `counts`: only how many members there are or are online. `visits`: only the numbers under Analytics. */
-export type News = 'change' | 'counts' | 'visits';
+export type News = 'change' | 'counts' | 'visits' | 'dm';
 
 /** The tables that the dashboard and the status page of an applicant show. */
 const shown: Record<string, News> = { applications: 'change', leaves: 'change', appeals: 'change', cases: 'change', tickets: 'change', settings: 'change', dashboard_log: 'change', stats: 'visits' };

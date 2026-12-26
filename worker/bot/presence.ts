@@ -165,6 +165,8 @@ export class Presence {
       ws.send(JSON.stringify({ op: 3, d: wanted.presence }));
     } else if (t) {
       if (seen.test(t) && (d?.guild_id ?? d?.id) === this.env.GUILD_ID) this.tell('change');
+      // An applicant who answers a question from the dashboard
+      if (t === 'MESSAGE_CREATE' && !d?.guild_id && !d?.author?.bot) this.tell('dm');
       if (d?.guild_id === this.env.GUILD_ID) await this.hear(t, d);
     }
   }
