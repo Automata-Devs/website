@@ -2,7 +2,7 @@ import type { IconName } from "@/lib/icons";
 
 export const site = {
   name: "Automata Devs",
-  description: "Automata Devs makes bots, plugins, mods and apps for Discord, Roblox Studio, Android and the web.",
+  description: "Automata Devs is a software team and community. We make bots, plugins and apps for Discord, Roblox Studio, Android and the web.",
   github: "https://github.com/Automata-Devs",
   discord: "https://discord.gg/P9Qb2SzSaU",
   rules: "https://discord.com/channels/1564206080894967919/1580862591780003920",
@@ -16,10 +16,38 @@ export const site = {
   url: "https://automata-devs.d3v-c.workers.dev",
 };
 
+/** Where our software runs. The order is the order of the filters on /projects. */
+export const platforms = [
+  { id: "discord", name: "Discord", icon: "discord", what: "Bots that moderate, welcome and look after a server." },
+  { id: "roblox", name: "Roblox Studio", icon: "robloxstudio", what: "Plugins for the people who build games together." },
+  { id: "android", name: "Android", icon: "android", what: "Apps for your phone that keep your things private." },
+  { id: "web", name: "The web", icon: "browser", what: "Websites and services that open in any browser." },
+] as const satisfies { id: string; name: string; icon: IconName; what: string }[];
+export type Platform = (typeof platforms)[number]["id"];
+
+/** Where a project stands, as a short label with a coloured dot. The words staff can change are in `status`. */
+export const stages = {
+  available: { label: "Available", tone: "#3ddc97" },
+  testing: { label: "Test version", tone: "#ffc24b" },
+  "self-hosted": { label: "Run it yourself", tone: "#00abff" },
+  development: { label: "In development", tone: "#b18cff" },
+} as const;
+export type Stage = keyof typeof stages;
+
 export type Project = {
   slug: "team-chat" | "keykeep" | "cogwright" | "refract";
   name: string;
   kind: string;
+  platform: Platform;
+  stage: Stage;
+  /** The project's own colour: only for the light behind its icon and the line on its page. */
+  tint: string;
+  /** What the licence lets you do, in a few words, and the licence itself. */
+  licence: { name: string; href: string };
+  website?: string;
+  changelog?: string;
+  docs?: { label: string; href: string };
+  terms?: string;
   summary: string;
   features: { icon: IconName; title: string; text: string }[];
   /** The main button. Left out while there is nothing to get yet. */
@@ -39,6 +67,13 @@ export const projects: Project[] = [
     slug: "team-chat",
     name: "Team Chat",
     kind: "Roblox Studio plugin",
+    platform: "roblox",
+    stage: "available",
+    tint: "#00abff",
+    licence: { name: "Source available", href: "https://github.com/Automata-Devs/team-chat-plugin/blob/main/LICENSE.md" },
+    changelog: "https://github.com/Automata-Devs/team-chat-plugin/blob/main/CHANGELOG.md",
+    docs: { label: "Guide to making bots", href: "https://github.com/Automata-Devs/team-chat-plugin/blob/main/docs/BOTS.md" },
+    terms: "https://github.com/Automata-Devs/team-chat-plugin/blob/main/TERMS.md",
     summary: "Talk to the people building with you without leaving Roblox Studio. The chat is pinned to the game and saved with it.",
     features: [
       { icon: "messages", title: "A real chat", text: "Direct messages, replies, mentions, polls, images, GIFs, audio and link previews." },
@@ -57,6 +92,13 @@ export const projects: Project[] = [
     slug: "keykeep",
     name: "Keykeep",
     kind: "Android app",
+    platform: "android",
+    stage: "testing",
+    tint: "#3ddc97",
+    licence: { name: "All rights reserved", href: "https://github.com/Automata-Devs/keykeep-authenticator/blob/main/LICENSE" },
+    website: "https://keykeepapp.com",
+    changelog: "https://github.com/Automata-Devs/keykeep-authenticator/blob/main/CHANGELOG.md",
+    terms: "https://github.com/Automata-Devs/keykeep-authenticator/blob/main/TERMS.md",
     summary: "All your two-factor codes in one private app that works offline. No ads, no tracking and no account needed.",
     features: [
       { icon: "lock", title: "Locked on your phone", text: "Keys are encrypted on the device. Add fingerprint, face or screen lock on top." },
@@ -75,6 +117,11 @@ export const projects: Project[] = [
     slug: "cogwright",
     name: "Cogwright",
     kind: "Discord bot",
+    platform: "discord",
+    stage: "self-hosted",
+    tint: "#ffb547",
+    licence: { name: "All rights reserved", href: "https://github.com/Automata-Devs/cogwright/blob/main/LICENSE" },
+    terms: "https://github.com/Automata-Devs/cogwright/blob/main/TERMS.md",
     summary: "Moderation, everyday tools and levels for your Discord server, in one bot.",
     features: [
       { icon: "gavel", title: "Moderation with a paper trail", text: "Ban, kick, timeout and warn. Every action gets a numbered case and a line in your mod log." },
@@ -92,6 +139,11 @@ export const projects: Project[] = [
     slug: "refract",
     name: "Refract",
     kind: "Website",
+    platform: "web",
+    stage: "development",
+    tint: "#b18cff",
+    licence: { name: "All rights reserved", href: "https://github.com/Automata-Devs/refract/blob/main/LICENSE" },
+    website: "https://refractbio.cc",
     summary: "One page for everything you make. A link in bio for developers, artists, creators and gamers.",
     features: [
       { icon: "link", title: "One link", text: "Put your projects, socials and work on a single page and share that." },

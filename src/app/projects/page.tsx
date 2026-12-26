@@ -2,26 +2,26 @@ import type { Metadata } from "next";
 import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
 import { Opening } from "@/components/opening";
-import { ProjectList } from "@/components/project-list";
+import { ProjectBrowser } from "@/components/project-grid";
 import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Projects",
-  description: "The bots, plugins, mods and apps made by Automata Devs, what each one does and how to get it.",
+  description: "The bots, plugins and apps made by Automata Devs for Discord, Roblox Studio, Android and the web: what each one does, where it stands and how to get it.",
 };
 
 export default function Projects() {
   return (
     <div className="page sections">
       <Opening
-        title={["Projects"]}
+        eyebrow="Projects"
+        title={["Everything", "we make"]}
         icon="code"
-        text={<p>Made by our community. Open a project to see what it does and how to start.</p>}
+        text={<p>Each project has its own page with a preview, what it needs and how to start. The code of every one is on GitHub.</p>}
         actions={<SiteLink to="github" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="github" />Open GitHub</SiteLink>}
       />
-      <section>
-        <h2 className="reveal text-section">Pick a project</h2>
-        <ProjectList />
+      <section aria-label="All projects">
+        <ProjectBrowser />
       </section>
     </div>
   );
