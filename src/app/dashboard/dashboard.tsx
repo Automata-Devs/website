@@ -243,7 +243,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
             <h1 className="text-name wrap-anywhere">
               {(view === "overview" ? ["Hello,", data.user.name] : [views[view].label]).map((line, i) => <span key={line} className="open-line"><span style={{ "--i": i } as React.CSSProperties}>{line} </span></span>)}
             </h1>
-            <p className="rise mt-3 font-serif text-item [--i:2]">{views[view].about}</p>
+            <p className="rise mt-3 font-sub text-item [--i:2]">{views[view].about}</p>
           </div>
           {view === "overview" && <Now server={data.server} />}
         </div>

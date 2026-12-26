@@ -138,7 +138,7 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
       {role && (
         <section>
           <h2 className="text-section wrap-anywhere">Your role: {role}</h2>
-          {about && <><p className="prose mt-4 font-serif text-item">{about.about}</p><div className="mt-8 border-t pt-6"><RoleGuide guide={about} /></div></>}
+          {about && <><p className="prose mt-4 font-sub text-item">{about.about}</p><div className="mt-8 border-t pt-6"><RoleGuide guide={about} /></div></>}
         </section>
       )}
     </>
@@ -183,7 +183,7 @@ export function StaffStatus() {
         <Ending>
           <div>
             <h2 className="text-name">Find your role</h2>
-            <p className="mt-4 font-serif text-item">You can apply for one role at a time.</p>
+            <p className="mt-4 font-sub text-item">You can apply for one role at a time.</p>
           </div>
           <Link href="/roles" className={buttonVariants({ size: "lg" })}>See the roles</Link>
         </Ending>

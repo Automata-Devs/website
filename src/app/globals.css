@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/mona-sans/wdth.css";
-@import "@fontsource-variable/source-serif-4/wght.css";
+@import "@fontsource-variable/hubot-sans/wdth.css";
 
 /* The whole look is set here: colours, type, spacing and corners. Spacing goes in steps of 8px (Tailwind's even numbers). */
 :root {
@@ -59,8 +59,8 @@
   --color-required: var(--required);
   /* The main typeface, for everything except the sentence under a title. */
   --font-sans: "Mona Sans Variable", system-ui, sans-serif;
-  /* Only for the sentence under a title. */
-  --font-serif: "Source Serif 4 Variable", Georgia, serif;
+  /* Only for the sentence under a title: Mona Sans's sister face, same makers. */
+  --font-sub: "Hubot Sans Variable", system-ui, sans-serif;
   --ease-glide: cubic-bezier(0.19, 1, 0.22, 1);
 }
 
