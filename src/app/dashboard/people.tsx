@@ -1,7 +1,7 @@
 "use client";
 
 import { Accordion } from "@base-ui/react/accordion";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Mentions } from "@/components/mentions";
@@ -152,8 +152,17 @@ function AnswerList({ id }: { id: string }) {
 export function ChatPage({ id }: { id: string }) {
   const { data, error, reload } = useAnswer<Chat>(`/dashboard/applications?chat=${encodeURIComponent(id)}`, "dm");
   const [text, setText] = useState("");
+  const typed = useRef(0);
   const { act, busy } = useAct(() => { setText(""); reload(); });
   const name = data?.name ?? "";
+  const write = (value: string) => {
+    setText(value);
+    // Discord shows "typing…" for about 10 seconds
+    if (value.trim() && Date.now() - typed.current > 9000) {
+      typed.current = Date.now();
+      post("/dashboard/act", { do: "typing", application: id } satisfies Action);
+    }
+  };
   return (
     <section className="grid grid-cols-1 gap-10">
       <div>
@@ -163,21 +172,37 @@ export function ChatPage({ id }: { id: string }) {
       </div>
       {!data ? <Waiting error={error} /> : (
         <>
+          <Accordion.Root className="border-b">
+            <Item value="answers" title="Their application" about="The answers and files they sent" side={data.decision ? decisions[data.decision] ?? data.decision : "Open"}>
+              <AnswerList id={id} />
+            </Item>
+          </Accordion.Root>
           {!data.messages.length ? <p className="text-muted-foreground">No questions yet. {name} can answer in their DMs with the bot.</p> : (
-            <Glide of={id} as="ul" className="grid gap-3">{data.messages.map((m) => (
+            <Glide of={id} as="ul" className="grid gap-3">{data.messages.map((m) => m.event ? (
+              <li key={m.id} className="justify-self-center text-base text-muted-foreground">{m.event === "closed" ? "Chat closed" : "Chat opened again"} · {when(m.at)}</li>
+            ) : (
               <li key={m.id} className={`grid max-w-[85%] gap-1 rounded-panel px-4 py-3 ${m.mine ? "justify-self-end border" : "justify-self-start bg-card"}`}>
                 <span className="text-base text-muted-foreground">{m.mine ? "Staff team, as the bot" : name} · {when(m.at)}</span>
                 {m.text && <span className="wrap-anywhere whitespace-pre-wrap"><Mentions>{m.text}</Mentions></span>}
                 {m.files.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-link wrap-anywhere">{f.name}</a>)}
+                {m.mine && data.can && <span className="text-base"><Sure small disabled={busy} ask="Take it back? It disappears for them too." onClick={() => act({ do: "unsend", application: id, message: m.id })}>Take back</Sure></span>}
               </li>
             ))}</Glide>
           )}
-          {data.can ? (
-            <div className="grid gap-3 border-t pt-6">
-              <Reason title="Ask a question" value={text} max={1500} hint={`The bot sends it to ${name} as a DM.`} onChange={setText} />
-              <div><Button type="button" disabled={busy || !text.trim()} onClick={() => act({ do: "ask", application: id, text })}>Send</Button></div>
+          {!data.can ? <p className="text-muted-foreground">You need the Manage Server permission in Discord to ask questions.</p> : data.closed ? (
+            <div className="grid justify-items-start gap-3 border-t pt-6">
+              <p>This chat is closed. {name} can still write to the bot, but you can’t ask anything until you open it again.</p>
+              <Button type="button" disabled={busy} onClick={() => act({ do: "open", application: id })}>Open chat again</Button>
             </div>
-          ) : <p className="text-muted-foreground">You need the Manage Server permission in Discord to ask questions.</p>}
+          ) : (
+            <div className="grid gap-3 border-t pt-6">
+              <Reason title="Ask a question" value={text} max={1500} hint={`The bot sends it to ${name} as a DM.`} onChange={write} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="button" disabled={busy || !text.trim()} onClick={() => act({ do: "ask", application: id, text })}>Send</Button>
+                <Sure disabled={busy} ask={`Close the chat? ${name} gets a DM.`} onClick={() => act({ do: "close", application: id })}>Close chat</Sure>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>
