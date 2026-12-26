@@ -9,8 +9,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { box, cover, ring } from "@/components/ui/field";
 import { noteMe, useMe } from "@/lib/live";
 
-type Prefs = { display: string; pronouns: string; look: "cream" | "ink"; motion: "device" | "less"; listed: boolean };
-const empty: Prefs = { display: "", pronouns: "", look: "cream", motion: "device", listed: true };
+type Prefs = { display: string; pronouns: string; look: "cream" | "ink"; motion: "device" | "less"; listed: boolean; messages: boolean };
+const empty: Prefs = { display: "", pronouns: "", look: "cream", motion: "device", listed: true, messages: false };
 
 const problems: Record<string, string> = {
   name: "Use at most 32 characters, with no line breaks.",
@@ -18,6 +18,7 @@ const problems: Record<string, string> = {
   look: "Choose cream or ink.",
   motion: "Choose one.",
   listed: "Choose on or off.",
+  messages: "Choose on or off.",
   signin: "Your sign-in has ended. Sign in again, then save.",
   busy: "That was too many tries in a short time. Wait a minute.",
   failed: "We couldn’t save that. Try again.",
@@ -74,7 +75,7 @@ export function SettingsPage() {
       .then((res) => (res.ok ? res.json() as Promise<Prefs & { name: string | null }> : Promise.reject()))
       .then((body) => {
         if (!body.name) return;
-        const next = { display: body.display, pronouns: body.pronouns, look: body.look, motion: body.motion, listed: body.listed };
+        const next = { display: body.display, pronouns: body.pronouns, look: body.look, motion: body.motion, listed: body.listed, messages: body.messages };
         setSaved(next);
         setDraft(next);
       })
@@ -175,6 +176,13 @@ export function SettingsPage() {
               <input type="checkbox" role="switch" checked={draft.listed} onChange={(e) => set({ listed: e.target.checked })} className={cover} />
               <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
               <span>{draft.listed ? "Shown" : "Hidden"}</span>
+            </label>
+          </Line>
+          <Line title="Messages" hint="Off unless you switch it on. Someone on the website can then send you a short note, and our bot delivers it as a Discord DM.">
+            <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-3">
+              <input type="checkbox" role="switch" checked={draft.messages} onChange={(e) => set({ messages: e.target.checked })} className={cover} />
+              <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
+              <span>{draft.messages ? "Open" : "Closed"}</span>
             </label>
           </Line>
           <div className="grid gap-x-16 gap-y-3 border-t py-6 md:grid-cols-2">

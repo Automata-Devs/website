@@ -6,7 +6,7 @@ import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
 import { everyone, loadEmojis } from './bot/sync.ts';
-import { born, card, message } from './bot/ui.ts';
+import { born, card, message, quote } from './bot/ui.ts';
 import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, onTeam, permission, powers, rank, takeRole, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
 import { typingTag } from './live.ts';
@@ -427,8 +427,10 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
 
 
 /** One group on the About page: a role and the staff whose highest role it is. */
-export type Shown = { role: string; people: { name: string; picture: string; pronouns?: string }[] };
-export const TEAM_CACHE = 'https://team.cache/v4';
+export type Shown = { role: string; people: { id: string; name: string; username: string; picture: string; pronouns?: string; messages?: true }[] };
+export const TEAM_CACHE = 'https://team.cache/v5';
+/** Headings that are the whole team, not a job, so they are not a group on the page. */
+const quiet = new Set(['Automata Staff', 'Automata Team']);
 
 /**
  * Who is on the team, for the About page: staff as "Who gets in" names them, under their highest team role, such as Moderator or Developer.
@@ -445,7 +447,7 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
     guildOf(env),
     readStored(env, [accessFeature] as never),
     everyone(env),
-    env.DB.prepare('SELECT user_id, display, pronouns, listed FROM user_settings').all<{ user_id: string; display: string; pronouns: string; listed: number }>().catch((error) => { console.error('user settings', error); return { results: [] }; }),
+    env.DB.prepare('SELECT user_id, display, pronouns, listed, messages FROM user_settings').all<{ user_id: string; display: string; pronouns: string; listed: number; messages: number }>().catch((error) => { console.error('user settings', error); return { results: [] }; }),
   ]);
   const chosen = new Map(saved.results.map((row) => [row.user_id, row]));
   const staffRoles = access.staff as string[];
@@ -459,15 +461,49 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   for (const m of staff) {
     const choice = chosen.get(m.user.id);
     if (choice?.listed === 0) continue;
-    const mine = roles(m).filter((r) => r.position > floor).sort((a, b) => b.position - a.position);
-    // Only their highest team role, so everyone shows once.
-    const role = mine.find((r) => !staffRoles.includes(r.id)) ?? mine[0] ?? { id: 'staff', name: 'Staff', position: -1 };
+    const mine = roles(m).filter((r) => r.position > floor && !quiet.has(r.name)).sort((a, b) => b.position - a.position);
+    // Only their highest team role, so everyone shows once. The general staff role is not a heading.
+    const role = mine.find((r) => !staffRoles.includes(r.id));
+    if (!role) continue;
     const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
-    group.people.push({ name: choice?.display || m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}`, ...(choice?.pronouns && { pronouns: choice.pronouns }) });
+    group.people.push({
+      id: m.user.id,
+      name: choice?.display || m.user.global_name || m.user.username,
+      username: m.user.username,
+      picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}`,
+      ...(choice?.pronouns && { pronouns: choice.pronouns }),
+      ...(choice?.messages === 1 && { messages: true as const }),
+    });
     groups.set(role.id, group);
   }
   const shown: Shown[] = [...groups.values()].sort((a, b) => b.position - a.position).map(({ role, people }) => ({ role, people: people.sort((a, b) => a.name.localeCompare(b.name)) }));
   const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=600' } });
   ctx.waitUntil(cache.put(TEAM_CACHE, answer.clone()));
   return answer;
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+
+/** A short note from someone who is signed in, delivered by the bot as a DM. Only if that person switched messages on. */
+export async function teamMessage(request: Request, env: Env & { SUBMIT_LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> } }, me: { id: string; name: string } | null) {
+  if (request.headers.get('origin') !== new URL(request.url).origin) return json({ error: 'failed' }, 403);
+  if (!me) return json({ error: 'signin' }, 401);
+  if (!(await env.SUBMIT_LIMIT.limit({ key: `note:${me.id}` })).success) return json({ error: 'busy' }, 429);
+  if (!(Number(request.headers.get('content-length') ?? NaN) <= 4000)) return json({ error: 'failed' }, 413);
+  const sent = Object(await request.json().catch(() => null)) as { id?: unknown; text?: unknown };
+  const text = typeof sent.text === 'string' ? sent.text.trim() : '';
+  const to = typeof sent.id === 'string' ? sent.id : '';
+  if (!text || text.length > 500) return json({ error: 'text' }, 400);
+  if (!/^\d{17,20}$/.test(to) || to === me.id) return json({ error: 'closed' }, 403);
+  await ready(env);
+  const row = await env.DB.prepare('SELECT messages FROM user_settings WHERE user_id = ?').bind(to).first<{ messages: number }>();
+  if (row?.messages !== 1) return json({ error: 'closed' }, 403);
+  const [guild, member, { access }] = await Promise.all([
+    guildOf(env),
+    memberOf(env, to).catch(() => undefined),
+    readStored(env, [accessFeature] as never),
+  ]);
+  if (!member || (member.user.id !== guild.owner_id && !onTeam(guild, access.staff as string[], member))) return json({ error: 'closed' }, 403);
+  const sentDm = await dm(env, to, message(card('messages', `Message from ${me.name}`, quote(text))));
+  return sentDm ? json({ ok: true }) : json({ error: 'closed' }, 403);
 }

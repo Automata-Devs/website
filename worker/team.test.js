@@ -427,13 +427,29 @@ test('the About page lists staff once, under their highest team role, and nothin
   await writeStored(env, 'access', { website: [], bot: [], server: [], applications: [], members: [], analytics: [], staff: [ROLE.team] }, { id: WHO.owner });
   Object.assign(members, { [WHO.mod]: [ROLE.team, ROLE.mod], [WHO.ann]: [ROLE.team, ROLE.mod, ROLE.helper], [WHO.helper]: [ROLE.team], [WHO.owner]: [ROLE.high, ROLE.mod], [WHO.boss]: [ROLE.helper] });
   const groups = await (await call('/team.json')).json();
-  // Helper is a role other members have too, and the general staff role only shows for who has nothing else.
-  assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['ann', 'mod']], ['Automata Staff', ['helper']]]);
-  assert.deepEqual(Object.keys(groups[0].people[0]), ['name', 'picture']);
+  // Helper is a role other members have too. Automata Staff and Automata Team are not headings.
+  assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['ann', 'mod']]]);
+  assert.deepEqual(Object.keys(groups[0].people[0]).sort(), ['id', 'name', 'picture', 'username']);
   assert.match(groups[0].people[0].picture, /^\/mentions\/picture\/\d+\/[0-5]$/);
   await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.ann, 'Ann', 'she/her', 'cream', 'device', 1, 1).run();
   await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.helper, '', '', 'cream', 'device', 0, 1).run();
   const chosen = await (await call('/team.json')).json();
   assert.deepEqual(chosen.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['Ann', 'mod']]]);
   assert.equal(chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'Ann').pronouns, 'she/her');
+});
+
+test('a message from the website arrives as a DM only when that person allows it', async () => {
+  await writeStored(env, 'access', { website: [], bot: [], server: [], applications: [], members: [], analytics: [], staff: [ROLE.team] }, { id: WHO.owner });
+  members[WHO.mod] = [ROLE.team, ROLE.mod];
+  const send = async (cookie, body) => {
+    const text = JSON.stringify(body);
+    const response = await call('/team/message', { method: 'POST', cookie, body: text, headers: { origin: site, 'content-length': String(text.length) } });
+    return { status: response.status, ...(await response.json()) };
+  };
+  assert.equal((await send('', { id: WHO.mod, text: 'Hello' })).status, 401);
+  assert.equal((await send(await pass('ann'), { id: WHO.mod, text: 'Hello' })).error, 'closed');
+  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(WHO.mod, '', '', 'cream', 'device', 1, 1, 1).run();
+  assert.deepEqual(await send(await pass('ann'), { id: WHO.mod, text: 'Hello' }), { status: 200, ok: true });
+  assert.ok(did('POST', '/users/@me/channels'));
+  assert.equal((await send(await pass('ann'), { id: WHO.mod, text: '   ' })).error, 'text');
 });

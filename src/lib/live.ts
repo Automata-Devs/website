@@ -36,7 +36,7 @@ const site = ask<Site>("/site.json", siteDefaults);
 /** `picture` stays undefined until the Worker has answered, so the header doesn't flash "Log in" for someone who is signed in. */
 const access = ask<Me>("/dashboard/access", { name: null, open: false });
 
-export type Me = { name: string | null; picture?: string | null; open: boolean; shown?: string; look?: "cream" | "ink"; motion?: "device" | "less" };
+export type Me = { id?: string; name: string | null; picture?: string | null; open: boolean; shown?: string; look?: "cream" | "ink"; motion?: "device" | "less" };
 
 /** The website settings from the dashboard. Pages are built with the defaults and change once the Worker has answered. */
 export const useSite = () => useSyncExternalStore(site.subscribe, site.get, site.first);
@@ -48,6 +48,6 @@ export const noteMe = (patch: Partial<Me>) => access.patch(patch);
 export const useDashboardOpen = () => useMe().open;
 
 /** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. */
-export type Group = { role: string; people: { name: string; picture: string; pronouns?: string }[] };
+export type Group = { role: string; people: { id: string; name: string; username: string; picture: string; pronouns?: string; messages?: true }[] };
 const team = ask<Group[]>("/team.json", []);
 export const useTeam = () => useSyncExternalStore(team.subscribe, team.get, team.first);

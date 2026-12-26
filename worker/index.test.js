@@ -255,20 +255,20 @@ test('a person saves their own settings, and a wrong one is refused', async () =
   env.SAVE_LIMIT = { limit: async () => ({ success: true }) };
   assert.deepEqual(await (await call('/settings/me')).json(), { name: null });
   const cookie = await pass('ann');
-  const blank = { name: 'ann', display: '', pronouns: '', look: 'cream', motion: 'device', listed: true };
+  const blank = { name: 'ann', display: '', pronouns: '', look: 'cream', motion: 'device', listed: true, messages: false };
   assert.deepEqual(await (await call('/settings/me', { cookie })).json(), blank);
   const send = (body, headers = {}) => {
     const text = JSON.stringify(body);
     return call('/settings/me', { method: 'POST', cookie, body: text, headers: { origin: site, 'content-length': String(text.length), ...headers } });
   };
-  const good = { display: 'Ann', pronouns: 'she/her', look: 'ink', motion: 'less', listed: false };
+  const good = { display: 'Ann', pronouns: 'she/her', look: 'ink', motion: 'less', listed: false, messages: true };
   assert.deepEqual(await (await send(good)).json(), { ok: true });
   assert.deepEqual(await (await call('/settings/me', { cookie })).json(), { name: 'ann', ...good });
   assert.equal((await send({ ...good, display: 'x'.repeat(33) })).status, 400);
   assert.equal((await send({ ...good, look: 'blue' })).status, 400);
   assert.equal((await send(good, { origin: 'https://evil.test' })).status, 403);
   assert.equal((await call('/settings/me', { method: 'POST', body: '{}', headers: { origin: site, 'content-length': '2' } })).status, 401);
-  assert.deepEqual(await (await send({ display: '', pronouns: '', look: 'cream', motion: 'device', listed: true })).json(), { ok: true });
+  assert.deepEqual(await (await send({ display: '', pronouns: '', look: 'cream', motion: 'device', listed: true, messages: false })).json(), { ok: true });
   assert.deepEqual(await (await call('/settings/me', { cookie })).json(), blank);
   assert.deepEqual(await (await call('/settings/me', { cookie: await pass('bob') })).json(), { ...blank, name: 'bob' });
 });

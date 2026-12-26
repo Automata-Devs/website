@@ -41,7 +41,7 @@ const tables = [
   // Announcements that are also on the news page of the website (worker/news.ts). url: the post in Discord.
   'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, link TEXT, url TEXT NOT NULL, at INTEGER NOT NULL)',
   // What a person saves on /settings. Gone when they put everything back, or when they ask us to delete their data.
-  "CREATE TABLE IF NOT EXISTS user_settings (user_id TEXT PRIMARY KEY, display TEXT NOT NULL DEFAULT '', pronouns TEXT NOT NULL DEFAULT '', look TEXT NOT NULL DEFAULT 'cream', motion TEXT NOT NULL DEFAULT 'device', listed INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS user_settings (user_id TEXT PRIMARY KEY, display TEXT NOT NULL DEFAULT '', pronouns TEXT NOT NULL DEFAULT '', look TEXT NOT NULL DEFAULT 'cream', motion TEXT NOT NULL DEFAULT 'device', listed INTEGER NOT NULL DEFAULT 1, messages INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)",
 ];
 
 // Only that it worked is kept, never the promise: a promise of one request can't be awaited in another. When the request that made it was
@@ -55,5 +55,9 @@ export async function ready(env: Pick<Env, 'DB'>) {
   if (made.has(db)) return;
   // Two requests at once may both run it, which does no harm
   await env.DB.batch(tables.map((sql) => env.DB.prepare(sql)));
+  // The table may already exist from before messages were added. A second run says the column is there.
+  await env.DB.prepare('ALTER TABLE user_settings ADD COLUMN messages INTEGER NOT NULL DEFAULT 0').run().catch((error: unknown) => {
+    if (!/duplicate column/i.test(String(error))) throw error;
+  });
   made.add(db);
 }

@@ -55,7 +55,7 @@ export async function mayOpen(env, me) {
       savedPrefs(env, me.id),
     ]);
     const { error, staff } = entered;
-    return json({ name: me.name, shown: saved.display || me.name, picture, open: !error || !!staff, look: saved.look, motion: saved.motion });
+    return json({ id: me.id, name: me.name, shown: saved.display || me.name, picture, open: !error || !!staff, look: saved.look, motion: saved.motion });
   } catch (error) {
     console.error('dashboard access', error);
     return json({ name: me.name, shown: me.name, picture, open: false, look: 'cream', motion: 'device' });
