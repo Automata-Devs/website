@@ -40,17 +40,16 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS chat_closes (message_id TEXT PRIMARY KEY, application_id TEXT NOT NULL, closed_by TEXT NOT NULL, rating INTEGER, at INTEGER NOT NULL)',
 ];
 
-const done = new WeakMap<object, Promise<unknown>>();
+// Only that it worked is kept, never the promise: a promise of one request can't be awaited in another. When the request that made it was
+// cancelled, the promise stayed rejected and every later request failed at once, until Cloudflare started a new copy of the Worker.
+const made = new WeakSet<object>();
 
 /** Creates the tables that are missing, once per running copy of the Worker. Await it before the first query. */
-export function ready(env: Pick<Env, 'DB'>) {
+export async function ready(env: Pick<Env, 'DB'>) {
   // worker/live.ts gives each request a database of its own around the real one
   const db = (env.DB as { raw?: object }).raw ?? env.DB;
-  let work = done.get(db);
-  if (!work) {
-    work = env.DB.batch(tables.map((sql) => env.DB.prepare(sql)));
-    done.set(db, work);
-    work.catch(() => done.delete(db));
-  }
-  return work;
+  if (made.has(db)) return;
+  // Two requests at once may both run it, which does no harm
+  await env.DB.batch(tables.map((sql) => env.DB.prepare(sql)));
+  made.add(db);
 }
