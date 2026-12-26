@@ -38,11 +38,13 @@ export async function readSettings(env: Pick<Env, 'DB' | 'CHANNEL_ID'>): Promise
   return settings;
 }
 
-type Rule = { id: string; name: string; trigger_type: number; enabled: boolean; exempt_roles: string[]; trigger_metadata: { keyword_filter?: string[]; presets?: number[]; mention_total_limit?: number }; actions: { type: number; metadata?: { channel_id?: string } }[] };
+type Action = { type: number; metadata?: { channel_id?: string; duration_seconds?: number } };
+type Rule = { id: string; name: string; trigger_type: number; enabled: boolean; exempt_roles: string[]; trigger_metadata: { keyword_filter?: string[]; presets?: number[]; mention_total_limit?: number }; actions: Action[] };
 const WORDS = 'Automata Devs: blocked words';
 const INVITES = 'Automata Devs: invites';
 const LINKS = 'Automata Devs: scam links';
 const SECRETS = 'Automata Devs: leaked secrets';
+const BAIT = 'Automata Devs: profile bait';
 /** Discord reads these as Rust does, at most 10 per rule and 260 characters each. \w also means letters of other alphabets there, and repeating it is too big for Discord. */
 export const patterns = {
   links: [
@@ -58,7 +60,15 @@ export const patterns = {
     '\\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50}|AKIA[0-9A-Z]{16}\\b)',
     '-----BEGIN [A-Z ]*PRIVATE KEY-----',
   ],
+  // "# Check my bi0" in every channel, with an invite to an NSFW server in the bio. Bots can't read bios, so the lure is what gets caught.
+  bait: [
+    '(?i)\\b(?:check|see|look|peep|view|read|visit|open|click)\\s*(?:out\\s*)?(?:at\\s*|on\\s*)?(?:my|ma|mai|mi|mah)\\s*(?:b[^a-z0-9\\s]?[i1!l|y][^a-z0-9\\s]?[o0]|pr[o0]f[i1!l]le|about\\s*me|pfp)\\b',
+    '(?i)\\b(?:links?|invites?|servers?|nudes?|n[s5]fw|leaks?|onlyfans)\\s+(?:is\\s+|are\\s+)?in\\s+(?:my\\s+|the\\s+)?(?:b[i1!l|][o0]|pr[o0]f[i1!l]le|pfp)\\b',
+    '(?i)\\b(?:b[i1!l|][o0]|pr[o0]f[i1!l]le)\\s*(?:for|4)\\s*(?:nudes?|n[s5]fw|links?|invites?|servers?|leaks?|free|more)\\b',
+  ],
 };
+/** Names that are an ad for another server or for sexual content. */
+const PROFILES = ['*discord.gg/*', '*discord.com/invite/*', '*nsfw*', '*onlyfans*', '*nudes*', '*porn*', '*hentai*', '18+'];
 const LOGGERS = ['*grabify.link*', '*iplogger.org*', '*iplogger.com*', '*2no.co/*', '*yip.su/*'];
 const rulesOf = (env: Env) => discord<Rule[]>(env, 'GET', `/guilds/${env.GUILD_ID}/auto-moderation/rules`);
 
@@ -69,10 +79,10 @@ const serverValues = (guild: Guild): Settings['server'] => ({
 
 function automodValues(rules: Rule[], saved: Settings['automod']): Settings['automod'] {
   const on = (type: number, name?: string) => rules.find((r) => r.enabled && r.trigger_type === type && (!name || r.name === name));
-  const words = on(1, WORDS), invites = on(1, INVITES), spam = on(3), links = on(1, LINKS), secrets = on(1, SECRETS), presets = on(4), mentions = on(5);
-  const any = words ?? invites ?? links ?? secrets ?? spam ?? presets ?? mentions;
+  const words = on(1, WORDS), invites = on(1, INVITES), spam = on(3), links = on(1, LINKS), secrets = on(1, SECRETS), bait = on(1, BAIT), presets = on(4), mentions = on(5), profiles = on(6);
+  const any = words ?? invites ?? links ?? secrets ?? bait ?? spam ?? presets ?? mentions;
   return {
-    spam: !!spam, invites: !!invites, links: !!links, secrets: !!secrets, presets: (presets?.trigger_metadata.presets ?? []).map(String), words: words?.trigger_metadata.keyword_filter ?? [],
+    spam: !!spam, invites: !!invites, links: !!links, secrets: !!secrets, bait: !!bait, profiles: !!profiles, presets: (presets?.trigger_metadata.presets ?? []).map(String), words: words?.trigger_metadata.keyword_filter ?? [],
     mentions: mentions?.trigger_metadata.mention_total_limit ?? 0,
     channel: any ? any.actions.find((a) => a.type === 2)?.metadata?.channel_id ?? '' : saved.channel, roles: any?.exempt_roles ?? saved.roles,
   };
@@ -115,11 +125,14 @@ async function saveAutomod(env: Env, next: Settings['automod'], reason: string) 
     { type: 1, name: INVITES, on: next.invites, trigger_metadata: { keyword_filter: ['*discord.gg/*', '*discord.com/invite/*'], allow_list: [`*discord.gg/${invite}*`, `*discord.com/invite/${invite}*`] } },
     { type: 1, name: LINKS, on: next.links, trigger_metadata: { keyword_filter: LOGGERS, regex_patterns: patterns.links } },
     { type: 1, name: SECRETS, on: next.secrets, trigger_metadata: { regex_patterns: patterns.secrets } },
+    { type: 1, name: BAIT, on: next.bait, trigger_metadata: { regex_patterns: patterns.bait }, extra: [{ type: 3, metadata: { duration_seconds: 3600 } }] },
+    // Discord checks names when someone joins or changes them, and only allows its own action here
+    { type: 6, name: 'Automata Devs: member profiles', on: next.profiles, trigger_metadata: { keyword_filter: PROFILES }, only: [{ type: 4 }], event: 2 },
     { type: 3, name: 'Automata Devs: spam', on: next.spam, trigger_metadata: {} },
     { type: 4, name: 'Automata Devs: known words', on: next.presets.length > 0, trigger_metadata: { presets: next.presets.map(Number) } },
     { type: 5, name: 'Automata Devs: mentions', on: next.mentions > 0, trigger_metadata: { mention_total_limit: next.mentions, mention_raid_protection_enabled: true } },
   ];
-  for (const { type, name, on, trigger_metadata } of wanted) {
+  for (const { type, name, on, trigger_metadata, extra = [], only, event = 1 } of wanted as { type: number; name: string; on: boolean; trigger_metadata: object; extra?: Action[]; only?: Action[]; event?: number }[]) {
     // Discord allows one rule for spam, known words and mentions, so a rule staff made by hand is changed and not doubled
     const rule = rules.find((r) => r.trigger_type === type && (type !== 1 || r.name === name));
     const path = `/guilds/${env.GUILD_ID}/auto-moderation/rules`;
@@ -127,10 +140,11 @@ async function saveAutomod(env: Env, next: Settings['automod'], reason: string) 
       if (rule?.enabled) await discord(env, 'PATCH', `${path}/${rule.id}`, { enabled: false }, reason);
       continue;
     }
-    const actions = [{ type: 1 }, ...(next.channel ? [{ type: 2, metadata: { channel_id: next.channel } }] : []), ...(rule?.actions.filter((a) => a.type > 2) ?? [])];
+    const kept = rule?.actions.filter((a) => a.type > 2 && !extra.some((e) => e.type === a.type)) ?? [];
+    const actions = only ?? [{ type: 1 }, ...(next.channel ? [{ type: 2, metadata: { channel_id: next.channel } }] : []), ...extra, ...kept];
     const body = { enabled: true, trigger_metadata, actions, exempt_roles: next.roles };
     if (rule) await discord(env, 'PATCH', `${path}/${rule.id}`, body, reason);
-    else await discord(env, 'POST', path, { ...body, name, event_type: 1, trigger_type: type }, reason);
+    else await discord(env, 'POST', path, { ...body, name, event_type: event, trigger_type: type }, reason);
   }
 }
 
@@ -156,7 +170,7 @@ export async function saveSettings(env: Env, id: string, sent: unknown, user: Pe
     }
     const joins = (id === 'welcome' && as<'welcome'>().on) || (id === 'log' && as<'log'>().on && as<'log'>().events.includes('members')) || (id === 'security' && as<'security'>().on && (as<'security'>().raid > 0 || as<'security'>().age > 0));
     if (joins && !(await membersIntent(env, true))) return { error: 'Discord doesn’t tell the bot who joins yet. Switch on Server Members Intent on the Bot page of the Discord Developer Portal, then save again.' };
-    const reads = (id === 'tickets' && as<'tickets'>().on && as<'tickets'>().ai) || (id === 'security' && as<'security'>().on && as<'security'>().spam);
+    const reads = (id === 'tickets' && as<'tickets'>().on && as<'tickets'>().ai) || (id === 'security' && as<'security'>().on && (as<'security'>().spam || as<'security'>().ai));
     if (reads && !(await contentIntent(env))) return { error: 'Discord doesn’t let the bot read messages yet. Switch on Message Content Intent on the Bot page of the Discord Developer Portal, then save again.' };
   } catch (error) {
     return { error: explain(error) };

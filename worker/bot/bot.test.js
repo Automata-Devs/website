@@ -471,7 +471,7 @@ test('a closed ticket goes to its member as a file', async () => {
 
 test('the bot only reads messages while the AI answers tickets or it looks for hacked accounts', async () => {
   const intents = () => calls.findLast((c) => c.method === 'WAKE').body.intents;
-  await settings('security', { spam: false });
+  await settings('security', { spam: false, ai: false });
   assert.deepEqual(await saveSettings(env, 'tickets', { ...(await readSettings(env)).tickets, on: true }, { id: OWNER }), { ok: true });
   assert.equal(flags, 1 << 19);
   assert.equal(intents() & ((1 << 15) | (1 << 9)), (1 << 15) | (1 << 9));
@@ -1263,4 +1263,31 @@ test('scam links and leaked secrets are found, normal links are not', () => {
   const fake = ['M' + 'a'.repeat(24), 'b'.repeat(6), 'c'.repeat(30)].join('.');
   for (const bad of [fake, `https://discord.com/api/webhooks/123/${'x'.repeat(40)}`, `ghp_${'a'.repeat(36)}`, '-----BEGIN PRIVATE KEY-----']) assert.ok(found(patterns.secrets, bad), bad);
   assert.ok(!found(patterns.secrets, 'My ID is 1564206080894967919 and version 1.2.3'));
+  for (const p of patterns.bait) assert.ok(p.length <= 260);
+  for (const bad of ['# Check my bi0', 'check my bio', 'CHECK MY B1O!!', 'look at my profile', 'checkmybio', 'check out my b.i.o', 'peep my pfp', 'nudes in bio', 'link in my bio', 'bio for nsfw', 'see my about me']) assert.ok(found(patterns.bait, bad), bad);
+  for (const good of ['check my code', 'my biology test', 'look at the profiler', 'check the bot profile command', 'I updated my bio', 'see my PR', 'biome is a linter']) assert.ok(!found(patterns.bait, good), good);
+});
+
+test('the same text in four channels is spam, and the AI removes bait from new members', async () => {
+  const say = (n, content, more = {}) => hear('MESSAGE_CREATE', { id: id(600 + n), channel_id: id(700 + n), guild_id: G, content, author: { id: ANN, username: 'x' }, member: { roles: [], joined_at: new Date().toISOString() }, ...more });
+  const timeouts = () => calls.filter((c) => c.method === 'PATCH' && c.body?.communication_disabled_until);
+  await settings('security', { ai: false });
+  for (let i = 0; i < 3; i++) await say(i, '# Check my bi0');
+  assert.equal(timeouts().length, 0);
+  await say(3, '# Check my bi0');
+  assert.equal(timeouts().length, 1);
+  assert.equal(calls.filter((c) => c.method === 'DELETE' && c.path.includes('/messages/')).length, 4);
+
+  await settings('security', { ai: true, spam: false });
+  answers = ['{"verdict": "bait", "sure": 0.95, "why": "points to the bio"}'];
+  await say(10, 'yo whats up, peep the profile 👀');
+  assert.equal(timeouts().length, 2);
+  assert.ok(rows('cases').some((c) => /AI moderation: Bait/.test(c.reason)));
+  assert.ok(sent(`/channels/${STAFF}/messages`).some((c) => /AI moderation/.test(JSON.stringify(c.body))));
+  // Not sure, or fine, or an old member: nothing happens
+  answers = ['{"verdict": "spam", "sure": 0.5}', '{"verdict": "ok", "sure": 1}'];
+  await say(11, 'maybe spam'); await say(12, 'how do I use Keykeep?');
+  await say(13, 'old member here', { member: { roles: [], joined_at: '2020-01-01T00:00:00Z' } });
+  assert.equal(timeouts().length, 2);
+  assert.equal(calls.filter((c) => c.method === 'AI').length, 3);
 });

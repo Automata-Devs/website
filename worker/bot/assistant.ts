@@ -6,7 +6,7 @@ import type { Env } from '../env.ts';
 import { sees } from '../mentions.ts';
 import type { Component } from './ui.ts';
 
-const MODEL = '@cf/google/gemma-4-26b-a4b-it';
+export const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 /** Shorter than the 30 seconds Cloudflare gives work after an answer, so staff can still be called. */
 const PATIENCE = 15e3;
 export type Turn = { role: 'user' | 'assistant'; content: string };
