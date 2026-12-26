@@ -431,4 +431,9 @@ test('the About page lists staff once, under their highest team role, and nothin
   assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['ann', 'mod']], ['Automata Staff', ['helper']]]);
   assert.deepEqual(Object.keys(groups[0].people[0]), ['name', 'picture']);
   assert.match(groups[0].people[0].picture, /^\/mentions\/picture\/\d+\/[0-5]$/);
+  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.ann, 'Ann', 'she/her', 'cream', 'device', 1, 1).run();
+  await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.helper, '', '', 'cream', 'device', 0, 1).run();
+  const chosen = await (await call('/team.json')).json();
+  assert.deepEqual(chosen.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['Ann', 'mod']]]);
+  assert.equal(chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'Ann').pronouns, 'she/her');
 });

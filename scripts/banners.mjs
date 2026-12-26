@@ -58,7 +58,7 @@ const pages = [
   { dir: "status", title: "Status", line: "Is the website or the bot down right now?", art: big("pending") + star },
   { dir: "news", title: "News", line: "Announcements and new releases.", art: big("event") + star },
   { dir: "terms", title: "Terms", line: "The rules for the website, the staff application and appeals.", art: big("check") + star },
-  { dir: "settings", title: "Settings", line: "The Discord account this website knows.", art: big("style") + star },
+  { dir: "settings", title: "Settings", line: "Your name, how the site looks, and who can see you.", art: big("style") + star },
   { dir: "dashboard", title: "Staff dashboard", line: "Where staff run the website, the bot and the server.", art: big("crown") + star, dark: true },
 ];
 

@@ -3,7 +3,7 @@ import { SettingsPage } from "./settings";
 
 export const metadata: Metadata = {
   title: "Settings",
-  description: "The Discord account this website knows, and where to sign out.",
+  description: "Choose the name this website uses, how it looks, and whether you appear on the About page.",
   robots: { index: false },
 };
 

@@ -360,6 +360,15 @@
     transition-duration: 0.01ms !important;
   }
 }
+/* The same, when someone asks for it in their settings rather than on the device. */
+html.reduce-motion ::view-transition-group(*), html.reduce-motion ::view-transition-old(*), html.reduce-motion ::view-transition-new(*) {
+  animation: none !important;
+}
+html.reduce-motion, html.reduce-motion *, html.reduce-motion ::before, html.reduce-motion ::after, html.reduce-motion ::backdrop {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+}
 
 /* Scrollbars: every one on the site is drawn by src/components/scrollbar.tsx. */
 @layer base {

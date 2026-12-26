@@ -46,7 +46,8 @@ function Account({ name, picture, back }: { name: string | null; picture: string
 }
 
 export function Header() {
-  const { name, picture, open } = useMe();
+  const { name, picture, open, shown } = useMe();
+  const label = shown || name;
   const path = usePathname();
   // The form needs a signed-in person, so signing out there goes to the page before it.
   const back = path === "/staff/form" ? "/staff" : path;
@@ -60,7 +61,7 @@ export function Header() {
         <Search />
         {/* Nothing until the Worker has answered, so a signed-in person never sees "Log in" flash. */}
         {picture ? (
-          <Account name={name} picture={picture} back={back} />
+          <Account name={label} picture={picture} back={back} />
         ) : picture === null && (
           <a
             href={`/login?to=${back}`}
@@ -83,7 +84,7 @@ export function Header() {
             <MenuLink href="/staff" icon="apply">Staff application</MenuLink>
             {open && <MenuLink href="/dashboard" icon="lock">Staff dashboard</MenuLink>}
           </MenuGroup>
-          <MenuGroup title={name ? `Logged in as ${name}` : "Account"}>
+          <MenuGroup title={label ? `Logged in as ${label}` : "Account"}>
             {name ? (
               <>
                 <MenuLink href="/settings" icon="style">Settings</MenuLink>

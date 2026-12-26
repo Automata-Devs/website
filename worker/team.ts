@@ -427,20 +427,27 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
 
 
 /** One group on the About page: a role and the staff whose highest role it is. */
-export type Shown = { role: string; people: { name: string; picture: string }[] };
-const TEAM = 'https://team.cache/v3';
+export type Shown = { role: string; people: { name: string; picture: string; pronouns?: string }[] };
+export const TEAM_CACHE = 'https://team.cache/v4';
 
 /**
  * Who is on the team, for the About page: staff as "Who gets in" names them, under their highest team role, such as Moderator or Developer.
  * A team role is one that only staff have and that sits above every role other members have, so level, ping and supporter roles stay out.
  * The general staff roles from "Who gets in" are only a heading for staff who have no other team role.
- * Only names and pictures, nothing staff didn't already show the whole server. Kept ten minutes, so Discord is asked a few times an hour at most.
+ * Only a name and a picture, unless they saved a display name or pronouns, and nothing staff didn't already show the whole server. Someone can leave themselves off the list. Kept ten minutes, so Discord is asked a few times an hour at most.
  */
 export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
   const cache = (caches as unknown as { default: Cache }).default;
-  const kept = await cache.match(TEAM);
+  const kept = await cache.match(TEAM_CACHE);
   if (kept) return kept;
-  const [guild, { access }, people] = await Promise.all([guildOf(env), readStored(env, [accessFeature] as never), everyone(env)]);
+  await ready(env);
+  const [guild, { access }, people, saved] = await Promise.all([
+    guildOf(env),
+    readStored(env, [accessFeature] as never),
+    everyone(env),
+    env.DB.prepare('SELECT user_id, display, pronouns, listed FROM user_settings').all<{ user_id: string; display: string; pronouns: string; listed: number }>().catch((error) => { console.error('user settings', error); return { results: [] }; }),
+  ]);
+  const chosen = new Map(saved.results.map((row) => [row.user_id, row]));
   const staffRoles = access.staff as string[];
   const byId = new Map(guild.roles.map((r) => [r.id, r]));
   const roles = (m: Member) => m.roles.map((id) => byId.get(id)!).filter((r) => r && !r.managed && r.id !== guild.id);
@@ -450,15 +457,17 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   const floor = Math.max(-1, ...others.flatMap((m) => roles(m).map((r) => r.position)));
   const groups = new Map<string, Shown & { position: number }>();
   for (const m of staff) {
+    const choice = chosen.get(m.user.id);
+    if (choice?.listed === 0) continue;
     const mine = roles(m).filter((r) => r.position > floor).sort((a, b) => b.position - a.position);
     // Only their highest team role, so everyone shows once.
     const role = mine.find((r) => !staffRoles.includes(r.id)) ?? mine[0] ?? { id: 'staff', name: 'Staff', position: -1 };
     const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
-    group.people.push({ name: m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}` });
+    group.people.push({ name: choice?.display || m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}`, ...(choice?.pronouns && { pronouns: choice.pronouns }) });
     groups.set(role.id, group);
   }
   const shown: Shown[] = [...groups.values()].sort((a, b) => b.position - a.position).map(({ role, people }) => ({ role, people: people.sort((a, b) => a.name.localeCompare(b.name)) }));
   const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=600' } });
-  ctx.waitUntil(cache.put(TEAM, answer.clone()));
+  ctx.waitUntil(cache.put(TEAM_CACHE, answer.clone()));
   return answer;
 }

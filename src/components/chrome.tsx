@@ -5,13 +5,15 @@ import { ViewTransition } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/live";
+import { Look } from "@/components/look";
 
 /** What surrounds every page of the website. The staff dashboard is a place of its own, with its own menu. */
 export function Chrome({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  if (path.startsWith("/dashboard")) return children;
+  if (path.startsWith("/dashboard")) return <><Look />{children}</>;
   return (
     <>
+      <Look />
       <a
         href="#main"
         className="ink fixed top-3 left-3 z-50 -translate-y-24 rounded-full px-5 py-3 font-bold focus:translate-y-0"

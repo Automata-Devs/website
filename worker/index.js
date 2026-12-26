@@ -12,6 +12,7 @@ import { headers as security } from './headers.js';
 import { tell, watch } from './live.ts';
 import { linker, mentions, named, picture } from './mentions.ts';
 import { b64, readPass, signPass } from './pass.ts';
+import { preferences } from './preferences.ts';
 import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit, team } from './team.ts';
@@ -303,6 +304,7 @@ async function respond(request, env, ctx) {
   if (request.method === 'GET' && url.pathname.startsWith('/mentions/picture/')) return picture(url.pathname).catch((error) => { console.error(error); return new Response('Bad gateway', { status: 502 }); });
   if (request.method === 'GET' && url.pathname === '/live') return listen(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
+  if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/settings/me') return preferences(request, env, await session(request, env)).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act', '/dashboard/messages'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {

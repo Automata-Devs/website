@@ -8,6 +8,7 @@ import { postPanel } from './bot/panels.ts';
 import { channelsOf, discord, guildOf, memberOf, permission } from './discord.ts';
 import { linker, named } from './mentions.ts';
 import { messages, postMessage } from './messages.ts';
+import { savedPrefs } from './preferences.ts';
 import { ready } from './schema.ts';
 import { readServer, readSettings, readStored, saveSettings, writeStored } from './settings.ts';
 import { analytics, answersOf, appeals, chatOf, applications, bansOf, casesOf, leave, members, perform } from './team.ts';
@@ -49,11 +50,15 @@ export async function mayOpen(env, me) {
   const picture = `/mentions/picture/${me.id}/${me.avatar ?? Number((BigInt(me.id) >> 22n) % 6n)}`;
   try {
     await ready(env);
-    const { error, staff } = await enter(env, me);
-    return json({ name: me.name, picture, open: !error || !!staff });
+    const [entered, saved] = await Promise.all([
+      enter(env, me).catch((error) => { console.error('dashboard access', error); return { error: 'failed' }; }),
+      savedPrefs(env, me.id),
+    ]);
+    const { error, staff } = entered;
+    return json({ name: me.name, shown: saved.display || me.name, picture, open: !error || !!staff, look: saved.look, motion: saved.motion });
   } catch (error) {
     console.error('dashboard access', error);
-    return json({ name: me.name, picture, open: false });
+    return json({ name: me.name, shown: me.name, picture, open: false, look: 'cream', motion: 'device' });
   }
 }
 
