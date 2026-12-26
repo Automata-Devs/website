@@ -19,6 +19,7 @@ const groups = ({ links, projects: { shown } }: Site, staff: boolean): { title: 
       { name: "Status", href: "/status" },
       { name: "Impressum", href: "/impressum" },
       { name: "Privacy", href: "/privacy" },
+      { name: "Terms", href: "/terms" },
       ...(staff ? [{ name: "Staff dashboard", href: "/dashboard" }] : []),
     ],
   },

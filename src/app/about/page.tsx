@@ -4,6 +4,7 @@ import { Email } from "@/components/legal";
 import { SiteLink } from "@/components/live";
 import { Rows, type Row } from "@/components/rows";
 import { StaffWanted } from "@/components/staff-wanted";
+import { Team } from "@/components/team";
 import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = {
@@ -45,6 +46,7 @@ export default function About() {
           <h2 className="reveal text-section">How we work</h2>
           <Rows items={habits} />
         </section>
+        <Team />
         <section>
           <h2 className="reveal text-section">Talk to us</h2>
           <p className="reveal prose mt-4">Ask questions on Discord. Report bugs on the project&apos;s GitHub page. For anything else, email us at <Email />.</p>

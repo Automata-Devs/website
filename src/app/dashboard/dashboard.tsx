@@ -69,6 +69,7 @@ function Shell({ name, shown = [], view, children }: { name?: string; shown?: Vi
       <MenuGroup>
         <MenuLink plain href="/impressum">Impressum</MenuLink>
         <MenuLink plain href="/privacy">Privacy</MenuLink>
+        <MenuLink plain href="/terms">Terms</MenuLink>
       </MenuGroup>
     </>
   );

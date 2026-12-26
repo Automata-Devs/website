@@ -37,3 +37,8 @@ export const useSite = () => useSyncExternalStore(site.subscribe, site.get, site
 /** Who is signed in, by Discord username, and whether they can open the staff dashboard. Nobody else gets to see a link to it. */
 export const useMe = () => useSyncExternalStore(access.subscribe, access.get, access.first);
 export const useDashboardOpen = () => useMe().open;
+
+/** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. */
+export type Group = { role: string; people: { name: string; picture: string }[] };
+const team = ask<Group[]>("/team.json", []);
+export const useTeam = () => useSyncExternalStore(team.subscribe, team.get, team.first);
