@@ -269,6 +269,31 @@
     }
   }
 }
+/* The upright line beside the title of a page. It draws itself downwards once. */
+@utility open-rule {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--foreground);
+    transform-origin: top;
+    animation: open-rule 0.9s var(--ease-glide) backwards;
+  }
+}
+/* A section title with a thin line running on to the right edge. */
+@utility title-rule {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+}
 @utility star-turn {
   transition: rotate 0.35s var(--ease-glide);
   .group:hover & {
@@ -277,6 +302,9 @@
 }
 @keyframes open-line {
   from { transform: translateY(115%); }
+}
+@keyframes open-rule {
+  from { transform: scaleY(0); }
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(1.5rem); }

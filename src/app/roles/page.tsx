@@ -25,9 +25,9 @@ export default function Roles() {
           text={<p>Pick the role that fits you best. You can apply for one role at a time.</p>}
           actions={<><Apply /><SignInNote /></>}
         />
-        <section><h2 className="reveal text-section">Roles</h2><RoleList /></section>
+        <section><h2 className="reveal title-rule text-section">Roles</h2><RoleList /></section>
         <section>
-          <h2 className="reveal text-section">For every role</h2>
+          <h2 className="reveal title-rule text-section">For every role</h2>
           <div className="reveal mt-6 border-t pt-6 md:mt-8"><RoleGuide guide={everyone} /></div>
         </section>
       </div>
