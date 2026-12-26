@@ -3,7 +3,7 @@ import { guide, parts } from '../../src/lib/roles.ts';
 import { audit } from '../audit.ts';
 import { API, discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, rank, takeRole, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
-import { dm, form, post, Problem, slow, whisper as show, type Answer, type Part, type Use } from './kit.ts';
+import { dm, form, post, Problem, slow, whisper as show, type Answer, type Event, type Part, type Use } from './kit.ts';
 import { loadEmojis } from './sync.ts';
 import { because, card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, plain, row, text, type Component } from './ui.ts';
 
@@ -39,6 +39,20 @@ export async function postApplication(env: Env, channel: string, id: string, use
   files.forEach((file, i) => data.append(`files[${i}]`, file));
   await discord(env, 'POST', `/channels/${channel}/messages`, files.length ? data : body);
   return () => dm(env, user.id, message(card('apply', 'We’ve received your application', `Thanks for applying to ${TEAM}! I’ll message you here when there’s a decision.`, aboutRole(env, 'You applied for', guide(role)!.name))));
+}
+
+/** The buttons under the summary of a closed chat, for the applicant to rate it. */
+export const rateRow = (application: string): Component => row(...[1, 2, 3, 4, 5].map((n) => ({ type: 2, style: 2, label: `${n}`, custom_id: `chatrate:${application}:${n}`, ...emoji('star') })));
+
+/** An applicant rates the chat with staff, once. The stars take the place of the buttons. */
+export async function rateChat(env: Env, event: Event): Promise<Answer> {
+  const [, application, n] = event.data.custom_id!.split(':');
+  const rating = Number(n), note = event.message!;
+  const rated = Number.isInteger(rating) && rating >= 1 && rating <= 5 && await env.DB.prepare('UPDATE chat_closes SET rating = ? WHERE message_id = ? AND rating IS NULL AND application_id = (SELECT id FROM applications WHERE id = ? AND user_id = ?) RETURNING 1')
+    .bind(rating, note.id, application, event.user!.id).first();
+  if (!rated) return show(card('error', 'That didn’t work', 'This chat was already rated, or the application is gone.'));
+  const summary = note.embeds[0] as { footer?: object } | undefined;
+  return { type: 7, data: { content: note.content, components: [], allowed_mentions: { parse: [] }, embeds: summary ? [{ ...summary, footer: { text: `You rated this chat ${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}. Thank you!` } }] : [] } };
 }
 
 /** Why the bot can't give or take the role, or undefined when it can. */

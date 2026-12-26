@@ -1,7 +1,7 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
-import { type Action, type Analytics, type Answers, type Application, type Chat, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
+import { reactions, type Action, type Analytics, type ChatMessage, type Answers, type Application, type Chat, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { appealsFor, decide } from './bot/appeals.ts';
-import { applyButton, cannotGive, fire, settle } from './bot/applications.ts';
+import { applyButton, cannotGive, fire, rateRow, settle } from './bot/applications.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
@@ -9,6 +9,7 @@ import { everyone, loadEmojis } from './bot/sync.ts';
 import { born, card, message } from './bot/ui.ts';
 import { discord, DiscordError, giveRole, guildOf, memberOf, namesOf, onTeam, permission, powers, rank, takeRole, type Member, type User } from './discord.ts';
 import type { Env } from './env.ts';
+import { typingTag } from './live.ts';
 import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
@@ -16,7 +17,7 @@ import { readSettings } from './settings.ts';
 /** Who is asking, as worker/dashboard.js found them in Discord just now. */
 export type Asker = Who;
 type Embed = { title?: string; description?: string; fields?: { name: string; value: string }[] };
-type Posted = { id: string; author: User; content?: string; timestamp?: string; embeds?: Embed[]; attachments?: { filename: string; size: number; url: string }[] };
+type Posted = { id: string; author: User & { avatar?: string | null }; content?: string; timestamp?: string; edited_timestamp?: string | null; embeds?: Embed[]; attachments?: { filename: string; size: number; url: string; content_type?: string }[]; referenced_message?: Posted | null; reactions?: { emoji: { name: string | null }; count: number; me: boolean }[] };
 
 const DAY = 86400e3;
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -126,31 +127,75 @@ export async function chatOf(env: Env, who: Asker, id: string): Promise<Chat> {
     if (error instanceof DiscordError && error.status < 500) return [];
     throw error;
   });
+  const bot = env.DISCORD_CLIENT_ID;
+  const belongs = (m: Posted) => m.author.id !== bot || asked(m.content ?? '') || !!noteOf(m.content ?? '');
+  const say = (m: Posted) => (m.author.id === bot && asked(m.content ?? '') ? m.content!.slice(ASKED.length + 1, -REPLY.length - 1) : m.content ?? '');
   const messages = found.reverse()
-    .filter((m) => BigInt(m.id) > since && (m.author.id !== env.DISCORD_CLIENT_ID || asked(m.content ?? '') || noteOf(m.content ?? '')))
+    .filter((m) => BigInt(m.id) > since && belongs(m))
     .map((m) => {
-      const mine = m.author.id === env.DISCORD_CLIENT_ID, text = m.content ?? '', event = mine ? noteOf(text) : undefined;
-      return { id: m.id, mine, ...(event && { event }), text: event ? '' : mine ? text.slice(ASKED.length + 1, -REPLY.length - 1) : text, at: m.timestamp ?? new Date(born(m.id)).toISOString(), files: (m.attachments ?? []).map(({ filename, url }) => ({ name: filename, url })) };
+      const mine = m.author.id === bot, event = mine ? noteOf(m.content ?? '') : undefined, to = m.referenced_message;
+      return {
+        id: m.id, mine, ...(event && { event }), text: event ? '' : say(m), at: m.timestamp ?? new Date(born(m.id)).toISOString(),
+        ...(m.edited_timestamp && { edited: true }),
+        files: (m.attachments ?? []).map(({ filename, url, content_type }) => ({ name: filename, url, image: !!content_type?.startsWith('image/') })),
+        ...(to && belongs(to) && { reply: { id: to.id, mine: to.author.id === bot, text: say(to).slice(0, 200) } }),
+        reactions: (m.reactions ?? []).filter((r) => r.emoji.name).map((r) => ({ emoji: r.emoji.name!, count: r.count, me: r.me })),
+      };
     });
+  // Who sent each question, and each close with its rating. Only the database knows those.
+  const [sent, closes] = await Promise.all([
+    env.DB.prepare('SELECT message_id, user_id FROM chat_questions WHERE application_id = ?').bind(id).all<{ message_id: string; user_id: string }>(),
+    env.DB.prepare('SELECT message_id, closed_by, rating FROM chat_closes WHERE application_id = ?').bind(id).all<{ message_id: string; closed_by: string; rating: number | null }>(),
+  ]);
+  const senders = new Map(sent.results.map((q) => [q.message_id, q.user_id])), closers = new Map(closes.results.map((c) => [c.message_id, c]));
+  const staffNames = await namesOf(env, [...senders.values(), ...closes.results.map((c) => c.closed_by)]);
+  for (const m of messages as ChatMessage[]) {
+    if (senders.has(m.id)) m.by = staffNames.get(senders.get(m.id)!);
+    const close = closers.get(m.id);
+    if (close) m.closed = { by: staffNames.get(close.closed_by) ?? 'someone', rating: close.rating };
+  }
+  // Discord's pictures of the bot and the applicant, or its default one
+  const them = found.find((m) => m.author.id === row.user_id)?.author, me = found.find((m) => m.author.id === bot)?.author;
+  const face = (user: string, avatar?: string | null) => (avatar ? `https://cdn.discordapp.com/avatars/${user}/${avatar}.png?size=80` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user) >> 22n) % 6n)}.png`);
   const name = (await namesOf(env, [row.user_id])).get(row.user_id)!;
   const closed = messages.findLast((m) => m.event)?.event === 'closed';
-  return named(env, who.member, { name, decision: row.decision, can: can(who)(permission.server), closed, messages });
+  return named(env, who.member, { name, typing: await typingTag(env, row.user_id), faces: { me: face(bot, me?.avatar), them: face(row.user_id, them?.avatar) }, decision: row.decision, can: can(who)(permission.server), closed, messages });
 }
 
 /** Sends the applicant a question in their DMs, as the bot. */
-async function ask(env: Env, who: Asker, id: string, text: unknown) {
+async function ask(env: Env, who: Asker, id: string, text: unknown, reply?: unknown) {
   const typed = typeof text === 'string' ? text.trim().slice(0, 1500) : '';
   if (!typed) throw new Problem('Write a question first.');
   const row = await applicantOf(env, id);
   const question = (await linker(env, who.member, typed))(typed, 1500);
-  const sent = await dm(env, row.user_id, { content: `${ASKED}\n${question}\n${REPLY}`, allowed_mentions: { parse: [] } });
+  const sent = await dm(env, row.user_id, { content: `${ASKED}\n${question}\n${REPLY}`, allowed_mentions: { parse: [] }, ...(isId(reply) && { message_reference: { message_id: reply, fail_if_not_exists: false } }) });
   if (!sent) throw new Problem('I couldn’t DM them. They may have DMs from server members turned off, or they left the server.');
+  await env.DB.prepare('INSERT OR REPLACE INTO chat_questions (message_id, application_id, user_id, at) VALUES (?, ?, ?, ?)').bind(sent.id, id, who.member.user.id, Date.now()).run();
   const name = (await namesOf(env, [row.user_id])).get(row.user_id);
   return { text: 'Sent. Their answer shows up here.', log: { area: 'applications', feature: 'Applications', field: `Asked ${name} a question` } };
 }
 
+/** The note that closes the chat, with a summary of it and buttons to rate it. */
+async function summary(env: Env, who: Asker, id: string) {
+  const chat = await chatOf(env, who, id);
+  // Since the chat was last opened again
+  const part = chat.messages.slice(chat.messages.findLastIndex((m) => m.event) + 1);
+  const staff = [...new Set([...part.filter((m) => m.by).map((m) => m.by!), who.member.user.username])];
+  return {
+    content: NOTES.closed, allowed_mentions: { parse: [] },
+    embeds: [{ title: 'Chat summary', color: 0xfdf8ed, fields: [
+      { name: 'Handled by', value: staff.join(', '), inline: true },
+      { name: 'Questions', value: String(part.filter((m) => m.mine).length), inline: true },
+      { name: 'Your replies', value: String(part.filter((m) => !m.mine).length), inline: true },
+      ...(part.length ? [{ name: 'Started', value: `<t:${Math.floor(Date.parse(part[0].at) / 1000)}:f>`, inline: true }] : []),
+    ], footer: { text: 'How was this chat? Your rating helps the team.' } }],
+    components: [rateRow(id)],
+  };
+}
+
 /** Closes the chat, opens it again, takes back a question or shows that staff are typing. */
-async function talk(env: Env, what: 'close' | 'open' | 'unsend' | 'typing', id: string, message: unknown) {
+async function talk(env: Env, who: Asker, what: 'close' | 'open' | 'unsend' | 'typing' | 'edit' | 'react', id: string, sent: Record<string, unknown>) {
+  const message = sent.message;
   const row = await applicantOf(env, id);
   const channel = await dmOf(env, row.user_id);
   const name = (await namesOf(env, [row.user_id])).get(row.user_id);
@@ -159,15 +204,30 @@ async function talk(env: Env, what: 'close' | 'open' | 'unsend' | 'typing', id: 
     await discord(env, 'POST', `/channels/${channel}/typing`).catch(() => null);
     return { text: '', log: null };
   }
+  const found = isId(message) ? await discord<Posted>(env, 'GET', `/channels/${channel}/messages/${message}`).catch(() => null) : null;
+  // Only questions from the dashboard, never the bot's other DMs
+  const question = found?.author.id === env.DISCORD_CLIENT_ID && asked(found.content ?? '');
+  if (what === 'react') {
+    if (!found || !reactions.includes(String(sent.emoji))) throw new Problem('That message is gone.');
+    await discord(env, sent.on === false ? 'DELETE' : 'PUT', `/channels/${channel}/messages/${message}/reactions/${encodeURIComponent(String(sent.emoji))}/@me`);
+    return { text: '', log: null };
+  }
+  if (what === 'edit') {
+    const typed = typeof sent.text === 'string' ? sent.text.trim().slice(0, 1500) : '';
+    if (!question) throw new Problem('That question is already gone.');
+    if (!typed) throw new Problem('Write a question first, or take it back.');
+    const text = (await linker(env, who.member, typed))(typed, 1500);
+    await discord(env, 'PATCH', `/channels/${channel}/messages/${message}`, { content: `${ASKED}\n${text}\n${REPLY}`, allowed_mentions: { parse: [] } });
+    return { text: 'Changed. They see the new text.', log: log(`Changed a question to ${name}`) };
+  }
   if (what === 'unsend') {
-    const found = typeof message === 'string' && /^\d{15,21}$/.test(message) && await discord<Posted>(env, 'GET', `/channels/${channel}/messages/${message}`).catch(() => null);
-    // Only questions from the dashboard, never the bot's other DMs
-    if (!found || found.author.id !== env.DISCORD_CLIENT_ID || !asked(found.content ?? '')) throw new Problem('That question is already gone.');
+    if (!question) throw new Problem('That question is already gone.');
     await discord(env, 'DELETE', `/channels/${channel}/messages/${message}`);
     return { text: 'Taken back. They no longer see it.', log: log(`Took back a question to ${name}`) };
   }
-  const sent = await dm(env, row.user_id, { content: NOTES[what === 'close' ? 'closed' : 'opened'], allowed_mentions: { parse: [] } });
-  if (!sent) throw new Problem('I couldn’t DM them. They may have DMs from server members turned off, or they left the server.');
+  const told = await dm(env, row.user_id, what === 'close' ? await summary(env, who, id) : { content: NOTES.opened, allowed_mentions: { parse: [] } });
+  if (told && what === 'close') await env.DB.prepare('INSERT OR REPLACE INTO chat_closes (message_id, application_id, closed_by, at) VALUES (?, ?, ?, ?)').bind(told.id, id, who.member.user.id, Date.now()).run();
+  if (!told) throw new Problem('I couldn’t DM them. They may have DMs from server members turned off, or they left the server.');
   return what === 'close' ? { text: 'Closed. They were told in their DMs.', log: log(`Closed the chat with ${name}`) } : { text: 'Open again. They were told in their DMs.', log: log(`Opened the chat with ${name} again`) };
 }
 
@@ -182,7 +242,7 @@ function read(answer: unknown, names: Map<string, string>) {
     .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
-const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, ask: permission.server, close: permission.server, open: permission.server, unsend: permission.server, typing: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
+const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, ask: permission.server, close: permission.server, open: permission.server, unsend: permission.server, typing: permission.server, edit: permission.server, react: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
   // Depends on the case or the settings, so decide() and decideLeave() check it
   appeal: 0n, leave: 0n };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
@@ -206,7 +266,7 @@ async function remove(env: Env, who: Asker, id: string, names: Map<string, strin
       throw new Problem(`I couldn’t take ${role.name} from ${username}, so I changed nothing. I need the Manage Roles permission, and my own role must be above that role.`);
     });
   } else if (decision === 'approved' && !role_id) problems.push('I don’t know which role they got, so take it away under Members.');
-  await env.DB.prepare('DELETE FROM applications WHERE id = ?').bind(id).run();
+  await env.DB.batch(['applications WHERE id', 'chat_questions WHERE application_id', 'chat_closes WHERE application_id'].map((from) => env.DB.prepare(`DELETE FROM ${from} = ?`).bind(id)));
 
   if (post) await discord(env, 'DELETE', `/channels/${post.channel}/messages/${post.id}`).catch((error) => { console.error('removed application', error); problems.push('I couldn’t delete the message with the answers in the staff channel.'); });
   else problems.push('I didn’t find the answers in the staff channel, so delete them there if they still exist.');
@@ -223,7 +283,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
   const { guild, member: me } = who;
   const what = sent.do as Action['do'];
   if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
-  const area = ['approve', 'deny', 'remove', 'ask', 'close', 'open', 'unsend', 'typing'].includes(what) ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
+  const area = ['approve', 'deny', 'remove', 'ask', 'close', 'open', 'unsend', 'typing', 'edit', 'react'].includes(what) ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
   const longest = area !== 'members' || what === 'fire' ? 1000 : 400;
@@ -240,9 +300,9 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
     if (what === 'remove') return await remove(env, who, String(sent.application), names);
     if (what === 'ask') {
       if ((await chatOf(env, who, String(sent.application))).closed) throw new Problem('This chat is closed. Open it again first.');
-      return await ask(env, who, String(sent.application), sent.text);
+      return await ask(env, who, String(sent.application), sent.text, sent.reply);
     }
-    if (what === 'close' || what === 'open' || what === 'unsend' || what === 'typing') return await talk(env, what, String(sent.application), sent.message);
+    if (what === 'close' || what === 'open' || what === 'unsend' || what === 'typing' || what === 'edit' || what === 'react') return await talk(env, who, what, String(sent.application), sent);
     if (what === 'approve' || what === 'deny') {
       const id = String(sent.application);
       if (what === 'approve') {

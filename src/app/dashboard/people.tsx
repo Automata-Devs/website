@@ -1,7 +1,7 @@
 "use client";
 
 import { Accordion } from "@base-ui/react/accordion";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Mentions } from "@/components/mentions";
@@ -11,7 +11,7 @@ import type { ShownCase } from "@/lib/appeals";
 import { fileSize } from "@/lib/application";
 import { MentionField } from "@/components/ui/mention-field";
 import { toast } from "@/components/ui/toast";
-import type { Action, Answers, Application, Applications, Chat, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
+import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when } from "./ask";
 import { Glide, Swap } from "./motion";
 import { rolesOf, Select } from "./setting";
@@ -90,7 +90,7 @@ const Choice = ({ label, ...props }: { label: string } & Omit<React.ComponentPro
 
 /* ---- Applications ---- */
 
-const decisions: Record<string, string> = { approved: "Approved", denied: "Denied", blacklisted: "Denied for good", fired: "Left the team", fired_blocked: "Removed for good" };
+export const decisions: Record<string, string> = { approved: "Approved", denied: "Denied", blacklisted: "Denied for good", fired: "Left the team", fired_blocked: "Removed for good" };
 
 function Decide({ application, can, give, server, done }: { application: Application; can: Can; give: string[]; server: Server; done: () => void }) {
   const [role, setRole] = useState("");
@@ -123,7 +123,7 @@ function Remove({ application: { id, name, decision }, done }: { application: Ap
   );
 }
 
-function AnswerList({ id }: { id: string }) {
+export function AnswerList({ id }: { id: string }) {
   const { data, error } = useAnswer<Answers>(`/dashboard/applications?id=${encodeURIComponent(id)}`, false);
   if (!data) return <Waiting error={error} />;
   if (!data.answers) return <p>The answers aren’t in the staff channel anymore, or the bot can’t read that channel.</p>;
@@ -145,67 +145,6 @@ function AnswerList({ id }: { id: string }) {
         </div>
       )}
     </dl>
-  );
-}
-
-/** The chat with an applicant on its own page: questions sent as the bot, and their answers from their DMs. */
-export function ChatPage({ id }: { id: string }) {
-  const { data, error, reload } = useAnswer<Chat>(`/dashboard/applications?chat=${encodeURIComponent(id)}`, "dm");
-  const [text, setText] = useState("");
-  const typed = useRef(0);
-  const { act, busy } = useAct(() => { setText(""); reload(); });
-  const name = data?.name ?? "";
-  const write = (value: string) => {
-    setText(value);
-    // Discord shows "typing…" for about 10 seconds
-    if (value.trim() && Date.now() - typed.current > 9000) {
-      typed.current = Date.now();
-      post("/dashboard/act", { do: "typing", application: id } satisfies Action);
-    }
-  };
-  return (
-    <section className="grid grid-cols-1 gap-10">
-      <div>
-        <a href="#applications" className="text-link">Back to applications</a>
-        <h1 className="mt-4 text-name wrap-anywhere"><span className="open-line"><span>Chat with {name || "…"}</span></span></h1>
-        <p className="rise mt-3 font-sub text-item [--i:1]">The bot sends your questions as a DM. Their replies show up here.</p>
-      </div>
-      {!data ? <Waiting error={error} /> : (
-        <>
-          <Accordion.Root className="border-b">
-            <Item value="answers" title="Their application" about="The answers and files they sent" side={data.decision ? decisions[data.decision] ?? data.decision : "Open"}>
-              <AnswerList id={id} />
-            </Item>
-          </Accordion.Root>
-          {!data.messages.length ? <p className="text-muted-foreground">No questions yet. {name} can answer in their DMs with the bot.</p> : (
-            <Glide of={id} as="ul" className="grid gap-3">{data.messages.map((m) => m.event ? (
-              <li key={m.id} className="justify-self-center text-base text-muted-foreground">{m.event === "closed" ? "Chat closed" : "Chat opened again"} · {when(m.at)}</li>
-            ) : (
-              <li key={m.id} className={`grid max-w-[85%] gap-1 rounded-panel px-4 py-3 ${m.mine ? "justify-self-end border" : "justify-self-start bg-card"}`}>
-                <span className="text-base text-muted-foreground">{m.mine ? "Staff team, as the bot" : name} · {when(m.at)}</span>
-                {m.text && <span className="wrap-anywhere whitespace-pre-wrap"><Mentions>{m.text}</Mentions></span>}
-                {m.files.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-link wrap-anywhere">{f.name}</a>)}
-                {m.mine && data.can && <span className="text-base"><Sure small disabled={busy} ask="Take it back? It disappears for them too." onClick={() => act({ do: "unsend", application: id, message: m.id })}>Take back</Sure></span>}
-              </li>
-            ))}</Glide>
-          )}
-          {!data.can ? <p className="text-muted-foreground">You need the Manage Server permission in Discord to ask questions.</p> : data.closed ? (
-            <div className="grid justify-items-start gap-3 border-t pt-6">
-              <p>This chat is closed. {name} can still write to the bot, but you can’t ask anything until you open it again.</p>
-              <Button type="button" disabled={busy} onClick={() => act({ do: "open", application: id })}>Open chat again</Button>
-            </div>
-          ) : (
-            <div className="grid gap-3 border-t pt-6">
-              <Reason title="Ask a question" value={text} max={1500} hint={`The bot sends it to ${name} as a DM.`} onChange={write} />
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" disabled={busy || !text.trim()} onClick={() => act({ do: "ask", application: id, text })}>Send</Button>
-                <Sure disabled={busy} ask={`Close the chat? ${name} gets a DM.`} onClick={() => act({ do: "close", application: id })}>Close chat</Sure>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-    </section>
   );
 }
 

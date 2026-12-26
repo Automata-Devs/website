@@ -211,9 +211,23 @@ test('staff ask an applicant questions as the bot and see the answers from their
   const { messages, name, can } = await see('owner', 'applications?chat=a');
   assert.equal(name, 'ann');
   assert.equal(can, true);
+  const chat = await see('owner', 'applications?chat=a');
+  assert.match(chat.typing, /^[0-9a-f]{18}$/);
+  assert.ok(!chat.typing.includes(WHO.ann));
+  assert.equal(chat.faces.them, `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(WHO.ann) >> 22n) % 6n)}.png`);
+
+  // A reply points at their message, a reaction goes on it, and only a question can be changed
+  assert.equal((await act('owner', { do: 'ask', application: 'a', text: 'Which bots?', reply: dms[0].id })).text, 'Sent. Their answer shows up here.');
+  assert.deepEqual(calls.findLast((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`).body.message_reference, { message_id: dms[0].id, fail_if_not_exists: false });
+  assert.equal((await act('owner', { do: 'react', application: 'a', message: dms[0].id, emoji: '👀', on: true })).ok, true);
+  assert.ok(did('PUT', `/channels/${id(99)}/messages/${dms[0].id}/reactions/${encodeURIComponent('👀')}/@me`));
+  assert.match((await act('owner', { do: 'react', application: 'a', message: dms[0].id, emoji: '💩', on: true })).error, /gone/);
+  assert.match((await act('owner', { do: 'edit', application: 'a', message: dms[0].id, text: 'Mine now' })).error, /already gone/);
+  assert.equal((await act('owner', { do: 'edit', application: 'a', message: dms[1].id, text: 'Why Automata Devs?' })).text, 'Changed. They see the new text.');
+  assert.match(calls.findLast((c) => c.method === 'PATCH').body.content, /\nWhy Automata Devs\?\n/);
   assert.deepEqual(messages.map(({ mine, text, files }) => ({ mine, text, files })), [
     { mine: true, text: 'Why us?', files: [] },
-    { mine: false, text: 'I like bots', files: [{ name: 'bot.png', url: 'https://cdn.discordapp.com/bot.png' }] },
+    { mine: false, text: 'I like bots', files: [{ name: 'bot.png', url: 'https://cdn.discordapp.com/bot.png', image: false }] },
   ]);
   assert.ok(env.db.prepare("SELECT 1 FROM dashboard_log WHERE fields LIKE '%Asked ann a question%'").get());
 
@@ -232,12 +246,20 @@ test('staff ask an applicant questions as the bot and see the answers from their
 
   // Closing tells them, and nobody can ask until it is open again
   assert.match((await act('owner', { do: 'close', application: 'a' })).text, /^Closed/);
-  const note = calls.findLast((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`).body.content;
+  const closing = calls.findLast((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`).body;
+  const note = closing.content;
+  assert.equal(closing.embeds[0].title, 'Chat summary');
+  assert.equal(closing.embeds[0].fields.find((f) => f.name === 'Handled by').value, 'owner');
+  assert.equal(closing.components[0].components.length, 5);
+  assert.equal(env.db.prepare('SELECT closed_by FROM chat_closes').get().closed_by, WHO.owner);
   const shut = at(4000);
   dms.unshift({ id: shut, author: { id: BOT }, content: note });
+  env.db.exec(`UPDATE chat_closes SET message_id = '${shut}'; UPDATE chat_questions SET message_id = '${question}'`); // the stand-in gives every message the same id
   const closed = await see('owner', 'applications?chat=a');
   assert.equal(closed.closed, true);
-  assert.deepEqual(closed.messages.at(-1), { id: shut, mine: true, event: 'closed', text: '', at: closed.messages.at(-1).at, files: [] });
+  assert.deepEqual(closed.messages.at(-1).closed, { by: 'owner', rating: null });
+  assert.ok(closed.messages.some((m) => m.mine && !m.event && m.by === 'owner'));
+  assert.deepEqual(closed.messages.at(-1), { id: shut, mine: true, event: 'closed', text: '', at: closed.messages.at(-1).at, files: [], reactions: [], closed: closed.messages.at(-1).closed });
   assert.match((await act('owner', { do: 'ask', application: 'a', text: 'One more?' })).error, /closed/);
   await act('owner', { do: 'open', application: 'a' });
   dms.unshift({ id: at(5000), author: { id: BOT }, content: calls.findLast((c) => c.method === 'POST' && c.path === `/channels/${id(99)}/messages`).body.content });

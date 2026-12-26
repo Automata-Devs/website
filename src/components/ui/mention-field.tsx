@@ -77,13 +77,14 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
     area.dispatchEvent(new Event("input", { bubbles: true }));
   };
 
-  const press = (e: React.KeyboardEvent) => {
-    if (!open || e.nativeEvent.isComposing) return;
+  // Keys the list of mentions doesn't take go to the field's own onKeyDown.
+  const press = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!open || e.nativeEvent.isComposing) return props.onKeyDown?.(e);
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) setActive((active + step + found.length) % found.length);
     else if (e.key === "Enter" || e.key === "Tab") pick(found[active]);
     else if (e.key === "Escape") close();
-    else return;
+    else return props.onKeyDown?.(e);
     e.preventDefault();
   };
 

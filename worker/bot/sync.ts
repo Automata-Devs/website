@@ -5,7 +5,7 @@ import { Problem } from './kit.ts';
 import { commandsFor } from './parts.ts';
 import { emojiNames, setEmojis, uploadName } from './ui.ts';
 
-const intent = { dms: 1 << 12, server: 1 << 0, members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15, rules: 1 << 20 };
+const intent = { dms: (1 << 12) | (1 << 13) | (1 << 14), server: 1 << 0, members: 1 << 1, moderation: 1 << 2, messages: 1 << 9, reactions: 1 << 10, content: 1 << 15, rules: 1 << 20 };
 // What the app may ask for: approved by Discord, or (the last one) switched on for a small bot.
 const MEMBERS = [1 << 14, 1 << 15], CONTENT = [1 << 18, 1 << 19];
 

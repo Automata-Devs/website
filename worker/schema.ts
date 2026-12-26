@@ -34,6 +34,10 @@ const tables = [
   // Who is away (/afk). told_in and told_at: where and when the bot last said so.
   'CREATE TABLE IF NOT EXISTS afk (user_id TEXT PRIMARY KEY, reason TEXT, at INTEGER NOT NULL, told_in TEXT, told_at INTEGER)',
   'CREATE TABLE IF NOT EXISTS starred (message_id TEXT PRIMARY KEY)',
+  // Who of the staff sent which question in the chat with an applicant. The words are only in Discord.
+  'CREATE TABLE IF NOT EXISTS chat_questions (message_id TEXT PRIMARY KEY, application_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL)',
+  // Each time staff closed that chat: who, and the applicant's rating of 1 to 5. message_id: the bot's note in their DMs.
+  'CREATE TABLE IF NOT EXISTS chat_closes (message_id TEXT PRIMARY KEY, application_id TEXT NOT NULL, closed_by TEXT NOT NULL, rating INTEGER, at INTEGER NOT NULL)',
 ];
 
 const done = new WeakMap<object, Promise<unknown>>();
