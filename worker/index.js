@@ -14,7 +14,7 @@ import { linker, mentions, named, picture } from './mentions.ts';
 import { b64, readPass, signPass } from './pass.ts';
 import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
-import { countMembers, countVisit } from './team.ts';
+import { countMembers, countVisit, team } from './team.ts';
 import { readFiles } from './uploads.ts';
 import { updates } from './updates.ts';
 
@@ -296,6 +296,7 @@ async function respond(request, env, ctx) {
       return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
     }
     if (url.pathname === '/updates.json') return await updates(ctx);
+    if (url.pathname === '/team.json') return await team(env, ctx);
     if (url.pathname === '/staff/me') return await status(request, env);
     if (url.pathname === '/appeals/me') {
       const me = await session(request, env);
@@ -325,7 +326,7 @@ async function respond(request, env, ctx) {
     }
   } catch (error) {
     console.error(error);
-    return ['/staff/me', '/appeals/me', '/leave/me'].includes(url.pathname) ? json({ error: 'Something went wrong' }, 500) : problem('ours');
+    return ['/staff/me', '/appeals/me', '/leave/me', '/team.json'].includes(url.pathname) ? json({ error: 'Something went wrong' }, 500) : problem('ours');
   }
   // Files of the website are served before this code runs, so this address is on neither side.
   const notFound = await env.ASSETS.fetch(new URL('/404', url));
