@@ -27,14 +27,14 @@ import { duration, emojiNames, uploadName } from './ui.ts';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const id = (n) => String(1564206080894967000n + BigInt(n));
 const G = id(1), BOT = id(2), OWNER = id(3), MOD = id(4), ANN = id(5), BOB = id(6), CHANNEL = id(7), STAFF = id(8);
-const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23) };
+const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23), team: id(24) };
 const ALL = String(0x8);
 let logs, env, calls, guild, members, waits, refuse, rules, flags, said, answers;
 
 beforeEach(async () => {
   const { db, DB } = database();
   guild = { id: G, name: 'Automata Devs', owner_id: OWNER, description: null, icon: null, features: [], verification_level: 1, explicit_content_filter: 2, default_message_notifications: 1, system_channel_id: null, afk_channel_id: null, approximate_member_count: 42, roles: [
-    { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false },
+    { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false }, { id: ROLE.team, name: 'Automata Staff', position: 2, permissions: '0', managed: false },
     { id: ROLE.staff, name: 'Moderator', position: 5, permissions: String(1n << 40n), managed: false }, { id: ROLE.bot, name: 'Bot', position: 8, permissions: '0', managed: true }, { id: ROLE.high, name: 'Boss', position: 9, permissions: '0', managed: false }] };
   members = { [BOT]: [ROLE.bot], [OWNER]: [], [MOD]: [ROLE.staff], [ANN]: [], [BOB]: [ROLE.staff] };
   logs = []; calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; answers = [];
@@ -966,10 +966,12 @@ test('an application: approve gives the role, deny doesn’t, and each is decide
   assert.match(result(await approve('a', ROLE.staff)), /approved/);
   assert.match(result(await approve('a', ROLE.staff)), /already decided/);
   assert.ok(calls.some((c) => c.method === 'PUT' && c.path.endsWith(`/members/${ANN}/roles/${ROLE.staff}`)));
+  assert.ok(calls.some((c) => c.method === 'PUT' && c.path.endsWith(`/members/${ANN}/roles/${ROLE.team}`)));
   assert.match(result(await submit('deny:b', { again: 'no', reason: '' }, staff)), /blacklisted/);
   assert.match(result(await command('fire', { user: BOB }, staff)), /isn’t on the team/);
-  members[ANN] = [ROLE.staff];
+  members[ANN] = [ROLE.staff, ROLE.team];
   assert.match(result(await command('fire', { user: ANN, reason: 'x' }, staff)), /off the team/);
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path.endsWith(`/members/${ANN}/roles/${ROLE.team}`)));
   assert.deepEqual(rows('applications').map((a) => a.decision), ['fired', 'blacklisted']);
 });
 

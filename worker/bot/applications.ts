@@ -61,6 +61,10 @@ const locked = (env: Env, role?: Role) => {
   if (BigInt(role?.permissions ?? -1) & permission.admin) return 'it has Administrator';
 };
 
+/** Every approved applicant also gets this role, found by its name. */
+export const STAFF_ROLE = 'Automata Staff';
+const staffRole = async (env: Env) => (await guildOf(env)).roles.find((r) => r.name.trim().toLowerCase() === STAFF_ROLE.toLowerCase());
+
 /** Whether the role is above the bot's own highest role. */
 async function above(env: Env, role: Role) {
   try {
@@ -99,6 +103,10 @@ export async function fire(use: Use): Promise<Component> {
       throw new Problem(`I couldn’t take <@&${roleId}> from ${target}, so I changed nothing. I need the Manage Roles permission, and my own role must be above that role.`);
     });
   }
+
+  // Approving also gave the staff role, so firing takes it too
+  const staff = await staffRole(env).catch(() => undefined);
+  if (staff && staff.id !== roleId && members[id]?.roles?.includes(staff.id)) await takeRole(env, id, staff.id, `Removed from staff by ${use.user.username}`).catch(console.error);
 
   const again = values.can_apply_again !== false;
   const status = again ? 'fired' : 'fired_blocked';
@@ -181,6 +189,16 @@ export async function settle(env: Env, id: string, { status, role, reason, by }:
         console.error(error);
         problems.push(`I couldn’t give <@${row.user_id}> the role <@&${role.id}>. Please give it by hand. I need the Manage Roles permission, and my own role must be above that role in the server settings.`);
       });
+    }
+    if (status === 'approved') {
+      const staff = await staffRole(env).catch((error) => { console.error(error); return undefined; });
+      if (!staff) problems.push(`I couldn’t find the **${STAFF_ROLE}** role, so <@${row.user_id}> didn’t get it. Please give it by hand.`);
+      else if (staff.id !== role?.id) {
+        await giveRole(env, row.user_id, staff.id, `Staff application approved by ${by.username}`).catch((error) => {
+          console.error(error);
+          problems.push(`I couldn’t give <@${row.user_id}> the role <@&${staff.id}>. Please give it by hand. My own role must be above it in the server settings.`);
+        });
+      }
     }
     if (!(await dm(env, row.user_id, message(news)).catch(() => null))) problems.push(`I couldn’t DM <@${row.user_id}>. They may have DMs turned off, so please tell them yourself.`);
     return problems;
