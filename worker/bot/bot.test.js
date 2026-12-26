@@ -665,8 +665,8 @@ test('an announcement is shown first and posted once', async () => {
   const staff = { who: OWNER, permissions: ALL };
   await settings('announcements', { role: ROLE.low });
   valid((await command('announce', { channel: CHANNEL }, staff)).data);
-  assert.match(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'javascript:alert(1)', ping: true }, staff)), /https/);
-  const preview = JSON.parse(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'https://a.test', ping: true }, staff)));
+  assert.match(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'javascript:alert(1)', extras: ['ping'] }, staff)), /https/);
+  const preview = JSON.parse(result(await submit(`announce:${CHANNEL}`, { title: 'Hi', text: 'All', link: 'https://a.test', extras: ['ping', 'news'] }, staff)));
   valid(preview);
   assert.deepEqual(preview.allowed_mentions, { parse: [] });
   const untitled = JSON.parse(result(await submit(`announce:${CHANNEL}`, { title: '', text: 'All' }, staff)));
@@ -679,6 +679,7 @@ test('an announcement is shown first and posted once', async () => {
   await click(button, staff); await click(button, staff);
   assert.equal(sent(`/channels/${CHANNEL}/messages`).length, 1);
   assert.deepEqual(sent(`/channels/${CHANNEL}/messages`)[0].body.allowed_mentions.roles, [ROLE.low]);
+  assert.deepEqual(rows('news').map((n) => [n.title, n.text, n.link]), [['Hi', 'All', 'https://a.test']]);
 });
 
 test('levels: XP once a minute, rewards on the way, and numbers that fit', async () => {

@@ -22,6 +22,7 @@ export function Header() {
           <MenuGroup>
             <MenuLink href="/" icon="home">Home</MenuLink>
             <MenuLink href="/projects" icon="code" here={path.startsWith("/projects")}>Projects</MenuLink>
+            <MenuLink href="/news" icon="promote">News</MenuLink>
             <MenuLink href="/about" icon="people">About</MenuLink>
             <MenuLink href="/join" icon="welcome">Join us</MenuLink>
             <MenuLink href="/appeals" icon="gavel">Appeals</MenuLink>

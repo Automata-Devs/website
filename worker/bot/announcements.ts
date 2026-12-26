@@ -2,11 +2,12 @@ import type { Settings } from '../../src/lib/settings.ts';
 import { audit } from '../audit.ts';
 import { discord, permission, type Sent } from '../discord.ts';
 import type { Env } from '../env.ts';
+import { remember } from '../news.ts';
 import { draft, form, Problem, slow, takeDraft, type Part } from './kit.ts';
 import { button, card, input, label, linkButton, message, row, text, type Component, type Message } from './ui.ts';
 
 type Announcement = { channel: string; title: string; body: string; link?: string; ping: boolean };
-type Draft = Announcement & { image?: { url: string; type: string } };
+type Draft = Announcement & { image?: { url: string; type: string }; news?: boolean };
 const pictures: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 const face = (d: Announcement, image?: string): Component => card('promote', d.title, d.body, [
@@ -53,7 +54,11 @@ export const announcements: Part = {
       label('Text', input('text', { long: true, max: 3000 }), 'Discord formatting such as **bold** works.'),
       label('Picture', { type: 19, custom_id: 'image', required: false, max_values: 1 }, 'Optional. PNG, JPG, WebP or GIF.'),
       label('Link for a button', input('link', { max: 500, optional: true, placeholder: 'https://' })),
-      label('Notify the announcement role', { type: 23, custom_id: 'ping' }, use.settings.announcements.role ? undefined : 'There is no announcement role in the settings yet.'),
+      // One group, as a modal holds at most five fields
+      label('Also', { type: 22, custom_id: 'extras', required: false, min_values: 0, options: [
+        { value: 'ping', label: 'Notify the announcement role', ...(!use.settings.announcements.role && { description: 'There is no announcement role in the settings yet.' }) },
+        { value: 'news', label: 'Show it on the news page of the website', description: 'Anyone can read it there.' },
+      ] }),
     ]),
   }],
   actions: {
@@ -63,18 +68,21 @@ export const announcements: Part = {
       const file = Object.values(use.picked.attachments ?? {})[0];
       const type = file?.content_type?.split(';')[0] ?? '';
       checkExtras(link, file && { type, size: file.size });
-      const d: Draft = { channel: use.args[0], title: String(use.values.title ?? '').trim(), body: String(use.values.text).trim(), ping: use.values.ping === true, ...(link && { link }), ...(file && { image: { url: file.url, type } }) };
+      const extras = (use.values.extras ?? []) as string[];
+      const d: Draft = { channel: use.args[0], title: String(use.values.title ?? '').trim(), body: String(use.values.text).trim(), ping: extras.includes('ping'), news: extras.includes('news'), ...(link && { link }), ...(file && { image: { url: file.url, type } }) };
       if (!d.body) throw new Problem('Write a text first.');
       const id = await draft(use.env, use.user.id, d);
       const { role } = use.settings.announcements;
-      return [face(d, d.image?.url), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away', 'plain', 'trash'))];
+      return [face(d, d.image?.url), text(`This is how it will look in <#${d.channel}>.${d.ping && role ? ` It notifies <@&${role}>.` : ''}${d.news ? ' It is also shown on the news page of the website.' : ''}`), row(button(`announce-post:${id}`, 'Post it', 'main', 'promote'), button(`announce-drop:${id}`, 'Throw away', 'plain', 'trash'))];
     }),
     'announce-post': (use) => slow(use, async () => {
       if (!use.can(permission.server)) throw new Problem('That needs the Manage Server permission.');
       const d = await takeDraft<Draft>(use.env, use.user.id, use.args[0]);
       const sent = await announce(use.env, use.settings, d, d.image && await download(d.image));
-      await audit(use.env, use.user, 'messages', 'Messages', `Posted an announcement in <#${d.channel}>`);
-      return card('check', 'Posted', `https://discord.com/channels/${use.env.GUILD_ID}/${d.channel}/${sent.id}`);
+      const url = `https://discord.com/channels/${use.env.GUILD_ID}/${d.channel}/${sent.id}`;
+      if (d.news) await remember(use.env, { title: d.title, text: d.body, link: d.link, url });
+      await audit(use.env, use.user, 'messages', 'Messages', `Posted an announcement in <#${d.channel}>${d.news ? ', also on the news page' : ''}`);
+      return card('check', 'Posted', url);
     }),
     'announce-drop': async (use) => {
       await takeDraft(use.env, use.user.id, use.args[0]).catch(() => {});

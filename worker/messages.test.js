@@ -97,6 +97,16 @@ test('an announcement is a card, and notifies its role only when asked', async (
   assert.equal(posts[1].file.size, 4);
   await send(WRITER, { ...news, title: ' ' });
   assert.deepEqual(posts[2].body.components[0].components, [{ type: 10, content: 'It is here' }]);
+  assert.equal(env.db.prepare('SELECT COUNT(*) AS n FROM news').get().n, 0);
+});
+
+test('an announcement goes on the news page only when asked, with the words as written', async () => {
+  await send(WRITER, { ...news, text: 'Hi @ann', news: 'yes', link: 'https://a.test' });
+  await send(WRITER, { ...hello, news: 'yes' });
+  const shown = env.db.prepare('SELECT title, text, link, url FROM news').all().map((r) => ({ ...r }));
+  assert.equal(shown.length, 1);
+  assert.deepEqual({ ...shown[0], url: undefined }, { title: 'Big news', text: 'Hi @ann', link: 'https://a.test', url: undefined });
+  assert.match(shown[0].url, /^https:\/\/discord\.com\/channels\//);
 });
 
 test('what can’t be posted is refused with a reason', async () => {

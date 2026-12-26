@@ -13,6 +13,7 @@ const groups = ({ links, projects: { shown } }: Site, staff: boolean): { title: 
   {
     title: "Organization",
     links: [
+      { name: "News", href: "/news" },
       { name: "About", href: "/about" },
       { name: "Join us", href: "/join" },
       { name: "Appeals", href: "/appeals" },

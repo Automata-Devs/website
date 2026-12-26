@@ -11,8 +11,8 @@ import { Sure } from "./people";
 import { Select } from "./setting";
 
 type Kind = "announcement" | "message";
-type Draft = { kind: Kind; channel: string; title: string; text: string; link: string; ping: boolean; picture?: File };
-export const blank: Draft = { kind: "announcement", channel: "", title: "", text: "", link: "", ping: false };
+type Draft = { kind: Kind; channel: string; title: string; text: string; link: string; ping: boolean; news: boolean; picture?: File };
+export const blank: Draft = { kind: "announcement", channel: "", title: "", text: "", link: "", ping: false, news: false };
 const kinds: Record<Kind, string> = { announcement: "Announcement", message: "Plain message" };
 
 /** What it is on the left, the field on the right, like a setting. */
@@ -44,7 +44,7 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
   const send = async () => {
     setPosting(true);
     const form = new FormData();
-    for (const [name, value] of Object.entries({ kind, channel, text, ...(announcement && { title, link, ping: ping ? "yes" : "" }) })) form.set(name, value);
+    for (const [name, value] of Object.entries({ kind, channel, text, ...(announcement && { title, link, ping: ping ? "yes" : "", news: draft.news ? "yes" : "" }) })) form.set(name, value);
     if (picture) form.set("picture", picture);
     const answer = await post<{ url: string }>("/dashboard/messages", form);
     if ("error" in answer) toast.error(answer.error);
@@ -105,12 +105,19 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
                 </span>
               </Line>
             )}
+            <Line id="message-news" label="News page" hint="Also shows it on the news page of the website, where anyone can read it.">
+              <span className="relative flex min-h-11 w-fit items-center gap-4">
+                <input id="message-news" type="checkbox" aria-describedby="message-news-hint" checked={draft.news} onChange={(e) => change({ news: e.target.checked })} className={cover} />
+                <Tick />
+                <span aria-hidden>Show it there</span>
+              </span>
+            </Line>
           </>
         )}
       </fieldset>
       <div className="mt-6">
         {/* A change after the first press asks again. */}
-        <Sure key={JSON.stringify([draft, picture?.name])} disabled={posting || !place || !full || text.length > limits[kind]} ask={`Post this in #${place}${ping ? ` and notify ${data.role}` : ""}?`} onClick={send}>{posting ? "Posting…" : "Post as the bot"}</Sure>
+        <Sure key={JSON.stringify([draft, picture?.name])} disabled={posting || !place || !full || text.length > limits[kind]} ask={`Post this in #${place}${ping ? ` and notify ${data.role}` : ""}${announcement && draft.news ? " and on the news page" : ""}?`} onClick={send}>{posting ? "Posting…" : "Post as the bot"}</Sure>
       </div>
     </section>
   );
