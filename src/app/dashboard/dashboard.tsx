@@ -10,6 +10,7 @@ import { Loading } from "@/components/loading";
 import { Logo, Star } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Opening } from "@/components/opening";
+import { TalkRoom } from "@/components/talks";
 import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
@@ -31,9 +32,10 @@ import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "./save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
-type View = "overview" | "my-leave" | Area;
+type View = "overview" | "my-leave" | "talks" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "What needs you, how the server is doing, and what staff changed." },
+  talks: { label: "Chats", icon: "messages", about: "People who wrote to you on the website. Only you and they can read a chat, and it is not sent to Discord." },
   "my-leave": { label: "Your leave", icon: "event", about: "Need some time off? Tell us when and why. You see the answer here, and our bot messages you too." },
   applications: { label: "Applications", icon: "apply", about: "Who wants to join the staff team." },
   leave: { label: "Leave requests", icon: "pending", about: "Who on the staff team asks for time off." },
@@ -180,10 +182,11 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   const [message, setMessage] = useState(blank);
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
   // Staff who can open nothing else still find their own leave here.
-  const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), ...(data.staff ? ["my-leave" as const] : []), ...data.areas];
-  // #chat=<application> is the chat with an applicant, a page of Applications.
+  const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), "talks", ...(data.staff ? ["my-leave" as const] : []), ...data.areas];
+  // #chat=<application> is the chat with an applicant. #with=<user> is a chat from the website.
   const chat = hash.startsWith("chat=") && shown.includes("applications") ? decodeURIComponent(hash.slice(5)) : null;
-  const view = chat ? "applications" : shown.find((v) => v === hash) ?? shown[0];
+  const withId = /^with=\d{17,20}$/.test(hash) ? hash.slice(5) : null;
+  const view = chat ? "applications" : withId ? "talks" : shown.find((v) => v === hash) ?? shown[0];
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<React.ReactNode>();
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
@@ -258,6 +261,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
             <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={shown.slice(1)} /></MenuGroup></nav>
           } />
         ) : view === "applications" ? <ApplicationsPage server={data.server} />
+        : view === "talks" ? <TalkRoom active={withId} href={(id) => (id ? `#with=${id}` : "#talks")} />
         : view === "my-leave" ? <MyLeavePage />
         : view === "leave" ? <LeavePage />
         : view === "appeals" ? <AppealsPage />

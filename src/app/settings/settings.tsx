@@ -178,7 +178,7 @@ export function SettingsPage() {
               <span>{draft.listed ? "Shown" : "Hidden"}</span>
             </label>
           </Line>
-          <Line title="Messages" hint="Off unless you switch it on. Someone on the About page can then open a chat with you on this website. It is not sent to Discord.">
+          <Line title="Messages" hint="Off unless you switch it on. Anyone signed in can then open a chat with you. You read and answer it here and in the staff dashboard. It is not sent to Discord.">
             <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-3">
               <input type="checkbox" role="switch" checked={draft.messages} onChange={(e) => set({ messages: e.target.checked })} className={cover} />
               <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
