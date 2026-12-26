@@ -12,7 +12,8 @@ import type { Env } from './env.ts';
 import { typingTag } from './live.ts';
 import { linker, named } from './mentions.ts';
 import { ready } from './schema.ts';
-import { readSettings } from './settings.ts';
+import { readSettings, readStored } from './settings.ts';
+import { access as accessFeature } from '../src/lib/dashboard.ts';
 
 /** Who is asking, as worker/dashboard.js found them in Discord just now. */
 export type Asker = Who;
@@ -424,3 +425,33 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
   };
 }
 
+
+/** One group on the About page: a role and the staff whose highest role it is. */
+export type Shown = { role: string; people: { name: string; picture: string }[] };
+const TEAM = 'https://team.cache/v1';
+
+/**
+ * Who is on the team, for the About page: staff as "Who gets in" names them, grouped by their highest staff role.
+ * Only names and pictures, nothing staff didn't already show the whole server. Kept ten minutes, so Discord is asked a few times an hour at most.
+ */
+export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const kept = await cache.match(TEAM);
+  if (kept) return kept;
+  const [guild, { access }, people] = await Promise.all([guildOf(env), readStored(env, [accessFeature] as never), everyone(env)]);
+  const staffRoles = access.staff as string[];
+  const byId = new Map(guild.roles.map((r) => [r.id, r]));
+  const groups = new Map<string, Shown & { position: number }>();
+  for (const m of people.filter((p) => onTeam(guild, staffRoles, p))) {
+    // Without chosen staff roles, the highest role they have shows what they do.
+    const top = m.roles.map((id) => byId.get(id)!).filter((r) => r && !r.managed && (!staffRoles.length || staffRoles.includes(r.id))).sort((a, b) => b.position - a.position)[0];
+    const role = top ?? { id: 'staff', name: 'Staff', position: -1 };
+    const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
+    group.people.push({ name: m.user.global_name || m.user.username, picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}` });
+    groups.set(role.id, group);
+  }
+  const shown: Shown[] = [...groups.values()].sort((a, b) => b.position - a.position).map(({ role, people }) => ({ role, people: people.sort((a, b) => a.name.localeCompare(b.name)) }));
+  const answer = Response.json(shown, { headers: { 'cache-control': 'public, max-age=600' } });
+  ctx.waitUntil(cache.put(TEAM, answer.clone()));
+  return answer;
+}
