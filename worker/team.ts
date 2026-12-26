@@ -148,15 +148,19 @@ export async function chatOf(env: Env, who: Asker, id: string): Promise<Chat> {
     env.DB.prepare('SELECT message_id, closed_by, rating FROM chat_closes WHERE application_id = ?').bind(id).all<{ message_id: string; closed_by: string; rating: number | null }>(),
   ]);
   const senders = new Map(sent.results.map((q) => [q.message_id, q.user_id])), closers = new Map(closes.results.map((c) => [c.message_id, c]));
-  const staffNames = await namesOf(env, [...senders.values(), ...closes.results.map((c) => c.closed_by)]);
+  const face = (user: string, avatar?: string | null) => (avatar ? `https://cdn.discordapp.com/avatars/${user}/${avatar}.png?size=80` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user) >> 22n) % 6n)}.png`);
+  // Staff who asked or closed, with their own picture: the dashboard shows them, the applicant only sees the bot
+  const staff = new Map(await Promise.all([...new Set([...senders.values(), ...closes.results.map((c) => c.closed_by)])].map(async (user) =>
+    [user, await discord<User & { avatar?: string | null }>(env, 'GET', `/users/${user}`).catch(() => null)] as const)));
+  const staffName = (user: string) => staff.get(user)?.username ?? `User ${user}`;
   for (const m of messages as ChatMessage[]) {
-    if (senders.has(m.id)) m.by = staffNames.get(senders.get(m.id)!);
+    const sender = senders.get(m.id);
+    if (sender) { m.by = staffName(sender); m.face = face(sender, staff.get(sender)?.avatar); }
     const close = closers.get(m.id);
-    if (close) m.closed = { by: staffNames.get(close.closed_by) ?? 'someone', rating: close.rating };
+    if (close) m.closed = { by: staffName(close.closed_by), rating: close.rating };
   }
   // Discord's pictures of the bot and the applicant, or its default one
   const them = found.find((m) => m.author.id === row.user_id)?.author, me = found.find((m) => m.author.id === bot)?.author;
-  const face = (user: string, avatar?: string | null) => (avatar ? `https://cdn.discordapp.com/avatars/${user}/${avatar}.png?size=80` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user) >> 22n) % 6n)}.png`);
   const name = (await namesOf(env, [row.user_id])).get(row.user_id)!;
   const closed = messages.findLast((m) => m.event)?.event === 'closed';
   return named(env, who.member, { name, typing: await typingTag(env, row.user_id), faces: { me: face(bot, me?.avatar), them: face(row.user_id, them?.avatar) }, decision: row.decision, can: can(who)(permission.server), closed, messages });
