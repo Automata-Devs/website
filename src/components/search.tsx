@@ -91,7 +91,7 @@ export function Search() {
               close();
               router.push(found[0].href);
             }}
-            className="mb-5 flex min-h-12 items-center gap-3 rounded-2xl bg-card px-4 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-foreground"
+            className="mb-5 flex min-h-12 items-center gap-3 rounded-2xl bg-card px-4 focus-within:outline-3 focus-within:outline-offset-0 focus-within:outline-foreground"
           >
             <Icon name="search" />
             <input
