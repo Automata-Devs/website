@@ -4,6 +4,7 @@ import { places } from '../src/lib/dashboard.ts';
 import { maxLeave, readLeave } from '../src/lib/leave.ts';
 import { mine, send } from './bot/appeals.ts';
 import { postApplication } from './bot/applications.ts';
+import { reviewApplication } from './bot/review.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { mayAsk, myLeave, request as askLeave, whoIs, withdraw } from './bot/leave.ts';
 import { admit, LINK_MINUTES } from './bot/members.ts';
@@ -260,6 +261,7 @@ async function submit(request, env, ctx) {
     throw error;
   }
   ctx.waitUntil(thank().catch((error) => console.error(error)));
+  ctx.waitUntil(reviewApplication(env, { id, user, role: answers.role, fields, files: files.length }).catch((error) => console.error('application review', error)));
   return json({ ok: true });
 }
 

@@ -55,7 +55,7 @@ export const features = [
     ],
   },
   {
-    id: "applications", area: "bot", name: "Staff applications", about: "The application form on the website and the decisions in Discord.", icon: "apply",
+    id: "applications", area: "bot", name: "Staff applications", about: "The application form on the website, the AI review, and the decisions in Discord.", icon: "apply",
     fields: [
       on(true),
       { id: "channel", type: "channel", label: "Staff channel", hint: "New applications are posted here. Keep it private: they hold personal answers.", required: true, default: "" },

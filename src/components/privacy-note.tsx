@@ -12,6 +12,6 @@ export const SignInNote = () => (
 /** Shown before an application is sent. A new tab, so the form stays open. */
 export const SubmitNote = () => (
   <p className="prose text-base text-muted-foreground">
-    Your answers and files go to our staff channel on Discord, with your username and user ID. We only use them to review your application. You can ask for a copy or have them deleted at any time. <a href="/privacy#your-data" target="_blank" rel="noreferrer" className={link}>Privacy policy (new tab)</a>
+    Your answers and files go to our staff channel on Discord, with your username and user ID. An AI reads the answers, and the owner of the server hears what it thought. We only use them to review your application. You can ask for a copy or have them deleted at any time. <a href="/privacy#your-data" target="_blank" rel="noreferrer" className={link}>Privacy policy (new tab)</a>
   </p>
 );
