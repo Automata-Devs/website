@@ -448,7 +448,7 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
     readStored(env, [accessFeature] as never),
     everyone(env),
     env.DB.prepare('SELECT user_id, display, pronouns, listed, messages FROM user_settings').all<{ user_id: string; display: string; pronouns: string; listed: number; messages: number }>().catch((error) => { console.error('user settings', error); return { results: [] }; }),
-    env.DB.prepare('SELECT id, AVG(rating) AS rating, COUNT(*) AS ratings FROM (SELECT closed_by AS id, rating FROM chat_closes WHERE rating IS NOT NULL UNION ALL SELECT claimed_by AS id, rating FROM tickets WHERE rating IS NOT NULL AND claimed_by IS NOT NULL) GROUP BY id').all<{ id: string; rating: number; ratings: number }>().catch((error) => { console.error('staff ratings', error); return { results: [] }; }),
+    env.DB.prepare('SELECT id, AVG(rating) AS rating, COUNT(*) AS ratings FROM (SELECT closed_by AS id, rating FROM chat_closes WHERE rating IS NOT NULL UNION ALL SELECT claimed_by AS id, rating FROM tickets WHERE rating IS NOT NULL AND claimed_by <> user_id) GROUP BY id').all<{ id: string; rating: number; ratings: number }>().catch((error) => { console.error('staff ratings', error); return { results: [] }; }),
   ]);
   const chosen = new Map(saved.results.map((row) => [row.user_id, row]));
   const scored = new Map(marks.results.map((row) => [row.id, row]));
