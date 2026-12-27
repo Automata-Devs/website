@@ -13,26 +13,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
 import { useMe } from "@/lib/live";
 import { site } from "@/lib/site";
+import { articles, type Article } from "@/lib/support-help";
 import type { IconName } from "@/lib/icons";
-
-type Article = { id: string; topic: string; title: string; answer: string; href?: string };
-
-/** General questions about Automata Devs. How to use one project is on that project’s page. */
-const articles: Article[] = [
-  { id: "who", topic: "about", title: "What is Automata Devs?", answer: "Automata Devs is a game and software development community. We make bots, plugins, mods and apps for the places people already play, build and talk.", href: "/about" },
-  { id: "projects", topic: "about", title: "Where can I find your projects?", answer: "They are listed on the projects page. Each project page says what it does, where it stands, and how to get it.", href: "/projects" },
-  { id: "code", topic: "about", title: "Where is the source code?", answer: "On GitHub. Each project page links to its own code, so you can read what it does before you use it.", href: site.github },
-  { id: "bug", topic: "about", title: "Where do I report a bug?", answer: "Open an issue on that project’s GitHub page, which is linked from the project page. You can also tell us in the support chat.", href: "/projects" },
-  { id: "chat", topic: "help", title: "How does the support chat work?", answer: "Sign in with Discord. You don’t have to be in our server. An AI answers first and can be wrong. Ask for a person if it doesn’t help. Never send a password or a code." },
-  { id: "discord", topic: "help", title: "Can I ask in Discord instead?", answer: "Yes. Join the server and ask there. The support chat on this page is for people who would rather not.", href: site.discord },
-  { id: "email", topic: "help", title: "How do I email you?", answer: `Write to ${site.email}.`, href: `mailto:${site.email}` },
-  { id: "join", topic: "community", title: "How do I join the Discord server?", answer: "Use the invite on the Join us page. On the server you can ask for help and talk to the people who make the projects.", href: "/join" },
-  { id: "staff", topic: "community", title: "How do I join the staff team?", answer: "Staff roles are volunteer and unpaid. You apply on the staff page, and you need to be in our Discord server.", href: "/staff" },
-  { id: "appeal", topic: "community", title: "I was warned, timed out, kicked or banned", answer: "You can appeal that decision on the appeals page. You can sign in there even if you are no longer in the server.", href: "/appeals" },
-  { id: "account", topic: "website", title: "Do I need an account to use the website?", answer: "No. You can read every page without signing in. You sign in with Discord to use the support chat, apply for staff, appeal a decision, or save your settings." },
-  { id: "status", topic: "website", title: "Is the website or the bot down?", answer: "The status page shows whether the website, the bot, Discord and the database are answering.", href: "/status" },
-  { id: "data", topic: "website", title: "How do I get a copy of my data, or have it deleted?", answer: "Email us or message a moderator in Discord. Say whether you want a copy, a correction or a deletion, and give your Discord username. The privacy policy explains what we store.", href: "/privacy" },
-];
 
 const topics: { id: string; name: string; icon: IconName; about: string }[] = [
   { id: "about", name: "Automata Devs", icon: "people", about: "Who we are, our projects and our code" },
@@ -68,6 +50,24 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
   const search = useId();
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string>();
+  const [open, setOpen] = useState<string>();
+  // A search result can point at one question. Show that question, and open it.
+  useEffect(() => {
+    const show = () => {
+      const id = location.hash.slice(1);
+      if (!articles.some((article) => article.id === id)) return;
+      setQuery("");
+      setTopic(undefined);
+      setOpen(id);
+    };
+    show();
+    addEventListener("hashchange", show);
+    return () => removeEventListener("hashchange", show);
+  }, []);
+  // The answer opens after the hash is read, so scroll once that question is on the page.
+  useEffect(() => {
+    if (open) document.getElementById(open)?.scrollIntoView({ block: "center" });
+  }, [open]);
   // A search looks through every question. A topic only narrows the list while the search is empty.
   const found = articles.filter((article) => (query || !topic || article.topic === topic) && matches(article, query));
   const start = signedIn ? "#chat" : "/login?to=/support%23chat";
@@ -106,9 +106,9 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
       <section>
         <h2 className="text-section">{query || topic ? "Answers" : "Common questions"}</h2>
         {found.length ? (
-          <Accordion.Root className="mt-6 border-b-2 border-foreground">
+          <Accordion.Root key={open ?? "closed"} defaultValue={open ? [open] : undefined} className="mt-6 border-b-2 border-foreground">
             {found.map((article) => (
-              <Accordion.Item key={article.id} value={article.id} className="border-t-2 border-foreground">
+              <Accordion.Item key={article.id} id={article.id} value={article.id} className="scroll-mt-24 border-t-2 border-foreground">
                 <Accordion.Header>
                   <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-5 text-left">
                     <span className="min-w-0 flex-1 text-item">{article.title}</span>

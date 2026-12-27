@@ -112,6 +112,16 @@ export function SettingsPage() {
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Profile");
+  // A search result can point at one tab, such as #appearance.
+  useEffect(() => {
+    const show = () => {
+      const found = tabs.find((name) => name.toLowerCase() === location.hash.slice(1));
+      if (found && (found !== "Staff" || me.open)) setTab(found);
+    };
+    show();
+    addEventListener("hashchange", show);
+    return () => removeEventListener("hashchange", show);
+  }, [me.open]);
   const wasDirty = useRef(false);
   const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
 
