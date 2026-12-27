@@ -153,7 +153,7 @@ function FeatureItem({ feature, data, draft, onDraft }: { feature: AnyFeature; d
   };
 
   return (
-    <Accordion.Item value={feature.id} className="border-t-2 border-foreground">
+    <Accordion.Item value={feature.id} id={feature.id} className="scroll-mt-24 border-t-2 border-foreground">
       <Accordion.Header render={<h2 />}>
         <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-5 text-left md:gap-6">
           <Icon name={feature.icon} className="size-8" />
@@ -196,13 +196,20 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   const me = useMe();
   const remembered = typeof localStorage === "undefined" ? "" : localStorage.getItem("dashboard-view") ?? "";
   const start = me.start === "last" ? remembered : me.start ?? "";
+  // A search result can point at one setting, such as #welcome.
+  const setting = all.find((feature) => feature.id === hash && data.areas.includes(feature.area));
   // An old link to one settings part, such as #bot, still opens it.
-  const asked: View | undefined = settings.includes(hash as View) ? hash as View : shown.find((v) => v === hash);
+  const asked: View | undefined = setting ? "settings" : settings.includes(hash as View) ? hash as View : shown.find((v) => v === hash);
   const view = chat ? "applications" : withId ? "talks" : helpId && shown.includes("support") ? "support" : asked ?? shown.find((v) => v === start) ?? shown[0];
   const tabs = settings.filter((v) => data.areas.includes(v as Area));
   const [picked, setPicked] = useState<View>();
   // An old link such as #bot opens that tab. After that, the tab last chosen.
-  const tab = settings.includes(hash as View) ? hash as View : picked && tabs.includes(picked) ? picked : tabs[0];
+  const tab = setting && settings.includes(setting.area as View) ? setting.area as View : settings.includes(hash as View) ? hash as View : picked && tabs.includes(picked) ? picked : tabs[0];
+  useEffect(() => {
+    if (!setting) return;
+    const item = document.getElementById(setting.id);
+    item?.scrollIntoView({ block: "center" });
+  }, [setting, view, tab]);
   useEffect(() => { if (me.start === "last" && !chat && !withId) localStorage.setItem("dashboard-view", isSettings(view) ? "settings" : view); }, [me.start, chat, withId, view]);
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<React.ReactNode>();
@@ -294,7 +301,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
                   <p className="mb-6 text-muted-foreground">{views[name].about}</p>
                   {name === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
                   {/* Every tab stays in the page, so a change on one tab is still saved from another. */}
-                  <Accordion.Root multiple defaultValue={name === "access" ? ["access"] : []} className="border-b-2 border-foreground">
+                  <Accordion.Root key={setting?.id ?? name} multiple defaultValue={setting?.area === name ? [setting.id] : name === "access" ? ["access"] : []} className="border-b-2 border-foreground">
                     {all.filter(({ area, id }) => area === name && data.values[id]).map((feature) => (
                       <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} />
                     ))}
