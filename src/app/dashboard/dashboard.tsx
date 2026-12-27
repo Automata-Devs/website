@@ -65,8 +65,8 @@ const Name = () => <p className="flex min-h-11 items-center gap-3 font-bold"><Lo
 function Shell({ name, shown = [], view, children }: { name?: string; shown?: View[]; view?: View; children: React.ReactNode }) {
   const links = (
     <>
-      <MenuGroup title="Community"><Sections views={shown.filter((v) => !isSettings(v))} current={view} /></MenuGroup>
-      {shown.includes("settings") && <MenuGroup title="Settings"><Sections views={["settings"]} current={view && isSettings(view) ? "settings" : view} /></MenuGroup>}
+      {/* Settings is one entry, at the end of the Community list. Its parts are tabs on the page. */}
+      <MenuGroup title="Community"><Sections views={[...shown.filter((v) => !isSettings(v)), ...shown.filter(isSettings)]} current={view && isSettings(view) ? "settings" : view} /></MenuGroup>
       <MenuGroup title={name && `Signed in as ${name}`}>
         {/* Both load a page, so the browser asks first when a message wasn’t posted yet. */}
         <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
