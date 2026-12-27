@@ -1465,6 +1465,41 @@ test('the AI reviews an application, the owner hears the decision, and only the 
   assert.match(JSON.stringify(await dm('review-deny:review', OWNER)), /already decided/);
 });
 
+test('the AI review follows the settings for the DM and for deciding', async () => {
+  const review = async (id, verdict, sure) => {
+    env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('${id}', '${ANN}')`);
+    answers.length = 0;
+    answers.push(JSON.stringify({ verdict, sure, summary: 'A short description.' }));
+    const from = calls.length;
+    await reviewApplication(env, { id, user: { id: ANN, username: 'ann' }, role: 'Moderator', fields: [], files: 0 });
+    return calls.slice(from);
+  };
+  const ownerDm = (found) => found.some((c, i, all) => all[i - 1]?.path === '/users/@me/channels' && all[i - 1].body.recipient_id === OWNER && c.path.endsWith('/messages'));
+
+  await settings('applications', { channel: CHANNEL, ai: false });
+  const off = await review('off', 'unsure', 0.2);
+  assert.equal(off.some((c) => c.method === 'AI'), false);
+  assert.equal(ownerDm(off), false);
+
+  await settings('applications', { channel: CHANNEL, ai: true, tell: 'unsure', decide: 'recommend' });
+  assert.equal(ownerDm(await review('quiet', 'good', 0.95)), false);
+  assert.equal(env.db.prepare("SELECT decision FROM applications WHERE id = 'quiet'").get().decision, null);
+  assert.equal(ownerDm(await review('ask', 'unsure', 0.2)), true);
+
+  await settings('applications', { channel: CHANNEL, tell: 'always', decide: 'deny' });
+  const denied = await review('poor', 'poor', 0.95);
+  assert.equal(env.db.prepare("SELECT decision FROM applications WHERE id = 'poor'").get().decision, 'denied');
+  assert.match(JSON.stringify(denied.find((c) => c.path.endsWith('/messages') && JSON.stringify(c.body).includes('The AI denied'))?.body), /The AI denied/);
+  assert.equal(env.db.prepare("SELECT decision FROM applications WHERE id = 'quiet'").get().decision, null);
+
+  await settings('applications', { channel: CHANNEL, decide: 'both' });
+  await review('good', 'good', 0.95);
+  assert.deepEqual({ ...env.db.prepare("SELECT decision, role FROM applications WHERE id = 'good'").get() }, { decision: 'approved', role: 'Moderator' });
+  assert.ok(calls.some((c) => c.method === 'PUT' && c.path.endsWith(`/members/${ANN}/roles/${ROLE.staff}`)));
+
+  await settings('applications', { channel: CHANNEL, tell: 'always', decide: 'recommend' });
+});
+
 test('the owner hears when a role could not be given from the DM, and a review keeps no name and no leftovers', async () => {
   env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('stuck', '${ANN}')`);
   await reviewApplication(env, { id: 'stuck', user: { id: ANN, username: 'ann-name' }, role: 'Moderator', fields: [], files: 0 });

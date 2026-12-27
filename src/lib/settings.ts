@@ -61,6 +61,17 @@ export const features = [
       { id: "channel", type: "channel", label: "Staff channel", hint: "New applications are posted here. Keep it private: they hold personal answers.", required: true, default: "" },
       { id: "roles", type: "choices", label: "Roles people can apply for", required: true, options: roles.map(({ name }) => ({ value: name, label: name })), default: roles.map(({ name }) => name) },
       { id: "closed", type: "long", label: "Message while closed", required: true, default: "We’re not looking for staff right now. Keep an eye on our Discord server to hear when that changes.", max: 300 },
+      { id: "ai", type: "toggle", label: "Let the AI review applications", hint: "It reads the answers, not the files or the age answer, and says whether they look good enough.", default: true },
+      { id: "tell", type: "choice", label: "DM the owner about a review", default: "always", options: [
+        { value: "always", label: "Every application" },
+        { value: "unsure", label: "Only when the AI is unsure" },
+        { value: "never", label: "Never" },
+      ] },
+      { id: "decide", type: "choice", label: "When the AI is sure", hint: "A recommendation leaves the application open. A decision approves the role they applied for, or denies them and lets them apply again.", default: "recommend", options: [
+        { value: "recommend", label: "Only recommend" },
+        { value: "deny", label: "Deny when it is not good enough" },
+        { value: "both", label: "Approve or deny" },
+      ] },
     ],
   },
   {
