@@ -48,7 +48,7 @@ const views: Record<View, { label: string; icon: IconName; about: string }> = {
   support: { label: "Support", icon: "question", about: "People who asked for help on the website. The AI answers first, and you join when it can’t." },
   analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
   audit: { label: "Audit log", icon: "search", about: "What staff did on the dashboard and with the bot. Entries stay for 90 days." },
-  settings: { label: "Settings", icon: "style", about: "The website, the staff application, the bot, the Discord server and who can open what here." },
+  settings: { label: "Settings", icon: "settings", about: "The website, the staff application, the bot, the Discord server and who can open what here." },
   website: { label: "Website", icon: "style", about: "The words, links and projects on the website, and the staff application." },
   bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
   server: { label: "Server", icon: "discord", about: "The settings of the Discord server itself." },

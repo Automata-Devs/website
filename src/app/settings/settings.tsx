@@ -163,7 +163,7 @@ export function SettingsPage() {
   if (!known) {
     return (
       <div aria-busy="true" className="page sections">
-        <Opening title={["Your", "settings"]} icon="style" text={<p>Your name on this website, how it looks, and who can see you.</p>} />
+        <Opening title={["Your", "settings"]} icon="settings" text={<p>Your name on this website, how it looks, and who can see you.</p>} />
       </div>
     );
   }
@@ -173,7 +173,7 @@ export function SettingsPage() {
       <div className="page sections">
         <Opening
           title={["Your", "settings"]}
-          icon="style"
+          icon="settings"
           text={<p>Sign in with Discord to choose the name this website uses, how it looks, and whether you appear on the About page.</p>}
           actions={<><a href="/login?to=/settings" className={buttonVariants({ size: "lg" })}><Icon name="discord" />Continue with Discord</a><SignInNote /></>}
         />
@@ -184,7 +184,7 @@ export function SettingsPage() {
   if (!saved) {
     return (
       <div aria-busy={!problem} className="page sections">
-        <Opening title={["Your", "settings"]} icon={problem ? "error" : "style"} text={<p>{problem ? problems[problem] : "Loading your settings."}</p>} actions={problem ? <Button size="lg" onClick={() => location.reload()}>Try again</Button> : undefined} />
+        <Opening title={["Your", "settings"]} icon={problem ? "error" : "settings"} text={<p>{problem ? problems[problem] : "Loading your settings."}</p>} actions={problem ? <Button size="lg" onClick={() => location.reload()}>Try again</Button> : undefined} />
       </div>
     );
   }

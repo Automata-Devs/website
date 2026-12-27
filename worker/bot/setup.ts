@@ -39,7 +39,7 @@ const picker = (current?: string): Component => row({ type: 3, custom_id: 'setti
 function overview(use: Use): Component {
   const state = mine.filter((f) => f.fields[0].id === 'on').map((f) => ({ name: f.name, on: (use.settings as unknown as Record<string, { on: boolean }>)[f.id].on }));
   const names = (on: boolean) => state.filter((f) => f.on === on).map((f) => f.name).join(', ') || 'nothing';
-  return card('style', 'Settings', `${icon('check')}**On** ${names(true)}\n${icon('close')}**Off** ${names(false)}`, [picker()]);
+  return card('settings', 'Settings', `${icon('check')}**On** ${names(true)}\n${icon('close')}**Off** ${names(false)}`, [picker()]);
 }
 
 function page(f: Feature, values: Values): Component {

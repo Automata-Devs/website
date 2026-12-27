@@ -29,7 +29,7 @@ function Account({ name, picture, back, named }: { name: string | null; picture:
           <AccountMenu.Popup className="ink grid w-56 origin-(--transform-origin) gap-1 rounded-panel p-2 outline-none transition-[opacity,scale] duration-200 ease-glide data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
             {name && <p className="truncate px-4 pt-2 pb-1.5 text-base text-muted-foreground">Signed in as {name}</p>}
             <AccountMenu.LinkItem closeOnClick className={accountRow} render={<Link href="/settings" />}>
-              <Icon name="style" />
+              <Icon name="settings" />
               <span className="grow">Settings</span>
               <Icon name="arrow" className="size-4 transition-[translate] duration-300 ease-glide group-data-[highlighted]:translate-x-1" />
             </AccountMenu.LinkItem>
@@ -89,7 +89,7 @@ export function Header() {
           <MenuGroup title={label ? `Logged in as ${label}` : "Account"}>
             {name ? (
               <>
-                <MenuLink href="/settings" icon="style">Settings</MenuLink>
+                <MenuLink href="/settings" icon="settings">Settings</MenuLink>
                 <MenuLink plain href={`/logout?to=${back}`} icon="logout">Log out</MenuLink>
               </>
             ) : <MenuLink plain href={`/login?to=${back}`} icon="discord">Log in with Discord</MenuLink>}
