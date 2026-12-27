@@ -2,8 +2,9 @@ import type { IconName } from '../../src/lib/icons.ts';
 import type { Settings } from '../../src/lib/settings.ts';
 import { site } from '../../src/lib/site.ts';
 import { audit } from '../audit.ts';
-import { discord, DiscordError, guildOf, memberOf, namesOf, permission, rank, type Channel } from '../discord.ts';
+import { discord, DiscordError, guildOf, memberOf, namesOf, permission, rank, staff, type Channel } from '../discord.ts';
 import type { Env } from '../env.ts';
+import { whoIs } from './leave.ts';
 import type { Entry } from './log.ts';
 import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
 import { watchStaff } from './security.ts';
@@ -215,15 +216,16 @@ const commands: Command[] = [
       return card('clock', seconds ? 'Slowmode is on' : 'Slowmode is off', seconds ? `Members can send one message every ${seconds} seconds here.` : 'Members can write as often as they like here.');
     }) },
   { name: 'lock', description: 'Stop members from writing in a channel', needs: permission.channels,
-    options: [{ type: 7, name: 'channel', description: 'Which channel? This one if you leave it empty', channel_types: [0, 5] }, reasonOption],
+    options: [{ type: 7, name: 'channel', description: 'Which channel? This one if you leave it empty', channel_types: [0, 5] }, { ...reasonOption, description: 'Why? Everyone in the channel can see this' }],
     run: (use) => slow(use, () => lock(use, true)) },
   { name: 'unlock', description: 'Let members write in a locked channel again', needs: permission.channels,
-    options: [{ type: 7, name: 'channel', description: 'Which channel? This one if you leave it empty', channel_types: [0, 5] }, reasonOption],
+    options: [{ type: 7, name: 'channel', description: 'Which channel? This one if you leave it empty', channel_types: [0, 5] }, { ...reasonOption, description: 'Why? Everyone in the channel can see this' }],
     run: (use) => slow(use, () => lock(use, false)) },
 ];
 
 /** What members need to talk in a channel: reactions, messages, threads and polls. */
 const TALK = [6, 11, 38, 35, 36, 49].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
+const SEND = 1n << 11n, WRITE = SEND | (1n << 38n);
 const keyOf = (channel: string) => `lock:${channel}`;
 
 /** The channel to lock: the one they chose, or this one. A thread belongs to its parent. */
@@ -235,36 +237,81 @@ async function place(use: Use) {
   throw new Problem('I can only lock a text channel or an announcement channel.');
 }
 
-async function lock(use: Use, shut: boolean): Promise<Component> {
-  const channel = await place(use), key = keyOf(channel.id), guild = use.env.GUILD_ID;
-  const saved = await use.env.DB.prepare('SELECT value FROM bot_state WHERE key = ?').bind(key).first<{ value: string }>();
-  const why = use.values.reason ? `\n${quote(String(use.values.reason))}` : '';
-  const reason = `/${shut ? 'lock' : 'unlock'} by ${use.user.username}`;
-  if (shut) {
-    if (saved) throw new Problem('This channel is already locked. Use `/unlock` to open it.');
-    const overwrite = channel.permission_overwrites?.find((one) => one.id === guild);
-    const allow = BigInt(overwrite?.allow ?? 0), deny = BigInt(overwrite?.deny ?? 0);
-    // Saved first, so unlock can put back exactly what was there
-    await use.env.DB.prepare('INSERT INTO bot_state (key, value) VALUES (?, ?)').bind(key, JSON.stringify({ allow: String(allow), deny: String(deny), had: !!overwrite })).run();
-    try {
-      await discord(use.env, 'PUT', `/channels/${channel.id}/permissions/${guild}`, { type: 0, allow: String(allow & ~TALK), deny: String(deny | TALK) }, reason);
-    } catch (error) {
-      if (error instanceof DiscordError && error.status < 500) await use.env.DB.prepare('DELETE FROM bot_state WHERE key = ?').bind(key).run();
-      throw error;
-    }
-    await audit(use.env, use.user, 'bot', 'moderation', `Locked <#${channel.id}>`);
-    return card('lock', 'Channel locked', `<#${channel.id}> is locked. Members can’t write or react here. Staff whose own role allows it still can.${why}`);
+/** What someone or a role had in the channel before the lock, by their id. */
+type Before = Record<string, { type: number; allow: string; deny: string; had: boolean }>;
+
+/** Gives back what the lock changed, and leaves every other permission as it is now. */
+async function giveBack(env: Env, channel: Channel, before: Before, reason: string) {
+  for (const [id, old] of Object.entries(before)) {
+    const now = channel.permission_overwrites?.find((one) => one.id === id);
+    // Someone took this role or person out of the channel meanwhile
+    if (!now && old.had) continue;
+    const allow = (BigInt(now?.allow ?? 0) & ~TALK) | (BigInt(old.allow) & TALK), deny = (BigInt(now?.deny ?? 0) & ~TALK) | (BigInt(old.deny) & TALK);
+    const path = `/channels/${channel.id}/permissions/${id}`;
+    if (!old.had && !allow && !deny) {
+      if (now) await discord(env, 'DELETE', path, undefined, reason);
+    } else await discord(env, 'PUT', path, { type: old.type, allow: String(allow), deny: String(deny) }, reason);
   }
-  if (!saved) throw new Problem('This channel isn’t locked.');
-  const before = JSON.parse(saved.value) as { allow: string; deny: string; had: boolean };
-  const overwrite = channel.permission_overwrites?.find((one) => one.id === guild);
-  const allow = (BigInt(overwrite?.allow ?? 0) & ~TALK) | (BigInt(before.allow) & TALK);
-  const deny = (BigInt(overwrite?.deny ?? 0) & ~TALK) | (BigInt(before.deny) & TALK);
-  if (!before.had && allow === 0n && deny === 0n) await discord(use.env, 'DELETE', `/channels/${channel.id}/permissions/${guild}`, undefined, reason);
-  else await discord(use.env, 'PUT', `/channels/${channel.id}/permissions/${guild}`, { type: 0, allow: String(allow), deny: String(deny) }, reason);
-  await use.env.DB.prepare('DELETE FROM bot_state WHERE key = ?').bind(key).run();
-  await audit(use.env, use.user, 'bot', 'moderation', `Unlocked <#${channel.id}>`);
-  return card('check', 'Channel unlocked', `<#${channel.id}> is open again. Members can write here.${why}`);
+}
+
+async function lock(use: Use, shut: boolean): Promise<Component> {
+  const { env, user } = use, channel = await place(use), key = keyOf(channel.id), everyone = env.GUILD_ID;
+  const why = use.values.reason ? `\n${quote(String(use.values.reason))}` : '', reason = `/${shut ? 'lock' : 'unlock'} by ${user.username}`;
+  const forget = () => env.DB.prepare('DELETE FROM bot_state WHERE key = ?').bind(key).run();
+  // The answer is only for staff, so members read it in the channel itself
+  const announce = (body: Component) => post(env, channel.id, message(body)).then(() => '', (error) => { console.error('lock', error); return '\n**I couldn’t post about it in the channel.**'; });
+  if (!shut) {
+    const saved = await env.DB.prepare('SELECT value FROM bot_state WHERE key = ?').bind(key).first<{ value: string }>();
+    if (!saved) throw new Problem('This channel isn’t locked.');
+    const value = JSON.parse(saved.value);
+    // The first locks only kept what @everyone had
+    await giveBack(env, channel, 'had' in value ? { [everyone]: { type: 0, ...value } } : value, reason);
+    await forget();
+    await audit(env, user, 'bot', 'moderation', `Unlocked <#${channel.id}>`);
+    const missed = await announce(card('check', 'This channel is open again', why.trim()));
+    return card('check', 'Channel unlocked', `Everyone can do the same in <#${channel.id}> as before the lock.${missed}`);
+  }
+
+  const { guild, access } = await whoIs(env, use.member), rules = channel.permission_overwrites ?? [];
+  const isStaff = (id: string) => (access.staff.length ? access.staff.includes(id) : guild.roles.some((r) => r.id === id && !r.managed && r.id !== everyone && !!(BigInt(r.permissions) & staff)));
+  const before: Before = {}, after: [id: string, allow: bigint, deny: bigint][] = [];
+  const change = (id: string, type: number, to: (allow: bigint, deny: bigint) => [bigint, bigint]) => {
+    const old = rules.find((one) => one.id === id), was = [BigInt(old?.allow ?? 0), BigInt(old?.deny ?? 0)] as const, [allow, deny] = to(...was);
+    if (allow === was[0] && deny === was[1]) return;
+    before[id] = { type, allow: String(was[0]), deny: String(was[1]), had: !!old };
+    after.push([id, allow, deny]);
+  };
+  const keep = (allow: bigint, deny: bigint): [bigint, bigint] => [allow | (WRITE & ~deny), deny];
+  // A block for @everyone also stops staff and the bot, unless the channel itself allows them
+  change(env.DISCORD_CLIENT_ID, 1, keep);
+  // Where members can't write anyway, staff may not either, so nobody gets more than they had
+  const open = !(BigInt(rules.find((one) => one.id === everyone)?.deny ?? 0) & SEND) || rules.some((one) => one.type !== 1 && !isStaff(one.id) && !!(BigInt(one.allow) & SEND));
+  if (open) for (const r of guild.roles) if (isStaff(r.id)) change(r.id, 0, keep);
+  // A role that may write in this channel, such as the one for verified members, wins from the block
+  for (const one of rules) if (one.type !== 1 && one.id !== everyone && !isStaff(one.id)) change(one.id, 0, (allow, deny) => [allow & ~TALK, deny]);
+  change(everyone, 0, (allow, deny) => [allow & ~TALK, deny | TALK]);
+
+  // Saved first, so unlock can put back exactly what was there
+  const saved = await env.DB.prepare('INSERT INTO bot_state (key, value) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(key, JSON.stringify(before)).run();
+  if (!saved.meta.changes) throw new Problem('This channel is already locked. Use `/unlock` to open it.');
+  const done: Before = {};
+  try {
+    for (const [id, allow, deny] of after) {
+      await discord(env, 'PUT', `/channels/${channel.id}/permissions/${id}`, { type: before[id].type, allow: String(allow), deny: String(deny) }, reason).catch((error) => {
+        // After a refusal nothing changed. After any other error it may have
+        if (!(error instanceof DiscordError && error.status < 500)) done[id] = before[id];
+        throw error;
+      });
+      done[id] = before[id];
+    }
+  } catch (error) {
+    // Nothing stays half locked. When this fails too, /unlock can still do it
+    await discord<Channel>(env, 'GET', `/channels/${channel.id}`).then((now) => giveBack(env, now, done, reason)).then(forget).catch((e) => console.error('lock', e));
+    throw error;
+  }
+  await audit(env, user, 'bot', 'moderation', `Locked <#${channel.id}>`);
+  const missed = await announce(card('lock', 'This channel is locked', `Members can’t write here for now.${why}`));
+  return card('lock', 'Channel locked', `Members can’t write or react in <#${channel.id}>. Staff can still write if they could before, and so can people who have their own permission in this channel. Use \`/unlock\` to open it.${missed}`);
 }
 
 export const moderation: Part = {

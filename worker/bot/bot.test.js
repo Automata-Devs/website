@@ -73,7 +73,7 @@ beforeEach(async () => {
     if (permit) {
       const room = rooms[permit[1]] ?? { id: permit[1], type: 0, permission_overwrites: [] };
       const rest = room.permission_overwrites.filter((one) => one.id !== permit[2]);
-      room.permission_overwrites = method === 'DELETE' ? rest : [...rest, { id: permit[2], allow: JSON.parse(init.body).allow, deny: JSON.parse(init.body).deny }];
+      room.permission_overwrites = method === 'DELETE' ? rest : [...rest, { id: permit[2], ...JSON.parse(init.body) }];
       rooms[permit[1]] = room;
       return new Response(null, { status: 204 });
     }
@@ -1260,6 +1260,64 @@ test('/lock and /unlock stop members writing in one channel and give back exactl
   assert.ok(rooms[CHANNEL].permission_overwrites.some((one) => one.id === G));
   await command('unlock', {}, staff);
   assert.equal(rooms[CHANNEL].permission_overwrites.length, 0);
+});
+
+test('/lock also stops roles that may write in the channel, keeps staff and the bot writing, and tells members why', async () => {
+  const boss = { who: OWNER, permissions: ALL }, SEND = 1n << 11n, HISTORY = 1n << 16n;
+  // As Discord works it out: everyone, then all roles together, then the member
+  const writes = (user) => {
+    let mine = SEND;
+    for (const ids of [[G], members[user], [user]]) {
+      const some = rooms[CHANNEL].permission_overwrites.filter((one) => ids.includes(one.id));
+      for (const { deny } of some) mine &= ~BigInt(deny);
+      for (const { allow } of some) mine |= BigInt(allow);
+    }
+    return !!(mine & SEND);
+  };
+  members[ANN] = [ROLE.low];
+  const start = [{ id: G, type: 0, allow: '0', deny: '0' }, { id: ROLE.low, type: 0, allow: String(SEND | HISTORY), deny: '0' }];
+  const sorted = () => [...rooms[CHANNEL].permission_overwrites].sort((a, b) => a.id.localeCompare(b.id));
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: structuredClone(start) };
+  const answer = await command('lock', { reason: 'Raid' }, boss);
+  assert.equal(answer.data.flags, 64);
+  assert.deepEqual([ANN, MOD, BOT].map(writes), [false, true, true]);
+  assert.equal(rooms[CHANNEL].permission_overwrites.find((one) => one.id === ROLE.low).allow, String(HISTORY));
+  const told = sent(`/channels/${CHANNEL}/messages`).at(-1).body;
+  valid(told);
+  assert.match(JSON.stringify(told), /Raid/);
+  await command('unlock', {}, boss);
+  assert.deepEqual(sorted(), start);
+
+  // Only verified members may write, and staff are verified too
+  members[MOD] = [ROLE.staff, ROLE.low];
+  const closed = [{ ...start[0], deny: String(SEND) }, start[1]];
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: structuredClone(closed) };
+  await command('lock', {}, boss);
+  assert.deepEqual([ANN, MOD].map(writes), [false, true]);
+  await command('unlock', {}, boss);
+  assert.deepEqual(sorted(), closed);
+  members[MOD] = [ROLE.staff];
+
+  // Staff who couldn't write there don't get that from a lock
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: [{ id: G, type: 0, allow: '0', deny: String(SEND) }] };
+  await command('lock', {}, boss);
+  assert.equal(writes(MOD), false);
+  await command('unlock', {}, boss);
+  assert.equal(writes(ANN), false);
+
+  // Refused halfway: what was already changed goes back
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: structuredClone(start) };
+  refuse = (method, path) => (method === 'PUT' && path.endsWith(`/permissions/${G}`) ? 403 : null);
+  assert.match(result(await command('lock', {}, boss)), /didn’t let me/);
+  refuse = () => null;
+  assert.deepEqual(sorted(), start);
+  assert.equal(rows('bot_state').filter((row) => row.key.startsWith('lock:')).length, 0);
+
+  // A channel that was locked before roles were part of it
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: [{ id: G, type: 0, allow: '0', deny: String(SEND) }] };
+  env.db.prepare('INSERT INTO bot_state (key, value) VALUES (?, ?)').run(`lock:${CHANNEL}`, JSON.stringify({ allow: '0', deny: '0', had: false }));
+  await command('unlock', {}, boss);
+  assert.deepEqual(rooms[CHANNEL].permission_overwrites, []);
 });
 
 test('/lockdown takes the right to talk and gives back exactly that', async () => {
