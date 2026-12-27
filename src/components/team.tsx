@@ -32,7 +32,8 @@ function PersonCard({ person, role }: { person: Person; role: string }) {
                 {person.username && <p className="truncate text-base text-muted-foreground">@{person.username}</p>}
               </div>
             </div>
-            <p className="text-base text-muted-foreground">{[role, person.pronouns].filter(Boolean).join(" · ")}</p>
+            <p className="text-base text-muted-foreground">{[(person.roles?.length ? person.roles : [role]).join(" • "), person.pronouns].filter(Boolean).join(" · ")}</p>
+            {person.rating != null && person.ratings ? <p className="text-base"><span aria-label={`${person.rating} out of 5`}>★ {person.rating.toFixed(1)}</span> <span className="text-muted-foreground">from {person.ratings} {person.ratings === 1 ? "rating" : "ratings"}</span></p> : null}
             {person.messages && !mine && (
               me.name
                 ? <Link href={chat} className={buttonVariants()}><Icon name="messages" />Message</Link>
@@ -59,7 +60,7 @@ export const Team = () => {
   return groups.length > 0 && (
     <section>
       <h2 className="text-section">The team</h2>
-      <p className="prose mt-4">The people who run the server and the projects. Open someone to see them. If they allow messages, you can talk with them here on the website.</p>
+      <p className="prose mt-4">The people who run the server and the projects. Open someone to see their roles and, when people have rated them, their average rating. If they allow messages, you can talk with them here on the website.</p>
       <dl className="mt-6 border-b md:mt-8">
         {groups.map(({ role, people }) => (
           <div key={role} className="grid gap-x-16 gap-y-4 border-t py-6 md:grid-cols-2">

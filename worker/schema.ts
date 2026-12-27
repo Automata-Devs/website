@@ -21,7 +21,7 @@ const tables = [
   "CREATE UNIQUE INDEX IF NOT EXISTS leaves_open ON leaves (user_id) WHERE status = 'open'",
   'CREATE TABLE IF NOT EXISTS levels (user_id TEXT PRIMARY KEY, xp INTEGER NOT NULL, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS levels_xp ON levels (xp)',
-  "CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, thread_id TEXT, claimed_by TEXT, status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, thread_id TEXT, claimed_by TEXT, rating INTEGER, status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS tickets_open ON tickets (user_id) WHERE status = 'open'",
   // Each answer of the AI, and that staff were called. Without what was said: that is only in Discord.
   'CREATE TABLE IF NOT EXISTS ticket_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)',
@@ -71,6 +71,7 @@ export async function ready(env: Pick<Env, 'DB'>) {
     "ALTER TABLE user_settings ADD COLUMN links TEXT NOT NULL DEFAULT 'always'",
     'ALTER TABLE user_settings ADD COLUMN named INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE user_settings ADD COLUMN clock TEXT NOT NULL DEFAULT '24'",
+    'ALTER TABLE tickets ADD COLUMN rating INTEGER',
   ]) await env.DB.prepare(sql).run().catch((error: unknown) => {
     if (!/duplicate column/i.test(String(error))) throw error;
   });

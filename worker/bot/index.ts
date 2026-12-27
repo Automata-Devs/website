@@ -3,6 +3,7 @@ import type { Env } from '../env.ts';
 import { readSettings } from '../settings.ts';
 import { sentence, whisper, type Answer, type Command, type Event, type Job, type Use } from './kit.ts';
 import { rateChat } from './applications.ts';
+import { rateTicket } from './tickets.ts';
 import { isOn, parts } from './parts.ts';
 import { loadEmojis, refresh } from './sync.ts';
 import { card } from './ui.ts';
@@ -22,8 +23,9 @@ async function signed(request: Request, env: Env, body: string) {
 /** Answers a command, button, menu or form. Discord waits 3 seconds. */
 async function answer(event: Event, env: Env, ctx: Waiting): Promise<Answer> {
   const { data, member } = event;
-  // The one button that works in DMs: an applicant rates the chat with staff
+  // Buttons that work in DMs: an applicant rates the chat with staff, and a member rates the staff who took their ticket
   if (!event.guild_id && event.user && data.custom_id?.startsWith('chatrate:')) return rateChat(env, event);
+  if (!event.guild_id && event.user && data.custom_id?.startsWith('ticketrate:')) return rateTicket(env, event);
   if (event.guild_id !== env.GUILD_ID || !member) return whisper(card('error', 'Not here', 'I only work in the Automata Devs server.'));
   const [settings] = await Promise.all([readSettings(env), loadEmojis(env)]);
 

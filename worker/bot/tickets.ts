@@ -2,12 +2,34 @@ import { audit } from '../audit.ts';
 import { discord, DiscordError, permission, type Channel, type User } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { ask, type Turn } from './assistant.ts';
-import { dm, form, post, Problem, slow, update, whisper, type Dispatch, type Part, type Use } from './kit.ts';
+import { dm, form, post, Problem, slow, update, whisper, type Answer, type Dispatch, type Event, type Part, type Use } from './kit.ts';
 import { transcript } from './transcript.ts';
-import { button, card, cut, icon, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
+import { button, card, cut, emoji, icon, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
 
 /** thread_id is the ticket's channel. It was a thread at first. */
-type Ticket = { id: number; user_id: string; topic: string; thread_id: string | null; claimed_by: string | null; status: string };
+type Ticket = { id: number; user_id: string; topic: string; thread_id: string | null; claimed_by: string | null; rating: number | null; status: string };
+
+/** The buttons the member uses to rate the staff member who took the ticket. */
+export const ticketRateRow = (id: number): Component => row(...[1, 2, 3, 4, 5].map((n) => ({ type: 2, style: 2, label: `${n}`, custom_id: `ticketrate:${id}:${n}`, ...emoji('star') })));
+
+const stars = (rating: number) => `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`;
+
+/** The member rates the staff member who took their ticket, once. */
+export async function rateTicket(env: Env, event: Event): Promise<Answer> {
+  const [, id, n] = event.data.custom_id!.split(':');
+  const rating = Number(n), user = event.user?.id ?? event.member?.user.id;
+  const rated = Number.isInteger(rating) && rating >= 1 && rating <= 5 && user && await env.DB.prepare("UPDATE tickets SET rating = ? WHERE id = ? AND user_id = ? AND status = 'closed' AND claimed_by IS NOT NULL AND rating IS NULL RETURNING id")
+    .bind(rating, Number(id), user).first();
+  if (!rated) return whisper(card('error', 'That didn’t work', 'This ticket was already rated, nobody from staff took it, or it isn’t yours.'));
+  const thanks = text(`You rated the staff member who helped you ${stars(rating)}. Thank you!`);
+  const strip = (part: Component): Component | undefined => {
+    if (part.type === 1 && (part.components as Component[] | undefined)?.some((button) => String(button.custom_id ?? '').startsWith('ticketrate:'))) return;
+    if (!Array.isArray(part.components)) return part;
+    return { ...part, components: [...(part.components as Component[]).map(strip).filter(Boolean), ...(part.type === 17 ? [thanks] : [])] };
+  };
+  const components = (event.message?.components ?? []).map(strip).filter((part): part is Component => !!part);
+  return { type: 7, data: { content: event.message?.content ?? '', components: components.length ? components : [thanks], allowed_mentions: { parse: [] } } };
+}
 
 /** Answers of the AI. Together they stay close to what Cloudflare gives for free each day. After that, staff answer. */
 const PER_TICKET = 15, PER_DAY = 150;
@@ -42,8 +64,9 @@ async function sendTranscript({ env, settings, user }: Use, t: Ticket, notice: s
   try {
     const file = await transcript(env, settings, t, notice);
     const data = new FormData();
-    data.append('payload_json', JSON.stringify({ ...message(card('lock', `Ticket ${t.id} is closed`, `**${t.topic}**\n${user.id === t.user_id ? 'You closed it.' : `Closed by ${plain(user.username)} from our staff.`}${why && `\n${quote(why)}`}\n-# This is everything that was written in it.`, [
+    data.append('payload_json', JSON.stringify({ ...message(card('lock', `Ticket ${t.id} is closed`, `**${t.topic}**\n${user.id === t.user_id ? 'You closed it.' : `Closed by ${plain(user.username)} from our staff.`}${why && `\n${quote(why)}`}\n-# This is everything that was written in it.${t.claimed_by ? '\nHow did the staff member who helped you do?' : ''}`, [
       { type: 13, file: { url: `attachment://${file.name}` } },
+      ...(t.claimed_by ? [ticketRateRow(t.id)] : []),
     ])), attachments: [{ id: 0, filename: file.name }] }));
     data.append('files[0]', file);
     sent = await dm(env, t.user_id, data);
@@ -208,7 +231,7 @@ export const tickets: Part = {
       if (ticket.user_id !== use.user.id) await audit(use.env, use.user, 'bot', 'tickets', `Closed ticket ${ticket.id}`);
       const why = String(use.values.why ?? '').trim();
       const body = `Closed by <@${use.user.id}>.${why ? `\n${quote(why)}` : ''}`;
-      const notice = await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.`, [remove(ticket)])));
+      const notice = await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.${ticket.claimed_by ? '\nHow did the staff member who helped you do?' : ''}`, [remove(ticket), ...(ticket.claimed_by ? [ticketRateRow(ticket.id)] : [])])));
       // Also here, because staff who didn't take the ticket can't open its channel
       await log(use, card('lock', `Ticket ${ticket.id} was closed`, `<@${ticket.user_id}>  ·  **${ticket.topic}**\nClosed by <@${use.user.id}>.`, [remove(ticket)]));
       // They can still read it
@@ -216,6 +239,7 @@ export const tickets: Part = {
       use.later(sendTranscript(use, ticket, notice.id, why).catch((error) => console.error('ticket transcript', error)));
       return card('check', 'Ticket closed', ticket.user_id !== use.user.id ? 'The member gets a copy of it in a DM.' : 'You get a copy of it in a DM, and can open a new one at any time.');
     }),
+    'ticketrate': (use) => rateTicket(use.env, use.event),
     'ticket-delete': (use) => (helper(use)
       ? whisper(card('trash', `Delete ticket ${use.args[0]}?`, 'Its channel and every message in it are gone for good.', [row(button(`ticket-deleted:${use.args.join(':')}`, 'Delete it', 'bad', 'trash'))]))
       : whisper(card('lock', 'Staff only', 'Our staff delete closed tickets.'))),
