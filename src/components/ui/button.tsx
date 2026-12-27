@@ -21,17 +21,17 @@ const buttonVariants = cva(
   },
 );
 
-/** A choice among buttons. The chosen one fills at once and keeps a mark along the bottom, unlike the fill that rises on hover. */
+/** A choice among buttons. The chosen one fills out from the centre. Other buttons still fill from the bottom on hover. */
 const choiceVariants = cva(
-  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground px-4 text-center text-base font-bold transition-[background-color,color,box-shadow] duration-200 ease-glide",
+  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-[radial-gradient(circle_at_center,var(--foreground)_0_68%,transparent_70%)] bg-center bg-no-repeat px-4 text-center text-base font-bold transition-[background-size,color] duration-300 ease-glide",
   {
     variants: {
       selected: {
-        true: "bg-foreground text-background shadow-[inset_0_-3px_0_0_var(--background)]",
-        false: "bg-transparent hover:bg-card",
+        true: "bg-size-[160%_160%] text-background",
+        false: "bg-size-[0%_0%] hover:bg-card",
       },
       off: {
-        true: "cursor-not-allowed border-border bg-transparent text-muted-foreground shadow-none hover:bg-transparent",
+        true: "cursor-not-allowed border-border bg-size-[0%_0%] text-muted-foreground hover:bg-transparent",
         false: "",
       },
     },
