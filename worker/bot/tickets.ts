@@ -1,7 +1,7 @@
 import { audit } from '../audit.ts';
 import { discord, DiscordError, permission, type Channel, type User } from '../discord.ts';
 import type { Env } from '../env.ts';
-import { ask, type Turn } from './assistant.ts';
+import { AI_DAY, AI_EACH, ask, type Turn } from './assistant.ts';
 import { dm, form, post, Problem, slow, update, whisper, type Answer, type Dispatch, type Event, type Part, type Use } from './kit.ts';
 import { transcript } from './transcript.ts';
 import { button, card, cut, emoji, icon, input, label, line, message, plain, quote, row, text, type Component } from './ui.ts';
@@ -38,8 +38,6 @@ export async function rateTicket(env: Env, event: Event): Promise<Answer> {
   return update(components.length ? components : thanks);
 }
 
-/** Answers of the AI. Together they stay close to what Cloudflare gives for free each day. After that, staff answer. */
-const PER_TICKET = 15, PER_DAY = 150;
 /** Members often write a few short messages in a row. The AI answers them together, and shows that it types meanwhile. */
 const PAUSE = 3000;
 
@@ -134,7 +132,7 @@ async function reply(where: Dispatch, t: Ticket, latest?: string) {
     // The member wrote more in the meantime, and that message gets the answer
     if (latest && said.find((m) => m.author.id === t.user_id)?.id !== latest) return;
     const { meta } = await env.DB.prepare(`INSERT INTO ticket_steps (ticket_id, kind, at) SELECT ?1, 'answer', ?2
-      WHERE (SELECT COUNT(*) FROM ticket_steps WHERE ticket_id = ?1) < ?3 AND (SELECT COUNT(*) FROM ticket_steps WHERE kind = 'answer' AND at > ?2 - 86400000) < ?4`).bind(t.id, Date.now(), PER_TICKET, PER_DAY).run();
+      WHERE (SELECT COUNT(*) FROM ticket_steps WHERE ticket_id = ?1) < ?3 AND (SELECT COUNT(*) FROM ticket_steps WHERE kind = 'answer' AND at > ?2 - 86400000) + (SELECT COUNT(*) FROM support_steps WHERE kind = 'answer' AND at > ?2 - 86400000) < ?4`).bind(t.id, Date.now(), AI_EACH, AI_DAY).run();
     if (!meta.changes) return await callStaff(where, t, 'Our AI assistant can’t answer more right now.');
     await type();
     const answer = await ask(env, settings, turnsOf(env, t, said.reverse()));

@@ -73,9 +73,9 @@ test('only the owner and administrators get in until they let other roles in', a
   const { user, server, ...rest } = await (await open(helper)).json();
   assert.deepEqual(rest, { areas: [], staff: true, values: {}, waiting: {}, log: [] });
   assert.deepEqual([user.name, user.admin, server.roles, server.channels], ['helper', false, [], []]);
-  for (const place of ['applications', 'leave', 'appeals', 'members', 'messages', 'analytics', 'audit']) assert.equal((await call(`/dashboard/${place}`, { cookie: helper })).status, 403, place);
+  for (const place of ['applications', 'leave', 'appeals', 'members', 'messages', 'support', 'analytics', 'audit']) assert.equal((await call(`/dashboard/${place}`, { cookie: helper })).status, 403, place);
   assert.equal((await save(helper, 'words', { intro: 'Hi' })).status, 403);
-  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'leave', 'appeals', 'members', 'messages', 'analytics', 'audit', 'website', 'bot', 'server', 'access'], name);
+  for (const name of ['owner', 'admin']) assert.deepEqual((await (await open(await pass(name))).json()).areas, ['applications', 'leave', 'appeals', 'members', 'messages', 'support', 'analytics', 'audit', 'website', 'bot', 'server', 'access'], name);
 });
 
 test('a role opens only its own part, and nobody can let themselves in further', async () => {
@@ -121,7 +121,7 @@ test('the overview counts what waits for a decision, only in the parts someone c
   assert.equal((await save(admin, 'access', { leave: [HELPERS] })).status, 200);
   await env.DB.prepare("INSERT INTO leaves (user_id, starts, ends, kind, reach, text, status, at) VALUES ('1', '', '', '', '', '', 'open', 0), ('2', '', '', '', '', '', 'approved', 0)").run();
   await env.DB.prepare("INSERT INTO appeals (case_id, user_id, text, status, at) VALUES (1, '1', '', 'open', 0), (2, '1', '', 'denied', 0)").run();
-  assert.deepEqual((await (await open(admin)).json()).waiting, { applications: 2, leave: 1, appeals: 1 });
+  assert.deepEqual((await (await open(admin)).json()).waiting, { applications: 2, leave: 1, appeals: 1, support: 0 });
   assert.deepEqual((await (await open(helper)).json()).waiting, { leave: 1 });
 });
 

@@ -25,6 +25,7 @@ import { AppealsPage } from "./appeals";
 import { AuditPage } from "./audit";
 import { post, shut, Status, trouble } from "./ask";
 import { blank, MessagesPage } from "./messages";
+import { SupportDesk } from "./support";
 import { LeavePage } from "./leave";
 import { MyLeavePage } from "./my-leave";
 import { Swap } from "./motion";
@@ -44,6 +45,7 @@ const views: Record<View, { label: string; icon: IconName; about: string }> = {
   appeals: { label: "Appeals", icon: "gavel", about: "Who thinks a warning, timeout, kick or ban was wrong." },
   members: { label: "Members", icon: "people", about: "Everyone in the server, who is staff, and who is banned. Open someone to moderate them." },
   messages: { label: "Messages", icon: "messages", about: "Post in the server as the bot." },
+  support: { label: "Support", icon: "question", about: "People who asked for help on the website. The AI answers first, and you join when it can’t." },
   analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
   audit: { label: "Audit log", icon: "search", about: "What staff did on the dashboard and with the bot. Entries stay for 90 days." },
   settings: { label: "Settings", icon: "style", about: "The website, the staff application, the bot, the Discord server and who can open what here." },
@@ -190,12 +192,13 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   // #chat=<application> is the chat with an applicant. #with=<user> is a chat from the website.
   const chat = hash.startsWith("chat=") && shown.includes("applications") ? decodeURIComponent(hash.slice(5)) : null;
   const withId = /^with=\d{17,20}$/.test(hash) ? hash.slice(5) : null;
+  const helpId = /^help=\d+$/.test(hash) ? Number(hash.slice(5)) : null;
   const me = useMe();
   const remembered = typeof localStorage === "undefined" ? "" : localStorage.getItem("dashboard-view") ?? "";
   const start = me.start === "last" ? remembered : me.start ?? "";
   // An old link to one settings part, such as #bot, still opens it.
   const asked: View | undefined = settings.includes(hash as View) ? hash as View : shown.find((v) => v === hash);
-  const view = chat ? "applications" : withId ? "talks" : asked ?? shown.find((v) => v === start) ?? shown[0];
+  const view = chat ? "applications" : withId ? "talks" : helpId && shown.includes("support") ? "support" : asked ?? shown.find((v) => v === start) ?? shown[0];
   const tabs = settings.filter((v) => data.areas.includes(v as Area));
   const [picked, setPicked] = useState<View>();
   // An old link such as #bot opens that tab. After that, the tab last chosen.
@@ -281,6 +284,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
         : view === "appeals" ? <AppealsPage />
         : view === "members" ? <MembersPage server={data.server} />
         : view === "messages" ? <MessagesPage draft={message} setDraft={setMessage} />
+        : view === "support" ? <SupportDesk active={helpId} href={(id) => (id ? `#help=${id}` : "#support")} />
         : view === "analytics" ? <AnalyticsPage />
         : view === "audit" ? <AuditPage server={data.server} partOf={(area) => views[area].label} />
         : (

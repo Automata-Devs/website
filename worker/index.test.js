@@ -108,6 +108,13 @@ test('someone outside the server is not signed in', async () => {
   assert.equal(value(response, '__Host-me'), undefined);
 });
 
+test('someone outside the server can sign in for support', async () => {
+  const login = await call('/login?to=/support');
+  const response = await call(`/callback?code=outsider&state=${new URL(login.headers.get('location')).searchParams.get('state')}`, { cookie: value(login, '__Host-apply') });
+  assert.equal(response.headers.get('location'), '/support');
+  assert.equal((await me(value(response, '__Host-me'))).name, 'outsider');
+});
+
 test('a changed or old pass does not work', async () => {
   const cookie = await pass('ann');
   assert.equal((await me(cookie)).name, 'ann');

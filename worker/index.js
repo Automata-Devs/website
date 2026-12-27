@@ -17,6 +17,7 @@ import { preferences } from './preferences.ts';
 import { ready } from './schema.ts';
 import { readSettings } from './settings.ts';
 import { countMembers, countVisit, team } from './team.ts';
+import { support, staffSupport, maySupport } from './support.ts';
 import { talk } from './talk.ts';
 import { readFiles } from './uploads.ts';
 import { news } from './news.ts';
@@ -84,7 +85,7 @@ async function login(url, env) {
 }
 
 // Only these pages can show what went wrong.
-const pageOf = (to) => (to === LEAVE ? DASHBOARD : [DASHBOARD, APPEALS].includes(to) ? to : START);
+const pageOf = (to) => (to === LEAVE ? DASHBOARD : [DASHBOARD, APPEALS, '/support'].includes(to) ? to : START);
 
 async function callback(url, request, env) {
   const [state, verifier, to] = cookie(request, COOKIE).split('.');
@@ -108,8 +109,8 @@ async function callback(url, request, env) {
   const account = await who.json();
   const member = await lookup(env, account.id);
   if (to === 'form') return enter(request, env, member);
-  // Someone who was banned or kicked must be able to appeal. Everything else still checks that they are in the server.
-  if (member.status === 404 && to === APPEALS) return redirect(to, meCookie(await signSession(env, account)));
+  // Someone who was banned or kicked must be able to appeal. A support chat is for anyone who uses our projects. Everything else still checks that they are in the server.
+  if (member.status === 404 && (to === APPEALS || to === '/support')) return redirect(to, meCookie(await signSession(env, account)));
   if (!member.ok) return problem(member.status === 404 ? 'join' : 'membership', page);
   // Everyone in the server can sign in. What they can open is checked in worker/dashboard.js.
   return redirect(to, meCookie(await signSession(env, (await member.json()).user)));
@@ -322,6 +323,14 @@ async function respond(request, env, ctx) {
   if (request.method === 'GET' && url.pathname === '/dashboard/access') return mayOpen(env, await session(request, env));
   if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/settings/me') return preferences(request, env, await session(request, env)).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/talk') return talk(request, env, await session(request, env)).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
+  if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/support/chat') return support(request, env, await session(request, env), (work) => ctx.waitUntil(work));
+  if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/dashboard/support') {
+    const me = await session(request, env);
+    if (!me) return json({ error: 'signin' }, 401);
+    const staff = await maySupport(env, me).catch((error) => { console.error(error); return null; });
+    if (!staff) return json({ error: 'access' }, 403);
+    return staffSupport(request, env, staff).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
+  }
   if (url.pathname === '/dashboard/settings' || (request.method === 'POST' && ['/dashboard/post', '/dashboard/act', '/dashboard/messages'].includes(url.pathname)) || (request.method === 'GET' && places.some((place) => url.pathname === `/dashboard/${place}`))) return dashboard(request, env, await session(request, env));
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   try {

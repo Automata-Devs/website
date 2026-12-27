@@ -79,6 +79,7 @@ export function Header() {
             <MenuLink href="/about" icon="people">About</MenuLink>
             <MenuLink href="/join" icon="welcome">Join us</MenuLink>
             <MenuLink href="/appeals" icon="gavel">Appeals</MenuLink>
+            <MenuLink href="/support" icon="question">Support</MenuLink>
           </MenuGroup>
           <MenuGroup title="Staff">
             <MenuLink href="/roles" icon="roles">Staff roles</MenuLink>
