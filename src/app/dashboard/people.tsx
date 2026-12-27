@@ -13,7 +13,7 @@ import type { ShownCase } from "@/lib/appeals";
 import { fileSize } from "@/lib/application";
 import { MentionField } from "@/components/ui/mention-field";
 import { toast } from "@/components/ui/toast";
-import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person } from "@/lib/dashboard";
+import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person, Scan } from "@/lib/dashboard";
 import { Numbers, post, Status, useAnswer, Waiting, when } from "./ask";
 import { Glide, Swap } from "./motion";
 import { rolesOf, Select } from "./setting";
@@ -158,19 +158,52 @@ export function AnswerList({ id }: { id: string }) {
   );
 }
 
+function ScanButton({ done }: { done: (scans: Scan[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const scan = async () => {
+    setBusy(true);
+    const id = toast.busy("The AI is reading the open applications…");
+    const answer = await post<{ ok: true; text: string; scans?: Scan[] }>("/dashboard/act", { do: "scan" } satisfies Action);
+    setBusy(false);
+    if ("error" in answer) return toast.error(answer.error, { id });
+    toast.ok(answer.text, { id });
+    done(answer.scans ?? []);
+  };
+  return (
+    <div className="grid gap-2">
+      <div><Button type="button" variant="outline" disabled={busy} onClick={scan}>Scan open applications with the AI</Button></div>
+      <p className="text-base text-muted-foreground">The AI reads the answers of up to 5 open applications and says whether they look good enough. It decides nothing.</p>
+    </div>
+  );
+}
+
 export function ApplicationsPage({ server }: { server: Server }) {
   const [page, setPage] = useState(0);
+  const [scans, setScans] = useState<Scan[]>([]);
   const { data, error, of, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { applications, more, can, give } = data;
   if (!applications.length && !page) return <p>There are no applications.</p>;
+  const found = new Map(scans.map((scan) => [scan.id, scan]));
   return (
     <section className="grid grid-cols-1 gap-6">
+      <ScanButton done={setScans} />
+      {scans.length > 0 && (
+        <ul className="grid gap-3">
+          {scans.map((scan) => (
+            <li key={scan.id} className="border-t pt-3">
+              <p className="font-bold">{scan.name} · {scan.said}</p>
+              <p className="text-muted-foreground">{scan.role}. {scan.summary}</p>
+            </li>
+          ))}
+        </ul>
+      )}
       {error && <Status note={{ ok: false, text: error }} />}
       <Accordion.Root multiple className="border-b">
         <Glide of={of}>{applications.map((a) => (
           <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
+            {found.get(a.id) && <p><strong>{found.get(a.id)!.said}.</strong> {found.get(a.id)!.summary}</p>}
             <AnswerList id={a.id} />
             <div><a href={`#chat=${encodeURIComponent(a.id)}`} className={buttonVariants({ variant: "outline" })}><Icon name="messages" />Chat with {a.name}</a></div>
             <Decide application={a} can={can} give={give} server={server} done={reload} />

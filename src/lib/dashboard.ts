@@ -92,6 +92,8 @@ export type Case = ShownCase & { appeal: Status | null };
 export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null };
 /** What GET /dashboard/applications answers. */
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
+/** One open application after a scan. */
+export type Scan = { id: string; name: string; role: string; verdict: "good" | "poor" | "unsure"; said: string; summary: string };
 export type Answers = { answers: { name: string; value: string }[] | null; files: { name: string; size: number; url: string }[] };
 /** What GET /dashboard/applications?chat= answers: the questions staff sent as the bot, and the applicant's DMs to the bot since they applied. Oldest first. */
 /** One message in the chat with an applicant. `event` marks the bot's note that staff closed or opened the chat again. */
@@ -123,6 +125,8 @@ export const limits = { title: 100, announcement: 3000, message: 2000, link: 500
 
 /** What POST /dashboard/act takes. */
 export type Action =
+  /** Lets the AI read the open applications. It only recommends. */
+  | { do: "scan" }
   | { do: "approve"; application: string; role: string; reason?: string }
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }

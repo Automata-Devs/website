@@ -92,6 +92,29 @@ test('a role opens only its own part, and nobody can let themselves in further',
   assert.equal((await save(helper, 'words', { intro: 'Hi' })).status, 200);
 });
 
+test('a scan lets the AI read the open applications, and decides nothing', async () => {
+  const asked = [];
+  env.AI = { run: async (_model, { messages }) => { asked.push(messages[1].content); return { choices: [{ message: { content: JSON.stringify({ verdict: 'good', sure: 0.9, summary: 'They know the rules.' }) } }] }; } };
+  const answer = globalThis.fetch;
+  const snowflake = String((BigInt(Date.now() - 1420070400000) << 22n));
+  mock.method(globalThis, 'fetch', async (input, init) => {
+    const path = String(input);
+    if (path.includes('/channels/') && path.includes('/messages')) return Response.json([{ id: snowflake, author: { id: env.DISCORD_CLIENT_ID }, embeds: [{ title: 'ann', description: 'User ID: 1', fields: [{ name: 'Role', value: 'Moderator' }, { name: 'Hours per week', value: '4-7' }] }], attachments: [] }]);
+    if (/\/users\/\d+$/.test(path)) return Response.json({ id: path.split('/').pop(), username: 'ann' });
+    return answer(input, init);
+  });
+  await env.DB.prepare("INSERT INTO applications (id, user_id, decision) VALUES ('open', '1', NULL), ('done', '2', 'denied')").run();
+  const act = (cookie) => call('/dashboard/act', { method: 'POST', cookie, body: JSON.stringify({ do: 'scan' }), headers: { origin: site, 'content-type': 'application/json', 'content-length': '15' } });
+  assert.equal((await act(await pass('helper'))).status, 403);
+  const owner = await pass('owner');
+  await save(owner, 'access', { applications: [HELPERS] });
+  const scanned = await (await act(await pass('helper'))).json();
+  assert.match(scanned.text, /Scanned 1 open application/);
+  assert.deepEqual(scanned.scans.map(({ name, said, summary }) => ({ name, said, summary })), [{ name: 'ann', said: 'Good enough', summary: 'They know the rules.' }]);
+  assert.match(asked[0], /Hours per week: 4-7/);
+  assert.equal((await env.DB.prepare("SELECT decision FROM applications WHERE id = 'open'").first()).decision, null);
+});
+
 test('the overview counts what waits for a decision, only in the parts someone can open', async () => {
   await env.DB.prepare("INSERT INTO applications (id, user_id, decision) VALUES ('a', '1', NULL), ('b', '2', NULL), ('c', '3', 'denied')").run();
   const [admin, helper] = [await pass('admin'), await pass('helper')];

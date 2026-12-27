@@ -127,7 +127,7 @@ async function handle(env, sent, me) {
   if (done.error) return json({ error: done.error }, done.status ?? 400);
   // Typing in a chat is no change
   if (done.log) await audit(env, asker.member.user, done.log.area, done.log.feature, done.log.field);
-  return json({ ok: true, text: done.text });
+  return json({ ok: true, text: done.text, ...(done.scans && { scans: done.scans }) });
 }
 
 // Posts something as the bot. It comes as a form, because it can have a picture.
