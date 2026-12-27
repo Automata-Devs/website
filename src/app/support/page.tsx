@@ -4,7 +4,7 @@ import { SupportPage } from "./support";
 
 export const metadata: Metadata = {
   title: "Support",
-  description: "Ask for help with an Automata Devs project. An AI answers first, and staff join when it can’t help.",
+  description: "Search answers about Automata Devs projects, or start a support chat. An AI answers first, and staff join when it can’t help.",
 };
 
 export default function Page() {
