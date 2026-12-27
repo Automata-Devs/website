@@ -50,7 +50,7 @@ export const useMe = () => useSyncExternalStore(access.subscribe, access.get, ac
 export const noteMe = (patch: Partial<Me>) => access.patch(patch);
 export const useDashboardOpen = () => useMe().open;
 
-/** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. `v=6` skips a copy the browser kept from before messages existed. */
-export type Group = { role: string; people: { id: string; name: string; username: string; picture: string; pronouns?: string; messages?: true }[] };
-const team = ask<Group[]>("/team.json?v=6", [], { fresh: true, always: true });
+/** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. `v=7` skips a copy the browser kept from before ratings and every staff role were shown. */
+export type Group = { role: string; people: { id: string; name: string; username: string; picture: string; roles?: string[]; pronouns?: string; messages?: true; rating?: number; ratings?: number }[] };
+const team = ask<Group[]>("/team.json?v=7", [], { fresh: true, always: true });
 export const useTeam = () => useSyncExternalStore(team.subscribe, team.get, team.first);

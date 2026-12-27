@@ -431,7 +431,9 @@ test('the About page lists staff once, under their highest team role, and nothin
   const groups = await response.json();
   // Helper is a role other members have too. Automata Staff and Automata Team are not headings, even when they sit above every other role.
   assert.deepEqual(groups.map((g) => [g.role, g.people.map((p) => p.name)]), [['Boss', ['owner']], ['Moderator', ['ann', 'mod']]]);
-  assert.deepEqual(Object.keys(groups[0].people[0]).sort(), ['id', 'name', 'picture', 'username']);
+  assert.deepEqual(Object.keys(groups[0].people[0]).sort(), ['id', 'name', 'picture', 'roles', 'username']);
+  assert.deepEqual(groups[0].people[0].roles, ['Boss', 'Moderator']);
+  assert.deepEqual(groups.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'ann').roles, ['Moderator']);
   assert.match(groups[0].people[0].picture, /^\/mentions\/picture\/\d+\/[0-5]$/);
   await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(WHO.ann, 'Ann', 'she/her', 'cream', 'device', 1, 1, 1).run();
   await env.DB.prepare('INSERT INTO user_settings (user_id, display, pronouns, look, motion, listed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(WHO.helper, '', '', 'cream', 'device', 0, 1).run();
@@ -441,6 +443,14 @@ test('the About page lists staff once, under their highest team role, and nothin
   assert.equal(ann.pronouns, 'she/her');
   assert.equal(ann.messages, true);
   assert.equal(chosen.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'mod').messages, undefined);
+  await env.DB.prepare('INSERT INTO applications (id, user_id) VALUES (?, ?)').bind('rated', WHO.helper).run();
+  await env.DB.prepare('INSERT INTO chat_closes (message_id, application_id, closed_by, rating, at) VALUES (?, ?, ?, ?, ?)').bind('m1', 'rated', WHO.mod, 5, 1).run();
+  await env.DB.prepare('INSERT INTO tickets (user_id, topic, claimed_by, rating, status, at) VALUES (?, ?, ?, ?, ?, ?)').bind(WHO.ann, 'Question', WHO.mod, 4, 'closed', 1).run();
+  const rated = await (await call('/team.json')).json();
+  const mod = rated.find((g) => g.role === 'Moderator').people.find((p) => p.name === 'mod');
+  assert.equal(mod.rating, 4.5);
+  assert.equal(mod.ratings, 2);
+  assert.equal(rated.find((g) => g.role === 'Boss').people[0].rating, undefined);
 });
 
 test('a chat on the website is only with someone who allows it, and it never goes to Discord', async () => {

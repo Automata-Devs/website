@@ -427,8 +427,8 @@ export async function analytics(env: Env, who: Asker): Promise<Analytics> {
 
 
 /** One group on the About page: a role and the staff whose highest role it is. */
-export type Shown = { role: string; people: { id: string; name: string; username: string; picture: string; pronouns?: string; messages?: true }[] };
-export const TEAM_CACHE = 'https://team.cache/v6';
+export type Shown = { role: string; people: { id: string; name: string; username: string; picture: string; roles: string[]; pronouns?: string; messages?: true; rating?: number; ratings?: number }[] };
+export const TEAM_CACHE = 'https://team.cache/v7';
 /** Headings that are the whole team, not a job, so they are not a group on the page. */
 const quiet = new Set(['automata staff', 'automata team']);
 
@@ -443,13 +443,15 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
   const kept = await cache.match(TEAM_CACHE);
   if (kept) return kept;
   await ready(env);
-  const [guild, { access }, people, saved] = await Promise.all([
+  const [guild, { access }, people, saved, marks] = await Promise.all([
     guildOf(env),
     readStored(env, [accessFeature] as never),
     everyone(env),
     env.DB.prepare('SELECT user_id, display, pronouns, listed, messages FROM user_settings').all<{ user_id: string; display: string; pronouns: string; listed: number; messages: number }>().catch((error) => { console.error('user settings', error); return { results: [] }; }),
+    env.DB.prepare('SELECT id, AVG(rating) AS rating, COUNT(*) AS ratings FROM (SELECT closed_by AS id, rating FROM chat_closes WHERE rating IS NOT NULL UNION ALL SELECT claimed_by AS id, rating FROM tickets WHERE rating IS NOT NULL AND claimed_by IS NOT NULL) GROUP BY id').all<{ id: string; rating: number; ratings: number }>().catch((error) => { console.error('staff ratings', error); return { results: [] }; }),
   ]);
   const chosen = new Map(saved.results.map((row) => [row.user_id, row]));
+  const scored = new Map(marks.results.map((row) => [row.id, row]));
   const staffRoles = access.staff as string[];
   const byId = new Map(guild.roles.map((r) => [r.id, r]));
   const roles = (m: Member) => m.roles.map((id) => byId.get(id)!).filter((r) => r && !r.managed && r.id !== guild.id);
@@ -466,13 +468,16 @@ export async function team(env: Env, ctx: { waitUntil(promise: Promise<unknown>)
     const role = mine.find((r) => !staffRoles.includes(r.id));
     if (!role) continue;
     const group = groups.get(role.id) ?? { role: role.name, position: role.position, people: [] };
+    const mark = scored.get(m.user.id);
     group.people.push({
       id: m.user.id,
       name: choice?.display || m.user.global_name || m.user.username,
       username: m.user.username,
       picture: `/mentions/picture/${m.user.id}/${m.user.avatar ?? Number((BigInt(m.user.id) >> 22n) % 6n)}`,
+      roles: mine.map((r) => r.name),
       ...(choice?.pronouns && { pronouns: choice.pronouns }),
       ...(choice?.messages === 1 && { messages: true as const }),
+      ...(mark && { rating: Math.round(mark.rating * 10) / 10, ratings: mark.ratings }),
     });
     groups.set(role.id, group);
   }

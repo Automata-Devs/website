@@ -1295,6 +1295,28 @@ test('the same text in four channels is spam, and the AI removes bait from new m
   assert.equal(calls.filter((c) => c.method === 'AI').length, 3);
 });
 
+test('a member rates the staff member who took their ticket, once', async () => {
+  await settings('tickets', { on: true, ai: false, roles: [ROLE.staff], channel: STAFF });
+  await submit('ticket-open', { topic: ['Question'], question: 'Help' });
+  assert.match(result(await click('ticket-claim:1', { who: BOB })), /is helping/);
+  assert.match(result(await submit('ticket-closed:1', { why: 'Solved' })), /Ticket closed/);
+  const thread = rows('tickets')[0].thread_id;
+  assert.match(JSON.stringify(sent(`/channels/${thread}/messages`).find((c) => JSON.stringify(c.body).includes('Ticket 1 is closed')).body), /ticketrate:1:/);
+  const copy = calls.find((c) => c.path === '/users/@me/channels' && c.method === 'POST');
+  const dm = calls[calls.indexOf(copy) + 1].body;
+  assert.match(JSON.stringify(dm), /ticketrate:1:5/);
+  const note = { id: '88', channel_id: 'dm', content: '', components: dm.components, embeds: [] };
+  const rate = (n, who = ANN, guild = false) => send({ id: '1', token: 'tok', type: 3, ...(guild ? { guild_id: G, member: { user: { id: who, username: 'x' }, roles: members[who], permissions: '0' } } : { user: { id: who, username: 'x' }, channel: { id: 'dm', type: 1 } }), data: { custom_id: `ticketrate:1:${n}` }, message: note });
+  assert.match(JSON.stringify(await rate(4, BOB)), /already rated|isn’t yours|didn’t work/);
+  const rated = await rate(4);
+  assert.equal(rated.type, 7);
+  assert.doesNotMatch(JSON.stringify(rated.data.components), /ticketrate:/);
+  assert.match(JSON.stringify(rated.data.components), /★★★★☆/);
+  assert.equal(rows('tickets')[0].rating, 4);
+  assert.match(JSON.stringify(await rate(5)), /already rated|didn’t work/);
+  assert.match(JSON.stringify(await rate(2, ANN, true)), /already rated|didn’t work/);
+});
+
 test('an applicant rates a closed chat once, from the buttons in their DMs', async () => {
   await ready(env);
   env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('c', '${ANN}')`);
