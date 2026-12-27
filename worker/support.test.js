@@ -112,6 +112,26 @@ test('asking for a person calls staff without waiting for the AI', async (t) => 
   assert.equal((await read(cookie)).lines.some((line) => line.text === 'should not be used'), false);
 });
 
+test('starting a session closes the chat that was open, and the new one is empty', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (work, ms) => { if (ms === 2000) queueMicrotask(work); });
+  const cookie = await pass('ann');
+  answers = ['Hi'];
+  await send(cookie, { text: 'Hello' });
+  await finish();
+  assert.equal((await read(cookie)).lines.length, 2);
+  const started = await send(cookie, { do: 'start' });
+  assert.equal(started.lines.length, 0);
+  assert.equal(started.open, true);
+  assert.notEqual(started.chat, 1);
+  const again = await read(cookie);
+  assert.deepEqual(again.lines, []);
+  assert.equal(again.chat, started.chat);
+  const closed = env.db.prepare("SELECT status FROM support_chats WHERE id = 1").get();
+  assert.equal(closed.status, 'closed');
+  const note = env.db.prepare("SELECT text FROM support_lines WHERE chat_id = 1 AND kind = 'note'").get();
+  assert.match(note.text, /refreshed/);
+});
+
 test('the alert works without a role, and a chat still waits on the dashboard when Discord refuses it', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (work, ms) => { if (ms === 2000) queueMicrotask(work); });
   t.mock.method(console, 'error', () => {});
