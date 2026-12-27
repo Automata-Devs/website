@@ -65,12 +65,11 @@ function Growth() {
   );
 }
 
-export const Overview = ({ data: { waiting, log, areas }, views, sections }: { data: Dashboard; views: Views; sections: React.ReactNode }) => {
+export const Overview = ({ data: { waiting, log, areas }, views }: { data: Dashboard; views: Views }) => {
   const audit = areas.includes("audit");
   return (
     <div className="grid grid-cols-1 gap-16">
       <Todo waiting={waiting} views={views} />
-      {sections}
       {areas.includes("analytics") && <Growth />}
       <section>
         <h2 className="reveal text-section">Latest changes</h2>
