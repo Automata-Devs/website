@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Star } from "@/components/logo";
 import { Mentions } from "@/components/mentions";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
 import { fileSize } from "@/lib/application";
@@ -416,7 +416,7 @@ export function MembersPage({ server }: { server: Server }) {
         </div>
         <div role="group" aria-label="Who to show" className="flex flex-wrap gap-2">
           {["Everyone", "Staff", ...(can.ban ? ["Banned"] : [])].map((label) => (
-            <Button key={label} variant={view === label ? "default" : "outline"} aria-pressed={view === label} className="min-h-14 px-5" onClick={() => { setView(label); setLength(STEP); }}>{label}</Button>
+            <button key={label} type="button" aria-pressed={view === label} className={choiceVariants({ selected: view === label })} onClick={() => { setView(label); setLength(STEP); }}>{label}</button>
           ))}
         </div>
       </div>

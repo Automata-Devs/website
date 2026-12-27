@@ -55,10 +55,10 @@ export async function mayOpen(env, me) {
       savedPrefs(env, me.id),
     ]);
     const { error, staff } = entered;
-    return json({ id: me.id, name: me.name, shown: saved.display || me.name, picture, open: !error || !!staff, look: saved.look, motion: saved.motion, size: saved.size, space: saved.space, links: saved.links, named: saved.named, clock: saved.clock });
+    return json({ id: me.id, name: me.name, shown: saved.display || me.name, picture, open: !error || !!staff, look: saved.look, motion: saved.motion, size: saved.size, space: saved.space, links: saved.links, named: saved.named, clock: saved.clock, contrast: saved.contrast, width: saved.width, start: saved.start, confirm: saved.confirm });
   } catch (error) {
     console.error('dashboard access', error);
-    return json({ name: me.name, shown: me.name, picture, open: false, look: 'cream', motion: 'device', size: 'normal', space: 'normal', links: 'always', named: false, clock: '24' });
+    return json({ name: me.name, shown: me.name, picture, open: false, look: 'cream', motion: 'device', size: 'normal', space: 'normal', links: 'always', named: false, clock: '24', contrast: 'normal', width: 'normal', start: 'overview', confirm: true });
   }
 }
 

@@ -365,6 +365,18 @@
     transition-duration: 0.01ms !important;
   }
 }
+/* Stronger edges and quieter text, and a wider page. */
+html.high-contrast {
+  --muted-foreground: #3f3c36;
+  --border: #1c1d20;
+}
+html.ink.high-contrast {
+  --muted-foreground: #e7e0d2;
+  --border: #fdf8ed;
+}
+html.wide .page {
+  max-width: calc(90rem + 2 * var(--gutter));
+}
 /* Larger type, closer sections, and links that underline only when pointed at. */
 html.large-text {
   font-size: 112.5%;

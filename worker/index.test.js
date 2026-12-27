@@ -296,13 +296,13 @@ test('a person saves their own settings, and a wrong one is refused', async () =
   env.SAVE_LIMIT = { limit: async () => ({ success: true }) };
   assert.deepEqual(await (await call('/settings/me')).json(), { name: null });
   const cookie = await pass('ann');
-  const blank = { name: 'ann', display: '', pronouns: '', look: 'cream', motion: 'device', size: 'normal', space: 'normal', links: 'always', named: false, clock: '24', listed: true, messages: false };
+  const blank = { name: 'ann', display: '', pronouns: '', look: 'cream', motion: 'device', size: 'normal', space: 'normal', links: 'always', named: false, clock: '24', contrast: 'normal', width: 'normal', start: 'overview', confirm: true, listed: true, messages: false };
   assert.deepEqual(await (await call('/settings/me', { cookie })).json(), blank);
   const send = (body, headers = {}) => {
     const text = JSON.stringify(body);
     return call('/settings/me', { method: 'POST', cookie, body: text, headers: { origin: site, 'content-length': String(text.length), ...headers } });
   };
-  const good = { display: 'Ann', pronouns: 'she/her', look: 'ink', motion: 'less', size: 'large', space: 'compact', links: 'hover', named: true, clock: '12', listed: false, messages: true };
+  const good = { display: 'Ann', pronouns: 'she/her', look: 'ink', motion: 'less', size: 'large', space: 'compact', links: 'hover', named: true, clock: '12', contrast: 'high', width: 'wide', start: 'messages', confirm: false, listed: false, messages: true };
   assert.deepEqual(await (await send(good)).json(), { ok: true });
   assert.deepEqual(await (await call('/settings/me', { cookie })).json(), { name: 'ann', ...good });
   assert.equal((await send({ ...good, display: 'x'.repeat(33) })).status, 400);
@@ -311,6 +311,8 @@ test('a person saves their own settings, and a wrong one is refused', async () =
   assert.equal((await call('/settings/me', { method: 'POST', body: '{}', headers: { origin: site, 'content-length': '2' } })).status, 401);
   assert.equal((await send({ ...good, size: 'huge' })).status, 400);
   assert.equal((await send({ ...good, clock: '13' })).status, 400);
+  assert.equal((await send({ ...good, contrast: 'low' })).status, 400);
+  assert.equal((await send({ ...good, start: 'chat' })).status, 400);
   assert.deepEqual(await (await send({ display: '', pronouns: '', look: 'cream', motion: 'device', size: 'normal', space: 'normal', links: 'always', named: false, clock: '24', listed: true, messages: false })).json(), { ok: true });
   assert.deepEqual(await (await call('/settings/me', { cookie })).json(), blank);
   assert.deepEqual(await (await call('/settings/me', { cookie: await pass('bob') })).json(), { ...blank, name: 'bob' });

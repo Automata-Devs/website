@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { box, cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
 import { toast } from "@/components/ui/toast";
 import { limits, type Messages } from "@/lib/dashboard";
+import { useMe } from "@/lib/live";
 import { post, useAnswer, Waiting } from "./ask";
 import { Sure } from "./people";
 import { Select } from "./setting";
@@ -30,6 +31,7 @@ const Line = ({ label, id, hint, children }: { label: string; id: string; hint?:
 export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (draft: Draft) => void }) {
   const { data, error } = useAnswer<Messages>("/dashboard/messages");
   const [posting, setPosting] = useState(false);
+  const confirm = useMe().confirm !== false;
   if (!data) return <Waiting error={error} />;
   if (!data.channels.length) return <p>There are no channels here that you can see in Discord.</p>;
 
@@ -63,7 +65,7 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
           {(Object.keys(kinds) as Kind[]).map((k) => (
             <label key={k} className="relative inline-flex">
               <input type="radio" name="kind" checked={kind === k} onChange={() => change({ kind: k })} className={cover} />
-              <span className={`${buttonVariants({ variant: "outline" })} peer-checked:bg-size-[100%_100%] peer-checked:text-background ${ring}`}>{kinds[k]}</span>
+              <span className={`${choiceVariants({ selected: kind === k, off: posting })} ${ring}`}>{kinds[k]}</span>
             </label>
           ))}
         </fieldset>
@@ -86,7 +88,7 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
             <span className="relative inline-flex">
               {/* Empty after each choice, so the same file can be chosen again. */}
               <input id="message-picture" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-describedby="message-picture-hint" onChange={(e) => { const file = e.target.files?.[0]; if (file) change({ picture: file }); e.target.value = ""; }} className={cover} />
-              <span aria-hidden className={`${buttonVariants({ variant: "outline" })} ${ring}`}>{picture ? "Choose another" : "Choose a picture"}</span>
+              <span aria-hidden className={`${buttonVariants({ variant: "outline" })} ${posting ? "border-border bg-none text-muted-foreground" : ""} ${ring}`}>{picture ? "Choose another" : "Choose a picture"}</span>
             </span>
             {picture && <><span className="min-w-0 truncate">{picture.name}</span><button type="button" onClick={() => change({ picture: undefined })} className="text-link cursor-pointer">Remove</button></>}
           </div>
@@ -117,7 +119,9 @@ export function MessagesPage({ draft, setDraft }: { draft: Draft; setDraft: (dra
       </fieldset>
       <div className="mt-6">
         {/* A change after the first press asks again. */}
-        <Sure key={JSON.stringify([draft, picture?.name])} disabled={posting || !place || !full || text.length > limits[kind]} ask={`Post this in #${place}${ping ? ` and notify ${data.role}` : ""}${announcement && draft.news ? " and on the news page" : ""}?`} onClick={send}>{posting ? "Posting…" : "Post as the bot"}</Sure>
+        {confirm
+          ? <Sure key={JSON.stringify([draft, picture?.name])} disabled={posting || !place || !full || text.length > limits[kind]} ask={`Post this in #${place}${ping ? ` and notify ${data.role}` : ""}${announcement && draft.news ? " and on the news page" : ""}?`} onClick={send}>{posting ? "Posting…" : "Post as the bot"}</Sure>
+          : <Button type="button" disabled={posting || !place || !full || text.length > limits[kind]} onClick={send}>{posting ? "Posting…" : "Post as the bot"}</Button>}
       </div>
     </section>
   );

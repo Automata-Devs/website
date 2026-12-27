@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { choiceVariants } from "@/components/ui/button";
 import type { Analytics, Day } from "@/lib/dashboard";
 import { Numbers, Status, useAnswer, Waiting } from "./ask";
 import { Rolling } from "./motion";
@@ -72,7 +72,7 @@ export function AnalyticsPage() {
       {error && <Status note={{ ok: false, text: error }} />}
       <Numbers of={[["Members", data.members], ["Online now", data.online], ["Staff", data.staff]]} />
       <div role="group" aria-label="Period" className="flex gap-2">
-        {[30, 90].map((n) => <Button key={n} variant={n === length ? "default" : "outline"} aria-pressed={n === length} onClick={() => setLength(n)}>{n} days</Button>)}
+        {[30, 90].map((n) => <button key={n} type="button" aria-pressed={n === length} className={choiceVariants({ selected: n === length })} onClick={() => setLength(n)}>{n} days</button>)}
       </div>
       <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2">
         <Chart title="Website visits" hint={`How often someone opened the website. ${counted(data)}`} days={days} of={(d) => d.visits} total />
