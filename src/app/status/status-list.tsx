@@ -71,19 +71,20 @@ export function StatusList() {
   }, []);
   const known = health && health !== "down" ? health : null;
   const pages = health === null ? null : health !== "down";
-  const database = health === null ? null : Boolean(known?.database ?? known?.website);
-  const discord = health === null ? null : known ? known.discord !== false : false;
-  const bot = health === null ? null : Boolean(known?.bot.online);
+  // Without an answer, only the website itself is known to be down
+  const database = known && Boolean(known.database ?? known.website);
+  const discord = known && known.discord !== false;
+  const bot = known && known.bot.online;
   const applications = known?.applications;
-  const label = (up: boolean | null, yes = "Operational", no = "Outage") => (up === null ? "Checking" : up ? yes : no);
+  const label = (up: boolean | null, yes = "Operational", no = "Outage") => (up === null ? (health === null ? "Checking" : "Unknown") : up ? yes : no);
   const services: Item[] = [
     { name: "Website", note: pages === false ? "This page could not reach the website." : "Pages, news and project pages.", state: label(pages), up: pages },
     { name: "Database", note: database === false ? "Applications, appeals, leave, chats, settings and the dashboard are unavailable." : "Applications, appeals, leave, chats, settings and the dashboard.", state: label(database), up: database },
     { name: "Discord", note: discord === false ? "Sign-in is unavailable until Discord answers." : "Sign-in and member lookups.", state: label(discord), up: discord },
     { name: "Discord bot", note: known?.bot.since ? `Online since ${when.format(known.bot.since)}.` : known?.bot.closed ? `Offline since ${when.format(known.bot.closed)}. It reconnects on its own.` : "Commands, tickets and moderation.", state: label(bot), up: bot },
-    { name: "Staff applications", note: applications ? (applications.on ? "The form is open." : applications.closed || "The form is closed.") : health === "down" ? "Can’t be reached while the website is down." : "Checking whether the form is open.", state: applications ? (applications.on ? "Open" : "Closed") : health === null ? "Checking" : "Unknown", up: applications ? applications.on : health === null ? null : false },
+    { name: "Staff applications", note: applications ? (applications.on ? "The form is open." : applications.closed || "The form is closed.") : health === "down" ? "Can’t be reached while the website is down." : health === null ? "Checking whether the form is open." : "We can’t tell whether the form is open.", state: applications ? (applications.on ? "Open" : "Closed") : health === null ? "Checking" : "Unknown", up: applications?.on ? true : null },
   ];
-  const down = services.filter((item) => item.up === false && item.name !== "Staff applications");
+  const down = services.filter((item) => item.up === false);
   const checking = health === null;
   const banner = checking ? "Checking status" : down.length ? `${down.length === 1 ? down[0].name : `${down.length} services`} ${down.length === 1 ? "is" : "are"} down` : "All systems operational";
   const listed = projects.filter((project) => site.projects.shown.includes(project.slug));
@@ -92,8 +93,8 @@ export function StatusList() {
     <div className="mx-auto flex max-w-3xl flex-col gap-8">
       <header>
         <h1 className="text-name">Status</h1>
-        <p className={`mt-4 flex items-center gap-3 rounded-panel px-4 py-3 font-bold ${checking ? "bg-card" : down.length ? "bg-required text-background" : "bg-foreground text-background"}`}>
-          <Dot up={checking ? null : !down.length} />
+        <p className={`mt-4 flex items-center gap-3 rounded-panel px-4 py-3 font-bold ${checking ? "bg-card" : down.length ? "bg-required text-white" : "bg-foreground text-background"}`}>
+          <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-current" />
           {banner}
         </p>
         <p className="mt-3 text-base text-muted-foreground">
