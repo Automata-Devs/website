@@ -115,6 +115,15 @@ test('someone outside the server can sign in for support', async () => {
   assert.equal((await me(value(response, '__Host-me'))).name, 'outsider');
 });
 
+test('signing in for the support chat opens the chat, and a problem shows on the support page', async () => {
+  const login = await call('/login?to=/support%23chat');
+  const state = new URL(login.headers.get('location')).searchParams.get('state');
+  const back = (query) => call(`/callback?${query}&state=${state}`, { cookie: value(login, '__Host-apply') });
+  assert.equal((await back('code=outsider')).headers.get('location'), '/support#chat');
+  assert.equal((await back('error=access_denied')).headers.get('location'), '/support?problem=cancelled');
+  assert.equal((await call('/login?to=/support%23other')).headers.getSetCookie()[0].includes('/support'), false);
+});
+
 test('a changed or old pass does not work', async () => {
   const cookie = await pass('ann');
   assert.equal((await me(cookie)).name, 'ann');

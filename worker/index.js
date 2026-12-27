@@ -34,6 +34,9 @@ const DASHBOARD = '/dashboard';
 const APPEALS = '/appeals';
 // Used to be a page. Now it leads to that part of the dashboard, also after signing in there.
 const LEAVE = '/leave';
+const SUPPORT = '/support';
+// The chat on that page, which has no address of its own.
+const SUPPORT_CHAT = '/support#chat';
 const COOKIE = '__Host-apply';
 // How long someone stays signed in, in seconds. The privacy policy names it too.
 const STAY = 30 * 86400;
@@ -53,6 +56,7 @@ const redirect = (location, setCookie) => new Response(null, { status: 302, head
 const goBack = (url) => {
   const to = url.searchParams.get('to') ?? '';
   if (to === 'dashboard') return DASHBOARD;
+  if (to === SUPPORT_CHAT) return to;
   // The only address with a query: one chat, and nothing the sign-in can be pointed at besides this site.
   if (/^\/chat\?with=\d{17,20}$/.test(to)) return to;
   return /^\/(?!\/)[\w/-]*$/.test(to) ? to : null;
@@ -85,7 +89,7 @@ async function login(url, env) {
 }
 
 // Only these pages can show what went wrong.
-const pageOf = (to) => (to === LEAVE ? DASHBOARD : [DASHBOARD, APPEALS, '/support'].includes(to) ? to : START);
+const pageOf = (to) => (to === LEAVE ? DASHBOARD : to === SUPPORT_CHAT ? SUPPORT : [DASHBOARD, APPEALS, SUPPORT].includes(to) ? to : START);
 
 async function callback(url, request, env) {
   const [state, verifier, to] = cookie(request, COOKIE).split('.');
@@ -110,7 +114,7 @@ async function callback(url, request, env) {
   const member = await lookup(env, account.id);
   if (to === 'form') return enter(request, env, member);
   // Someone who was banned or kicked must be able to appeal. A support chat is for anyone who uses our projects. Everything else still checks that they are in the server.
-  if (member.status === 404 && (to === APPEALS || to === '/support')) return redirect(to, meCookie(await signSession(env, account)));
+  if (member.status === 404 && [APPEALS, SUPPORT, SUPPORT_CHAT].includes(to)) return redirect(to, meCookie(await signSession(env, account)));
   if (!member.ok) return problem(member.status === 404 ? 'join' : 'membership', page);
   // Everyone in the server can sign in. What they can open is checked in worker/dashboard.js.
   return redirect(to, meCookie(await signSession(env, (await member.json()).user)));
