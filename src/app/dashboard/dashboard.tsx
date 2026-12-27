@@ -16,7 +16,7 @@ import { TalkRoom } from "@/components/talks";
 import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
-import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
+import { all, panels, settingId, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
 import { follow } from "@/lib/follow";
 import type { IconName } from "@/lib/icons";
 import type { Values } from "@/lib/website";
@@ -196,8 +196,9 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   const me = useMe();
   const remembered = typeof localStorage === "undefined" ? "" : localStorage.getItem("dashboard-view") ?? "";
   const start = me.start === "last" ? remembered : me.start ?? "";
-  // A search result can point at one setting, such as #welcome.
-  const setting = all.find((feature) => feature.id === hash && data.areas.includes(feature.area));
+  // A search result can point at one setting, such as #welcome. #applications stays the list of people.
+  const wanted = settingId(hash);
+  const setting = wanted ? all.find((feature) => feature.id === wanted && data.areas.includes(feature.area)) : undefined;
   // An old link to one settings part, such as #bot, still opens it.
   const asked: View | undefined = setting ? "settings" : settings.includes(hash as View) ? hash as View : shown.find((v) => v === hash);
   const view = chat ? "applications" : withId ? "talks" : helpId && shown.includes("support") ? "support" : asked ?? shown.find((v) => v === start) ?? shown[0];
