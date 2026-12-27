@@ -2,7 +2,7 @@
 import { reactions, type Action, type Analytics, type ChatMessage, type Answers, type Application, type Chat, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, rateRow, settle, STAFF_ROLE } from './bot/applications.ts';
-import { closeReview } from './bot/review.ts';
+import { closeReview, judged } from './bot/review.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
@@ -248,7 +248,7 @@ function read(answer: unknown, names: Map<string, string>) {
     .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
-const needs = { approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, ask: permission.server, close: permission.server, open: permission.server, unsend: permission.server, typing: permission.server, edit: permission.server, react: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
+const needs = { scan: 0n, approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, ask: permission.server, close: permission.server, open: permission.server, unsend: permission.server, typing: permission.server, edit: permission.server, react: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
   // Depends on the case or the settings, so decide() and decideLeave() check it
   appeal: 0n, leave: 0n };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
@@ -288,12 +288,36 @@ async function remove(env: Env, who: Asker, id: string, names: Map<string, strin
   return { text: [`Removed the application of ${username}.${role ? ` They no longer have ${role.name}.` : ''} They can apply again.`, ...problems].join(' '), log: { area: 'applications', feature: 'Applications', field: `Removed the one of ${username}` } };
 }
 
+/** How many open applications one scan reads. Each one is a call to the AI. */
+const SCAN = 5;
+const verdicts = { good: 'Good enough', poor: 'Not good enough', unsure: 'Unsure' } as const;
+
+/** Lets the AI read the open applications that are waiting, oldest first. It only recommends: nothing is decided. */
+async function scan(env: Env) {
+  const settings = await readSettings(env);
+  if (!settings.applications.ai) throw new Problem('The AI review is switched off in the settings of the bot.');
+  const { results } = await env.DB.prepare('SELECT id, user_id FROM applications WHERE decision IS NULL ORDER BY created_at, rowid LIMIT ?').bind(SCAN + 1).all<{ id: string; user_id: string }>();
+  const open = results.slice(0, SCAN);
+  if (!open.length) return { text: 'There are no open applications.', log: null, scans: [] };
+  const names = await namesOf(env, open.map((a) => a.user_id));
+  const scans = [];
+  for (const row of open) {
+    const post = await postOf(env, row.id).catch(() => null);
+    const fields = post?.embeds[0].fields ?? [];
+    const role = fields.find((f) => f.name === 'Role')?.value ?? 'a staff role';
+    const review = fields.length ? await judged(env, role, fields) : { verdict: 'unsure' as const, summary: 'The answers aren’t in the staff channel anymore, or the bot can’t read that channel.' };
+    scans.push({ id: row.id, name: names.get(row.user_id)!, role, verdict: review.verdict, said: verdicts[review.verdict], summary: review.summary });
+  }
+  const left = results.length > SCAN ? ' There are more open applications. A scan reads the 5 oldest ones that are still open.' : '';
+  return { text: `Scanned ${scans.length === 1 ? '1 open application' : `${scans.length} open applications`}.${left}`, log: { area: 'applications', feature: 'Applications', field: `Scanned ${scans.length} with the AI` }, scans };
+}
+
 /** Checks and does one thing. The answer is a sentence, and what to write in the log. */
-export async function perform(env: Env, who: Asker, sent: Record<string, unknown>, areas: string[]): Promise<{ text: string; log: { area: string; feature: string; field: string } | null } | { error: string; status?: number }> {
+export async function perform(env: Env, who: Asker, sent: Record<string, unknown>, areas: string[]): Promise<{ text: string; log: { area: string; feature: string; field: string } | null; scans?: { id: string; name: string; role: string; verdict: string; said: string; summary: string }[] } | { error: string; status?: number }> {
   const { guild, member: me } = who;
   const what = sent.do as Action['do'];
   if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
-  const area = ['approve', 'deny', 'remove', 'ask', 'close', 'open', 'unsend', 'typing', 'edit', 'react'].includes(what) ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
+  const area = ['scan', 'approve', 'deny', 'remove', 'ask', 'close', 'open', 'unsend', 'typing', 'edit', 'react'].includes(what) ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
   const longest = area !== 'members' || what === 'fire' ? 1000 : 400;
@@ -307,6 +331,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
     const reason = (await linker(env, me, typed))(typed, longest) || undefined;
     if (sent.role !== undefined && !(role && givable(who).includes(role.id))) throw new Problem('You can’t give or take that role. It has to be below your own highest role.');
 
+    if (what === 'scan') return await scan(env);
     if (what === 'remove') return await remove(env, who, String(sent.application), names);
     if (what === 'ask') {
       if ((await chatOf(env, who, String(sent.application))).closed) throw new Problem('This chat is closed. Open it again first.');
