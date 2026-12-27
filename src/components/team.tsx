@@ -2,9 +2,10 @@
 
 import { Popover } from "@base-ui/react/popover";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import { buttonVariants } from "@/components/ui/button";
-import { useMe, useTeam, type Group } from "@/lib/live";
+import { reloadTeam, useMe, useTeamState, type Group } from "@/lib/live";
 
 type Person = Group["people"][number];
 
@@ -54,10 +55,25 @@ function PersonCard({ person, role }: { person: Person; role: string }) {
   );
 }
 
-/** The staff, kept up to date from their roles in Discord. Empty when nobody is listed. */
+/** The staff, kept up to date from their roles in Discord. A failed load is not shown as an empty team. */
 export const Team = () => {
-  const groups = useTeam();
-  if (!groups.length) return null;
+  const { state, groups } = useTeamState();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (state !== "loading") return;
+    const timer = setTimeout(() => setLate(true), 500);
+    return () => clearTimeout(timer);
+  }, [state]);
+  if (state === "loading") return late ? <p role="status" className="text-muted-foreground">Loading the team…</p> : null;
+  if (state === "failed") {
+    return (
+      <div className="grid justify-items-start gap-4">
+        <p className="prose">The team list could not be loaded. Discord or our server didn’t answer.</p>
+        <button type="button" onClick={reloadTeam} className="min-h-11 cursor-pointer rounded-full border-2 border-foreground px-4 font-bold">Try again</button>
+      </div>
+    );
+  }
+  if (!groups.length) return <p className="prose">Nobody is listed on the team yet.</p>;
   return (
     <>
       <p className="prose">The people who run the server and the projects. Open someone to see their roles and, when people have rated them, their average rating. If they allow messages, you can talk with them here on the website.</p>

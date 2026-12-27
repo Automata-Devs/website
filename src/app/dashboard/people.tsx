@@ -183,7 +183,7 @@ export function ApplicationsPage({ server }: { server: Server }) {
   const { data, error, of, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { applications, more, can, give } = data;
-  if (!applications.length && !page) return <p>There are no applications.</p>;
+  if (!applications.length && !page) return <p>There are no applications. New ones show up here when someone applies.</p>;
   const found = new Map(scans.map((scan) => [scan.id, scan]));
   return (
     <section className="grid grid-cols-1 gap-6">
@@ -429,7 +429,12 @@ export function MembersPage({ server }: { server: Server }) {
             </Item>
           ))}</Glide>
         </Accordion.Root>
-      ) : <p className="flex items-center gap-2"><Icon name="missing" />{view === "Staff" && !typed ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>}
+      ) : (
+        <div className="grid justify-items-start gap-4">
+          <p className="flex items-center gap-2"><Icon name="missing" />{typed ? <>Nobody found for “{search.trim()}”.</> : view === "Staff" ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>
+          {typed && <Button variant="outline" onClick={() => setSearch("")}>Clear the search</Button>}
+        </div>
+      )}
       {view !== "Banned" && found.length > length && <div><Button variant="outline" onClick={() => setLength(length + STEP)}>Show more</Button></div>}
     </section>
   );

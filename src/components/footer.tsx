@@ -44,7 +44,8 @@ export function Footer() {
   return (
     // On a short page it fills the rest of a tall screen.
     <footer className="ink grow">
-      <div className="page py-16">
+      {/* Room under the last line, so the Chat button does not cover it. */}
+      <div className="page pt-16 pb-28">
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
           <Logo className="w-16 max-md:col-span-2" />
           {groups(site, staff).map(({ title, links }) => (

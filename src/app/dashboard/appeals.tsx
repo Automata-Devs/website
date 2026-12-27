@@ -33,7 +33,7 @@ export function AppealsPage() {
   const { data, error, of, reload } = useAnswer<Appeals>(`/dashboard/appeals?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { appeals, more } = data;
-  if (!appeals.length && !page) return <p>There are no appeals.</p>;
+  if (!appeals.length && !page) return <p>There are no appeals. New ones show up here when someone appeals a decision.</p>;
   return (
     <section className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} />}
