@@ -55,7 +55,22 @@ export function NewsList() {
     return () => clearTimeout(timer);
   }, [waiting]);
 
-  if (waiting) return late ? <p role="status" className="text-muted-foreground">Loading the news…</p> : null;
+  if (waiting) {
+    return late ? (
+      <ol className="border-b">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="grid gap-3 border-t py-8 md:grid-cols-[14rem_1fr]">
+            <span className="h-5 w-36 rounded-full bg-card" />
+            <span className="grid gap-3">
+              <span className="h-7 w-2/3 max-w-md rounded-full bg-card" />
+              <span className="h-5 w-full max-w-xl rounded-full bg-card" />
+            </span>
+          </li>
+        ))}
+        <li role="status" className="sr-only">Loading the news…</li>
+      </ol>
+    ) : <div className="min-h-48" />;
+  }
   if (stories === null && updates === null) {
     return (
       <div className="grid justify-items-start gap-4">

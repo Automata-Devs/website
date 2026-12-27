@@ -102,6 +102,7 @@ function Thread({ id, back, onSent }: { id: string; back: string; onSent: (text:
       </div>
       <ol ref={list} className="min-h-0 grow overflow-y-auto py-4" aria-live="polite" aria-label="Messages">
         {missing && <li className="px-5 py-10 text-center font-bold">This chat isn’t open. They may have messages switched off.</li>}
+        {!person && !missing && <li className="px-5 py-10 text-center text-muted-foreground">Opening the chat…</li>}
         {person && !lines.length && <li className="px-5 py-10 text-center text-muted-foreground">Nothing here yet. Write the first line.</li>}
         {lines.map((line, i) => {
           const before = lines[i - 1];

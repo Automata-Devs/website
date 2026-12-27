@@ -52,9 +52,15 @@ function Group({ title, items }: { title: string; items: Item[] }) {
 /** Asks the Worker now and every minute. No answer at all means the website itself is down. */
 export function StatusList() {
   const [health, setHealth] = useState<Health | "down" | null>(null);
-  const [updates, setUpdates] = useState<Update[] | null>(null);
+  const [updates, setUpdates] = useState<Update[] | null>();
   const site = useSite();
   const { when, time, day } = stamp(useMe().clock === "12" || usesHour12());
+  const look = () => {
+    fetch("/updates.json", { signal: AbortSignal.timeout(8000) })
+      .then((res) => (res.ok ? (res.json() as Promise<Update[]>) : null))
+      .then(setUpdates)
+      .catch(() => setUpdates(null));
+  };
   useEffect(() => {
     const check = () =>
       fetch("/status.json", { cache: "no-store", signal: AbortSignal.timeout(8000) })
@@ -63,10 +69,7 @@ export function StatusList() {
         .then(setHealth);
     check();
     const timer = setInterval(check, EVERY);
-    fetch("/updates.json", { signal: AbortSignal.timeout(8000) })
-      .then((res) => (res.ok ? (res.json() as Promise<Update[]>) : []))
-      .then(setUpdates)
-      .catch(() => setUpdates([]));
+    look();
     return () => clearInterval(timer);
   }, []);
   const known = health && health !== "down" ? health : null;
@@ -117,19 +120,24 @@ export function StatusList() {
         </ul>
         <p className="mt-2 text-base text-muted-foreground">Project notes are not a live check of a download or store.</p>
       </section>
-      {updates && (
+      {updates !== undefined && (
         <section>
           <h2 className="text-base font-bold text-muted-foreground">Latest releases</h2>
-          {releases.length ? (
+          {updates === null ? (
+            <div className="mt-2 grid justify-items-start gap-3">
+              <p className="text-base text-muted-foreground">The releases could not be read from GitHub right now.</p>
+              <button type="button" onClick={look} className="min-h-11 cursor-pointer rounded-full border-2 border-foreground px-4 font-bold">Try again</button>
+            </div>
+          ) : releases.length ? (
             <ul className="mt-2 divide-y rounded-panel border">
               {releases.map((release) => (
                 <li key={release.url} className="flex items-start justify-between gap-4 px-4 py-3">
-                  <a href={release.url} className="font-bold">{release.title !== release.version ? release.title : release.project}</a>
+                  <a href={release.url} className="min-w-0 break-words font-bold">{release.title !== release.version ? release.title : release.project}</a>
                   <p className="shrink-0 text-base text-muted-foreground">{release.version} · <time dateTime={release.date}>{day.format(new Date(release.date))}</time></p>
                 </li>
               ))}
             </ul>
-          ) : <p className="mt-2 text-base text-muted-foreground">No releases could be read from GitHub right now.</p>}
+          ) : <p className="mt-2 text-base text-muted-foreground">No releases yet.</p>}
         </section>
       )}
     </div>

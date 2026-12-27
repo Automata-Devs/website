@@ -212,7 +212,11 @@ function Form({ name }: { name: string }) {
   return (
     <>
     {!page && <Start name={name} onStart={() => go(1)} />}
-    <form ref={form} hidden={!page} noValidate onSubmit={send} onChange={(e) => save(e.currentTarget)} className="grid grid-cols-1 gap-10 md:gap-14">
+    <form ref={form} hidden={!page} noValidate onSubmit={send} onChange={(e) => save(e.currentTarget)} onBlur={(e) => {
+      const field = e.target;
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.name || field.disabled) return;
+      if (field.required && !field.checkValidity()) setChecked((now) => ({ page, missing: [...new Set([...(now?.page === page ? now.missing : []), field.name])] }));
+    }} className="grid grid-cols-1 gap-10 md:gap-14">
       <Progress page={page || 1} />
 
       <Page number={1} page={page}>
@@ -275,7 +279,7 @@ function Form({ name }: { name: string }) {
         </p>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" size="lg" disabled={sending} onClick={() => go(page - 1)}>Back</Button>
-          <Button type="submit" size="lg" disabled={sending || tooYoung}>{page < pages.length ? "Next" : sending ? "Sending…" : "Send application"}</Button>
+          <Button type="submit" size="lg" disabled={sending || tooYoung} className="min-w-48">{page < pages.length ? "Next" : sending ? "Sending…" : "Send application"}</Button>
         </div>
       </div>
     </form>

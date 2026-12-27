@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 type Contributor = { login: string; url: string; contributions: number; projects: string[] };
 
-/** People with commits in our public repositories. Empty until GitHub has answered. */
+/** People with commits in our public repositories. A failed load is not shown as an empty list. */
 export function Contributors() {
   const [people, setPeople] = useState<Contributor[] | null>();
   const [late, setLate] = useState(false);
@@ -24,7 +24,14 @@ export function Contributors() {
     const timer = setTimeout(() => setLate(true), 500);
     return () => clearTimeout(timer);
   }, [people]);
-  if (people === undefined) return late ? <p role="status" className="text-muted-foreground">Looking up who has contributed…</p> : null;
+  if (people === undefined) {
+    return late ? (
+      <ul className="divide-y rounded-panel border">
+        {[0, 1, 2].map((i) => <li key={i} className="h-14 bg-card/60" />)}
+        <li role="status" className="sr-only">Looking up who has contributed…</li>
+      </ul>
+    ) : <div className="min-h-24" />;
+  }
   if (people === null) {
     return (
       <div className="grid justify-items-start gap-4">
