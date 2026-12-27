@@ -8,7 +8,8 @@ import { button, card, cut, emoji, icon, input, label, line, plain, row, text, t
 
 type Values = Record<string, Value>;
 const PER_FORM = 5;
-const mine: Feature[] = features.filter((f) => f.area === 'bot');
+// The staff applications are set with the website on the dashboard, and here too, because they are decided in Discord.
+const mine: Feature[] = features.filter((f) => f.area === 'bot' || f.id === 'applications');
 const find = (id: string) => {
   const feature = mine.find((f) => f.id === id);
   if (!feature) throw new Problem('This setting no longer exists.');

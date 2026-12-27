@@ -83,7 +83,7 @@ test('a role opens only its own part, and nobody can let themselves in further',
   assert.equal((await save(admin, 'access', { website: [HELPERS], bot: [BOT_TEAM] })).status, 200);
   const seen = await (await open(helper)).json();
   assert.deepEqual(seen.areas, ['website']);
-  assert.deepEqual(Object.keys(seen.values).sort(), ['announcement', 'links', 'projects', 'words']);
+  assert.deepEqual(Object.keys(seen.values).sort(), ['announcement', 'applications', 'links', 'projects', 'words']);
   assert.deepEqual(seen.log, []); // Who changed the access is only for administrators.
   assert.equal((await save(helper, 'welcome', { leave: true })).status, 403);
   assert.equal((await save(helper, 'server', { name: 'Mine' })).status, 403);
