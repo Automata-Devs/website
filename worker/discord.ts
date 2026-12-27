@@ -71,7 +71,7 @@ export type Guild = { id: string; name: string; owner_id: string; description: s
   mfa_level: number; verification_level: number; explicit_content_filter: number; default_message_notifications: number; system_channel_id: string | null; afk_channel_id: string | null; premium_subscription_count?: number };
 export type User = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
 export type Member = { user: User; roles: string[]; permissions?: string; joined_at: string; pending?: boolean; communication_disabled_until?: string | null };
-export type Channel = { id: string; type: number; parent_id?: string | null; name?: string; topic?: string | null; permission_overwrites?: { id: string; allow: string; deny: string }[] };
+export type Channel = { id: string; type: number; parent_id?: string | null; name?: string; topic?: string | null; permission_overwrites?: { id: string; /** 0 for a role, 1 for a member. */ type?: number; allow: string; deny: string }[] };
 export type Listed = Channel & { name: string; position: number };
 export type Sent = { id: string; channel_id: string };
 
