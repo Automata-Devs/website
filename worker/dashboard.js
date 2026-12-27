@@ -18,7 +18,19 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'c
 /** What the website shows. When the database can't answer, visitors get the defaults. */
 export async function readSite(env) {
   try {
-    return publicSite(await readStored(env, siteFeatures));
+    const stored = await readStored(env, siteFeatures);
+    const listed = stored.projects;
+    // A list saved before these projects existed still names only the earlier ones. Show the new ones too.
+    const earlier = ['team-chat', 'keykeep', 'cogwright', 'refract'];
+    if (listed.shown.every((slug) => earlier.includes(slug))) listed.shown = [...listed.shown, 'nova-ai', 'github-releases'];
+    // Status lines that were the old default, including the ones saved on the live site, follow the new default.
+    const before = {
+      keykeep: ['Still a 0.x test version. Keep the backup codes of your accounts somewhere safe outside the app.', 'Still an early test version. Keep the backup codes of your accounts somewhere safe outside the app.'],
+      cogwright: ['You run it yourself. There is no public bot to invite, and the licence asks for our written permission first.'],
+      refract: ['Still in development. You can join the waitlist.'],
+    };
+    for (const [slug, lines] of Object.entries(before)) if (lines.includes(listed[slug])) listed[slug] = siteDefaults.projects[slug];
+    return publicSite(stored);
   } catch (error) {
     console.error('website settings', error);
     return siteDefaults;

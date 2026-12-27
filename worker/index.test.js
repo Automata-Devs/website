@@ -298,13 +298,13 @@ test('the About page lists people who committed, and leaves bots out', async () 
   let kept = 0;
   globalThis.caches = { default: { match: async () => undefined, put: async () => { kept++; } } };
   const people = await (await call('/contributors.json')).json();
-  assert.deepEqual(people, [{ login: 'ann', url: 'https://github.com/ann', contributions: 3 * 4 + 2, projects: ['Team Chat', 'Keykeep', 'Cogwright', 'Refract', 'Website'] }]);
+  assert.deepEqual(people, [{ login: 'ann', url: 'https://github.com/ann', contributions: 3 * 6 + 2, projects: ['Team Chat', 'Keykeep Authenticator', 'Cogwright', 'Refract', 'Nova AI', 'GitHub Releases', 'Website'] }]);
   assert.equal(kept, 1);
   // GitHub says no for one of them: that list is not kept for a day
   silent = 'refract';
   const partial = await call('/contributors.json');
   assert.equal(partial.headers.get('cache-control'), 'public, max-age=300');
-  assert.equal((await partial.json())[0].contributions, 3 * 3 + 2);
+  assert.equal((await partial.json())[0].contributions, 3 * 5 + 2);
   assert.equal(kept, 1);
 });
 

@@ -13,7 +13,7 @@ export type Hit = { title: string; href: string; icon: IconName; words: string; 
 
 const pages: Hit[] = [
   { title: "Home", href: "/", icon: "home", words: `start main front page ${site.description}` },
-  { title: "Projects", href: "/projects", icon: "code", words: "work bots plugins apps mods" },
+  { title: "Projects", href: "/projects", icon: "code", words: "work bots plugins apps mods discord websites android" },
   { title: "About", href: "/about", icon: "people", words: "who we are team contributors contact email how we work Automata Devs is a game and software dev community. We make bots, plugins, mods and apps for the places people already play, build and talk." },
   { title: "Join us", href: "/join", icon: "welcome", words: "discord server community invite On our Discord server you can ask for help with our projects and talk to the people who make them." },
   { title: "News", href: "/news", icon: "promote", words: "announcements updates releases versions" },
@@ -78,7 +78,7 @@ export const siteHits = (staff: boolean): Hit[] => [
     { title: "Leave requests", href: "/dashboard#leave", icon: "pending" as const, words: "staff time off", where: "Staff dashboard", inside: true as const },
     { title: "Members", href: "/dashboard#members", icon: "people" as const, words: "server banned moderate", where: "Staff dashboard", inside: true as const },
     { title: "Analytics", href: "/dashboard#analytics", icon: "poll" as const, words: "website server numbers growth", where: "Staff dashboard", inside: true as const },
-    { title: "Audit log", href: "/dashboard#audit", icon: "search" as const, words: "what staff did", where: "Staff dashboard", inside: true as const },
+    { title: "Audit log", href: "/dashboard#audit", icon: "list" as const, words: "what staff did", where: "Staff dashboard", inside: true as const },
     ...all.map((feature) => ({ title: feature.name, href: `/dashboard#${feature.id}`, icon: feature.icon, words: `${feature.about} ${fieldWords(feature.fields)}`, where: "Staff dashboard", inside: true as const })),
   ] : []),
 ];

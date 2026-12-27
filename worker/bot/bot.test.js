@@ -228,7 +228,7 @@ test('commands for everyone answer with cards that fit', async () => {
     valid(answer.type === 5 ? sent(`/webhooks/${BOT}/tok/messages/@original`).at(-1).body : answer.data);
     assert.doesNotMatch(result(answer), /That didn’t work|undefined|NaN/, name);
   }
-  for (const slug of ['team-chat', 'keykeep', 'cogwright', 'refract']) valid((await click('project', { values: [slug] })).data);
+  for (const slug of ['team-chat', 'keykeep', 'cogwright', 'refract', 'nova-ai', 'github-releases']) valid((await click('project', { values: [slug] })).data);
   assert.doesNotMatch(result(await command('help')), /\/ban/);
   assert.match(result(await command('help', {}, { permissions: ALL })), /\/ban/);
   const choices = (await send({ ...base(ANN, '0'), type: 4, data: { name: 'faq', type: 1, options: [{ name: 'question', type: 3, value: 'STAFF', focused: true }] } })).data.choices;
