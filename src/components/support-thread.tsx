@@ -24,7 +24,7 @@ const GROUP = 7 * 60e3;
 const day = (at: number) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: usesHour12() });
 
-/** One session per full load of a page. A client-side visit keeps it. A refresh starts another. */
+/** One session per full load of a page, as it was last seen. A client-side visit keeps it. A refresh starts another. */
 let session: Promise<Chat> | null = null;
 const post = (body: object) => fetch("/support/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -42,7 +42,6 @@ const load = (after?: number) => fetch(after ? `/support/chat?after=${after}` : 
 /** The conversation with the assistant. Used on the support page and in the side chat. */
 export function SupportThread({ compact }: { compact?: boolean }) {
   const me = useMe();
-  const path = usePathname();
   const field = useId();
   const list = useRef<HTMLOListElement>(null);
   const [chat, setChat] = useState<Chat>();
@@ -79,7 +78,10 @@ export function SupportThread({ compact }: { compact?: boolean }) {
     return () => window.clearInterval(timer);
   }, [chat?.chat, chat?.open]);
 
+  // Until the old chat has ended, a message could still land in it
+  const starting = !chat && !problem;
   const send = async (body: object) => {
+    if (sending || starting) return;
     setSending(true);
     setProblem(undefined);
     const answer = await post(body)
@@ -88,7 +90,7 @@ export function SupportThread({ compact }: { compact?: boolean }) {
     setSending(false);
     if (answer.error) return setProblem(Object.hasOwn(problems, answer.error) ? answer.error : "failed");
     const fresh = await load().catch(() => null);
-    if (fresh) { setChat(fresh); setLines(fresh.lines); }
+    if (fresh) { session = Promise.resolve(fresh); setChat(fresh); setLines(fresh.lines); }
     if ("text" in body) setText("");
   };
 
@@ -97,7 +99,8 @@ export function SupportThread({ compact }: { compact?: boolean }) {
     return (
       <div className="grid gap-4 p-5">
         <p>Sign in with Discord to talk to the assistant. You don’t have to be in our server.</p>
-        <a href={`/login?to=${encodeURIComponent(path)}`} className={buttonVariants()}><Icon name="discord" />Log in with Discord</a>
+        {/* Only the support page lets people sign in who are not in the server */}
+        <a href="/login?to=/support%23chat" className={buttonVariants()}><Icon name="discord" />Log in with Discord</a>
       </div>
     );
   }
@@ -142,7 +145,7 @@ export function SupportThread({ compact }: { compact?: boolean }) {
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); if (text.trim()) send({ text }); } }}
               className={`${box} max-h-40 min-h-12 py-3`} />
           </label>
-          <Button type="submit" aria-label="Send" disabled={sending || !text.trim()} className="min-h-12"><Icon name="arrow" /></Button>
+          <Button type="submit" aria-label="Send" disabled={sending || starting || !text.trim()} className="min-h-12"><Icon name="arrow" /></Button>
         </div>
         <p role="alert" className="mt-2 px-2 font-bold empty:hidden">{problem && problems[problem]}</p>
       </form>
@@ -150,13 +153,16 @@ export function SupportThread({ compact }: { compact?: boolean }) {
   );
 }
 
-/** A button on every page of the website. It opens the assistant beside the page. */
+/** A button on every page of the website, except the support page, which has the chat itself. It opens the assistant beside the page. */
 export function SupportSide() {
+  const path = usePathname();
   const [open, setOpen] = useState(false);
+  if (path === "/support") return null;
   return (
     <>
       <button type="button" aria-expanded={open} aria-controls="support-side" onClick={() => setOpen((now) => !now)}
-        className="fixed right-4 bottom-4 z-40 flex min-h-12 cursor-pointer items-center gap-2 rounded-full bg-foreground px-4 font-bold text-background shadow-lg transition-[scale] duration-300 ease-glide hover:scale-105 active:scale-97 md:right-6 md:bottom-6">
+        // The bar with unsaved changes is in the same place
+        className={`${open ? "" : "[html:has(.save-bar)_&]:hidden"} fixed right-4 bottom-4 z-40 flex min-h-12 cursor-pointer items-center gap-2 rounded-full bg-foreground px-4 font-bold text-background shadow-lg transition-[scale] duration-300 ease-glide hover:scale-105 active:scale-97 md:right-6 md:bottom-6`}>
         <Icon name={open ? "close" : "messages"} />
         {open ? "Close chat" : "Chat"}
       </button>

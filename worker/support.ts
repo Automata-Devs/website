@@ -136,16 +136,14 @@ async function visitor(request: Request, env: Env & { SAVE_LIMIT: Limit }, me: W
   if (!(await env.SAVE_LIMIT.limit({ key: `support:${me.id}` })).success) return json({ error: 'busy' }, 429);
   if (!(Number(request.headers.get('content-length') ?? NaN) <= 8000)) return json({ error: 'failed' }, 413);
   const body = Object(await request.json().catch(() => null)) as { do?: unknown; text?: unknown };
-  // A refresh starts a new session: the chat that was open ends, and this one begins empty
+  // A refresh starts a new session: the chat that was open ends. The next one is made by the first message, so nothing is stored for someone who only looks
   if (body.do === 'start') {
     const old = await openOf(env, me.id);
     if (old) {
       await env.DB.prepare("UPDATE support_chats SET status = 'closed' WHERE id = ? AND status = 'open'").bind(old.id).run();
       await add(env, old.id, 'note', 'note', 'This chat ended because the page was refreshed.');
     }
-    await env.DB.prepare('INSERT INTO support_chats (user_id, name, at) VALUES (?, ?, ?)').bind(me.id, me.name, Date.now()).run();
-    const chat = await openOf(env, me.id);
-    return json({ name: me.name, ...(await stateOf(env, chat ?? null, me.id, null)) });
+    return json(await stateOf(env, null, me.name, null));
   }
   if (body.do === 'person') {
     const chat = await openOf(env, me.id);
