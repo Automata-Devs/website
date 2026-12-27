@@ -67,8 +67,8 @@ const Name = () => <p className="flex min-h-11 items-center gap-3 font-bold"><Lo
 function Shell({ name, shown = [], view, children }: { name?: string; shown?: View[]; view?: View; children: React.ReactNode }) {
   const links = (
     <>
-      {/* Settings is one entry, at the end of the Community list. Its parts are tabs on the page. */}
-      <MenuGroup title="Community"><Sections views={[...shown.filter((v) => !isSettings(v)), ...shown.filter(isSettings)]} current={view && isSettings(view) ? "settings" : view} /></MenuGroup>
+      {/* Settings is one entry, at the end of the list. Its parts are tabs on the page. */}
+      <MenuGroup><Sections views={[...shown.filter((v) => !isSettings(v)), ...shown.filter(isSettings)]} current={view && isSettings(view) ? "settings" : view} /></MenuGroup>
       <MenuGroup title={name && `Signed in as ${name}`}>
         {/* Both load a page, so the browser asks first when a message wasn’t posted yet. */}
         <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
@@ -272,12 +272,8 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
           </div>
           {view === "overview" && <Now server={data.server} />}
         </div>
-        {view === "overview" ? (
-          <Overview data={data} views={views} sections={
-            // On a small screen the menu is closed, so the sections are here too.
-            <nav aria-label="Sections" className="ink rounded-panel p-4 side:hidden"><MenuGroup><Sections views={shown.slice(1)} /></MenuGroup></nav>
-          } />
-        ) : view === "applications" ? <ApplicationsPage server={data.server} />
+        {view === "overview" ? <Overview data={data} views={views} />
+        : view === "applications" ? <ApplicationsPage server={data.server} />
         : view === "talks" ? <TalkRoom active={withId} href={(id) => (id ? `#with=${id}` : "#talks")} />
         : view === "my-leave" ? <MyLeavePage />
         : view === "leave" ? <LeavePage />
