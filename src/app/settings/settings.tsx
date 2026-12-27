@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
+import { SaveBar } from "@/components/save-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { box, cover, ring } from "@/components/ui/field";
 import { noteMe, useMe } from "@/lib/live";
@@ -66,7 +67,8 @@ export function SettingsPage() {
   const [draft, setDraft] = useState<Prefs>(empty);
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState("");
+  const wasDirty = useRef(false);
+  const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
 
   useEffect(() => {
     if (!me.picture) return;
@@ -88,6 +90,12 @@ export function SettingsPage() {
     apply(draft.look, draft.motion);
     return () => apply(saved.look, saved.motion);
   }, [draft.look, draft.motion, saved]);
+
+  // The bar comes up over the field that was just changed, so bring that field back into view.
+  useEffect(() => {
+    if (dirty && !wasDirty.current && document.activeElement instanceof HTMLElement) document.activeElement.scrollIntoView({ block: "center" });
+    wasDirty.current = dirty;
+  }, [dirty]);
 
   if (!known) {
     return (
@@ -118,8 +126,8 @@ export function SettingsPage() {
     );
   }
 
-  const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
-  const set = (part: Partial<Prefs>) => { setDraft({ ...draft, ...part }); setNote(""); };
+  const changes = saved ? (Object.keys(draft) as (keyof Prefs)[]).filter((key) => draft[key] !== saved[key]).length : 0;
+  const set = (part: Partial<Prefs>) => setDraft({ ...draft, ...part });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dirty) return;
@@ -130,12 +138,12 @@ export function SettingsPage() {
     setSaving(false);
     if (error) return setProblem(Object.hasOwn(problems, error) ? error : "failed");
     setSaved(draft);
-    setNote("Saved.");
     noteMe({ shown: draft.display || me.name || undefined, look: draft.look, motion: draft.motion });
   };
 
   return (
-    <form onSubmit={save} className="page sections">
+    <>
+    <form id="settings" onSubmit={save} className={`page sections ${dirty ? "pb-44" : ""}`}>
       <Opening
         title={["Your", "settings"]}
         figure={(
@@ -195,12 +203,9 @@ export function SettingsPage() {
           </div>
         </div>
       </section>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Button type="submit" disabled={!dirty || saving}>{saving ? "Saving…" : "Save"}</Button>
-        {dirty && <button type="button" onClick={() => saved && setDraft(saved)} className="text-link cursor-pointer">Undo</button>}
-        <p role="status" className="font-bold empty:hidden">{note}</p>
-        <p role="alert" className="font-bold empty:hidden">{problem && (problems[problem] ?? problems.failed)}</p>
-      </div>
+      <p role="alert" className="font-bold empty:hidden">{problem && (problems[problem] ?? problems.failed)}</p>
     </form>
+    <SaveBar form="settings" count={changes} saving={saving} onUndo={() => { setDraft(saved); setProblem(undefined); }} />
+    </>
   );
 }

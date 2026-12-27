@@ -29,7 +29,7 @@ import { Swap } from "./motion";
 import { Now, Overview } from "./overview";
 import { ChatPage } from "./chat";
 import { ApplicationsPage, MembersPage } from "./people";
-import { SaveBar } from "./save-bar";
+import { SaveBar } from "@/components/save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
 type View = "overview" | "my-leave" | "talks" | Area;
