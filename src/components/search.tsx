@@ -16,7 +16,7 @@ const hits: Hit[] = [
   { title: "Home", href: "/", icon: "home", words: "start main front page" },
   { title: "Projects", href: "/projects", icon: "code", words: "work bots plugins apps mods" },
   ...projects.map((p) => ({ title: p.name, href: `/projects/${p.slug}`, icon: p.slug, words: `${p.kind} ${p.summary}`, inside: true as const })),
-  { title: "About", href: "/about", icon: "people", words: "who we are team contact email" },
+  { title: "About", href: "/about", icon: "people", words: "who we are team contributors contact email" },
   { title: "Join us", href: "/join", icon: "welcome", words: "discord server community invite" },
   { title: "News", href: "/news", icon: "promote", words: "announcements updates releases versions" },
   { title: "Status", href: "/status", icon: "fast", words: "online down uptime bot website database discord applications releases working" },

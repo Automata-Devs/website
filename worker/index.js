@@ -20,6 +20,7 @@ import { talk } from './talk.ts';
 import { readFiles } from './uploads.ts';
 import { news } from './news.ts';
 import { updates } from './updates.ts';
+import { contributors } from './contributors.ts';
 
 export { Presence } from './bot/presence.ts';
 
@@ -328,6 +329,7 @@ async function respond(request, env, ctx) {
       return Response.json(await readSite(env), { headers: { 'cache-control': 'public, max-age=60' } });
     }
     if (url.pathname === '/updates.json') return await updates(ctx);
+    if (url.pathname === '/contributors.json') return await contributors(ctx);
     if (url.pathname === '/status.json') return await health(env);
     if (url.pathname === '/news.json') { await ready(env); return await news(env); }
     if (url.pathname === '/team.json') return await team(env, ctx);

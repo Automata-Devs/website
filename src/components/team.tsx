@@ -54,16 +54,16 @@ function PersonCard({ person, role }: { person: Person; role: string }) {
   );
 }
 
-/** The staff, kept up to date from their roles in Discord. Gone when nobody is listed. */
+/** The staff, kept up to date from their roles in Discord. Empty when nobody is listed. */
 export const Team = () => {
   const groups = useTeam();
-  return groups.length > 0 && (
-    <section>
-      <h2 className="text-section">The team</h2>
-      <p className="prose mt-4">The people who run the server and the projects. Open someone to see their roles and, when people have rated them, their average rating. If they allow messages, you can talk with them here on the website.</p>
-      <dl className="mt-6 border-b md:mt-8">
+  if (!groups.length) return null;
+  return (
+    <>
+      <p className="prose">The people who run the server and the projects. Open someone to see their roles and, when people have rated them, their average rating. If they allow messages, you can talk with them here on the website.</p>
+      <dl className="mt-6 border-b">
         {groups.map(({ role, people }) => (
-          <div key={role} className="grid gap-x-16 gap-y-4 border-t py-6 md:grid-cols-2">
+          <div key={role} className="grid gap-x-16 gap-y-4 border-t py-5 md:grid-cols-2">
             <dt className="text-item font-bold">{role}</dt>
             <dd className="flex flex-wrap gap-3">
               {people.map((person) => <PersonCard key={person.id} person={person} role={role} />)}
@@ -71,6 +71,6 @@ export const Team = () => {
           </div>
         ))}
       </dl>
-    </section>
+    </>
   );
 };
