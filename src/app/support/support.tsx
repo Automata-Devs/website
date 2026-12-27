@@ -13,7 +13,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
 import { usesHour12 } from "@/lib/clock";
 import { useMe } from "@/lib/live";
-import { projects, site } from "@/lib/site";
+import { site } from "@/lib/site";
 import type { IconName } from "@/lib/icons";
 
 type Line = { id: number; kind: string; text: string; at: number; mine: boolean; name?: string; picture?: string };
@@ -32,24 +32,28 @@ const GROUP = 7 * 60e3;
 const day = (at: number) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: usesHour12() });
 
-/** Answers taken from each project’s own page, plus the ways people usually get help. */
+/** General questions about Automata Devs. How to use one project is on that project’s page. */
 const articles: Article[] = [
-  ...projects.flatMap((project) => [
-    { id: `${project.slug}-start`, topic: project.slug, title: `How do I start with ${project.name}?`, answer: `${project.status} ${project.steps.join(" ")}`, href: `/projects/${project.slug}` },
-    { id: `${project.slug}-needs`, topic: project.slug, title: `What does ${project.name} need?`, answer: project.needs.join(". ") + ".", href: `/projects/${project.slug}` },
-    { id: `${project.slug}-bug`, topic: project.slug, title: `Where do I report a bug in ${project.name}?`, answer: `Open an issue on the project’s GitHub page, or tell us in the support chat. ${project.source}`, href: project.source },
-  ]),
-  { id: "chat", topic: "website", title: "How does the support chat work?", answer: "Sign in with Discord. You don’t have to be in our server. An AI answers first and can be wrong. Ask for a person if it doesn’t help. Never send a password or a code." },
-  { id: "appeal", topic: "website", title: "I was warned, timed out, kicked or banned", answer: "You can appeal that decision on the appeals page. You can sign in there even if you are no longer in the server.", href: "/appeals" },
+  { id: "who", topic: "about", title: "What is Automata Devs?", answer: "Automata Devs is a game and software development community. We make bots, plugins, mods and apps for the places people already play, build and talk.", href: "/about" },
+  { id: "projects", topic: "about", title: "Where can I find your projects?", answer: "They are listed on the projects page. Each project page says what it does, where it stands, and how to get it.", href: "/projects" },
+  { id: "code", topic: "about", title: "Where is the source code?", answer: "On GitHub. Each project page links to its own code, so you can read what it does before you use it.", href: site.github },
+  { id: "bug", topic: "about", title: "Where do I report a bug?", answer: "Open an issue on that project’s GitHub page, which is linked from the project page. You can also tell us in the support chat.", href: "/projects" },
+  { id: "chat", topic: "help", title: "How does the support chat work?", answer: "Sign in with Discord. You don’t have to be in our server. An AI answers first and can be wrong. Ask for a person if it doesn’t help. Never send a password or a code." },
+  { id: "discord", topic: "help", title: "Can I ask in Discord instead?", answer: "Yes. Join the server and ask there. The support chat on this page is for people who would rather not.", href: site.discord },
+  { id: "email", topic: "help", title: "How do I email you?", answer: `Write to ${site.email}.`, href: `mailto:${site.email}` },
+  { id: "join", topic: "community", title: "How do I join the Discord server?", answer: "Use the invite on the Join us page. On the server you can ask for help and talk to the people who make the projects.", href: "/join" },
+  { id: "staff", topic: "community", title: "How do I join the staff team?", answer: "Staff roles are volunteer and unpaid. You apply on the staff page, and you need to be in our Discord server.", href: "/staff" },
+  { id: "appeal", topic: "community", title: "I was warned, timed out, kicked or banned", answer: "You can appeal that decision on the appeals page. You can sign in there even if you are no longer in the server.", href: "/appeals" },
+  { id: "account", topic: "website", title: "Do I need an account to use the website?", answer: "No. You can read every page without signing in. You sign in with Discord to use the support chat, apply for staff, appeal a decision, or save your settings." },
   { id: "status", topic: "website", title: "Is the website or the bot down?", answer: "The status page shows whether the website, the bot, Discord and the database are answering.", href: "/status" },
-  { id: "staff", topic: "community", title: "How do I join the staff team?", answer: "Staff roles are volunteer. Apply on the staff page if you are in our Discord server.", href: "/staff" },
-  { id: "discord", topic: "community", title: "Can I ask in Discord instead?", answer: "Yes. Join the server and ask there. The support chat on this page is for people who would rather not.", href: site.discord },
+  { id: "data", topic: "website", title: "How do I get a copy of my data, or have it deleted?", answer: "Email us or message a moderator in Discord. Say whether you want a copy, a correction or a deletion, and give your Discord username. The privacy policy explains what we store.", href: "/privacy" },
 ];
 
 const topics: { id: string; name: string; icon: IconName; about: string }[] = [
-  ...projects.map((project) => ({ id: project.slug, name: project.name, icon: project.slug, about: project.kind })),
-  { id: "website", name: "This website", icon: "home", about: "Signing in, appeals and status" },
-  { id: "community", name: "The community", icon: "people", about: "Discord and the staff team" },
+  { id: "about", name: "Automata Devs", icon: "people", about: "Who we are, our projects and our code" },
+  { id: "help", name: "Getting help", icon: "question", about: "The chat, Discord and email" },
+  { id: "community", name: "The community", icon: "discord", about: "The server, staff and appeals" },
+  { id: "website", name: "This website", icon: "home", about: "Signing in, status and your data" },
 ];
 
 const matches = (article: Article, query: string) => {
@@ -79,7 +83,8 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
   const search = useId();
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string>();
-  const found = articles.filter((article) => (!topic || article.topic === topic) && matches(article, query));
+  // A search looks through every question. A topic only narrows the list while the search is empty.
+  const found = articles.filter((article) => (query || !topic || article.topic === topic) && matches(article, query));
   const start = signedIn ? "#chat" : "/login?to=/support%23chat";
 
   return (
@@ -90,7 +95,7 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
         <label className="rise relative mx-auto mt-8 block max-w-2xl [--i:3]">
           <span className="sr-only">Search support</span>
           <Icon name="search" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2" />
-          <input id={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a project or a question" className={`${box} py-4 pl-12 text-left`} />
+          <input id={search} value={query} onChange={(e) => { setQuery(e.target.value); if (e.target.value) setTopic(undefined); }} placeholder="Search the questions" className={`${box} py-4 pl-12 text-left`} />
         </label>
         {problem && signInProblems[problem] && <p className="mt-4 font-bold">{signInProblems[problem]}</p>}
       </section>
@@ -127,7 +132,7 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
                 </Accordion.Header>
                 <Accordion.Panel className="h-(--accordion-panel-height) overflow-hidden transition-[height] duration-350 ease-glide data-ending-style:h-0 data-starting-style:h-0">
                   <p className="max-w-[68ch] pb-5 text-muted-foreground">{article.answer}</p>
-                  {article.href && <p className="pb-5">{article.href.startsWith("http") ? <a href={article.href} className="underline underline-offset-4">Read more</a> : <Link href={article.href} className="underline underline-offset-4">Read more</Link>}</p>}
+                  {article.href && <p className="pb-5">{article.href.startsWith("/") ? <Link href={article.href} className="underline underline-offset-4">Read more</Link> : <a href={article.href} className="underline underline-offset-4">Read more</a>}</p>}
                 </Accordion.Panel>
               </Accordion.Item>
             ))}
