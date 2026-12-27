@@ -274,17 +274,26 @@ async function mentionable(request, env) {
 
 const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('bot'));
 
-// The public status page. Answering at all means the website is up; the database is what its forms and dashboard need.
+// The public status page. Answering at all means the pages load; the database is what its forms and dashboard need.
 async function health(env) {
-  const [bot, database] = await Promise.allSettled([
+  const started = Date.now();
+  const [bot, database, discord, site] = await Promise.allSettled([
     presence(env).fetch('https://presence/status').then((res) => res.json()),
     env.DB.prepare('SELECT 1').first(),
+    fetch('https://discord.com/api/v10/gateway', { signal: AbortSignal.timeout(4000) }).then((res) => { if (!res.ok) throw new Error(String(res.status)); }),
+    readSite(env),
   ]);
   if (bot.status === 'rejected') console.error('status: bot', bot.reason);
   if (database.status === 'rejected') console.error('status: database', database.reason);
+  if (discord.status === 'rejected') console.error('status: discord', discord.reason);
+  const applications = database.status === 'fulfilled' && site.status === 'fulfilled' ? site.value.applications : null;
   return Response.json({
     website: database.status === 'fulfilled',
-    bot: bot.status === 'fulfilled' ? bot.value : { online: false, since: null },
+    database: database.status === 'fulfilled',
+    discord: discord.status === 'fulfilled',
+    bot: bot.status === 'fulfilled' ? bot.value : { online: false, since: null, closed: null },
+    applications: applications && { on: applications.on, closed: applications.closed },
+    took: Date.now() - started,
     checked: new Date().toISOString(),
   }, { headers: { 'cache-control': 'public, max-age=30' } });
 }
