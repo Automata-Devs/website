@@ -17,6 +17,46 @@ export type Question = {
 /** Discord shows up to 1024 characters per answer and 6000 per application. */
 export const maxAnswer = 1000;
 
+/** Questions every role answers, around the questions for that role. */
+const shared: Question[] = [
+  { id: "staff", ask: "Have you been staff on a Discord server before?", short: "Staff experience", hint: "Tell us about it.", optional: true },
+  { id: "more", ask: "Anything else we should know?", short: "Anything else", optional: true },
+];
+
+/** The questions for one role. Each role asks about its own work, and not every answer is written text. */
+const byRole = {
+  Moderator: [
+    { id: "known", ask: "How well do you know our server rules?", short: "Knows the rules", options: ["I know them well", "I know most of them", "I still need to read them"] },
+    { id: "argument", ask: "Two members are arguing in chat and it is getting personal. What do you do?", short: "Two members are arguing. What do they do?" },
+    { id: "report", ask: "A member reports a message that insults someone. What do you do first?", short: "A reported insult. What do they do first?" },
+    { id: "friend", ask: "A friend of yours breaks a server rule. What do you do?", short: "A friend breaks a rule. What do they do?" },
+  ],
+  "Community Manager": [
+    { id: "welcome", ask: "A new member joins and says nothing. How do you welcome them?", short: "A new member says nothing. How do they welcome them?" },
+    { id: "quiet", ask: "Someone says the chats feel quiet. What do you do?", short: "The chats feel quiet. What do they do?" },
+    { id: "feedback", ask: "A member tells you something they dislike about the server. What do you pass on to the team?", short: "What they pass on from a member" },
+    { id: "present", ask: "When are you usually in the chats?", short: "Usually in the chats", options: ["Mornings", "Afternoons", "Evenings", "It changes"] },
+  ],
+  "Event Host": [
+    { id: "idea", ask: "Suggest one event for this community, and how members would join.", short: "An event they suggest" },
+    { id: "empty", ask: "An event you planned has almost no sign-ups the day before. What do you do?", short: "Almost no sign-ups. What do they do?" },
+    { id: "hosted", ask: "Have you hosted an event before?", short: "Hosted before", hint: "Tell us about it.", optional: true },
+    { id: "when", ask: "When can you host?", short: "When they can host", options: ["Weekdays", "Weekends", "Both"] },
+  ],
+  "Content Manager": [
+    { id: "make", ask: "What can you make?", short: "What they can make", options: ["Writing", "Images", "Short videos", "More than one of these"] },
+    { id: "example", ask: "Show or describe something you wrote or designed.", short: "An example of their work", hint: "A link is fine. Leave out anything you may not share." },
+    { id: "share", ask: "A member asks you to share their project. What do you check first?", short: "What they check before sharing" },
+    { id: "platform", ask: "Which platform do you know best?", short: "Platform they know best", options: ["Instagram", "X", "YouTube", "Discord", "Another one"] },
+  ],
+  "Partnership Manager": [
+    { id: "fit", ask: "What makes a server or project a good partner for us?", short: "What makes a good partner" },
+    { id: "first", ask: "Write the first message you would send to another community.", short: "Their first message to a partner" },
+    { id: "promise", ask: "A partner asks you to promise something before the team has agreed. What do you do?", short: "A promise before the team agrees. What do they do?" },
+    { id: "before", ask: "Have you arranged a partnership or collaboration before?", short: "Partnership experience", hint: "Tell us about it.", optional: true },
+  ],
+} satisfies Record<(typeof roles)[number]["name"], Question[]>;
+
 /** The staff application form. The page shows these and worker/index.js checks the answers. */
 export const questions = {
   you: [
@@ -33,14 +73,20 @@ export const questions = {
   role: [
     { id: "role", ask: "Which role do you want to apply for?", short: "Role", options: roles.map((r) => r.name) },
   ],
-  experience: [
-    { id: "staff", ask: "Have you been staff on a Discord server before?", short: "Staff experience", hint: "Tell us about it.", optional: true },
-    { id: "why", ask: "Why do you want to join the Automata Devs staff team?", short: "Why they want to join" },
-    { id: "argument", ask: "Two members are arguing in chat and it is getting personal. What do you do?", short: "Two members are arguing. What do they do?" },
-    { id: "dev", ask: "What experience do you have with game or software development?", short: "Dev experience", hint: "None is fine.", optional: true },
-    { id: "more", ask: "Anything else we should know?", short: "Anything else", optional: true },
-  ],
-} satisfies Record<string, Question[]>;
+  byRole,
+  shared,
+};
+
+/** The questions for the role they chose. Empty until they choose one. */
+export function roleQuestions(role: string): Question[] {
+  const own = byRole[role as keyof typeof byRole];
+  if (!own) return [];
+  return [
+    { id: "why", ask: `Why do you want the ${role} role?`, short: "Why they want this role" },
+    ...own,
+    ...shared,
+  ];
+}
 
 export const agreements = [
   { id: "unpaid", text: "I understand this is a volunteer role and is not paid." },
@@ -58,19 +104,21 @@ export const terms = [
   "We use your answers and files only to review your application. The privacy policy says who can see them, and how to get a copy or have them deleted.",
 ];
 
-const asked: Question[] = [...questions.role, ...questions.you, ...questions.experience];
-
 /** The answers for the staff channel, or null when the form page can't have sent them. */
 export function readAnswers(sent: unknown): { role: string; fields: { name: string; value: string }[] } | null {
   const answers = Object(sent) as Record<string, unknown>;
+  const role = String(answers.role ?? "");
+  const own = roleQuestions(role);
+  if (!own.length) return null;
   const fields = [];
+  const asked: Question[] = [...questions.role, ...questions.you, ...own];
   for (const { id, short, optional, options, only } of asked) {
     const value = String(answers[id] ?? "").trim();
     if (!value && optional) continue;
     if (!value || value.length > maxAnswer || (options && !options.includes(value)) || (only && value !== only)) return null;
     if (short) fields.push({ name: short, value });
   }
-  return agreements.every(({ id }) => answers[id]) ? { role: String(answers.role), fields } : null;
+  return agreements.every(({ id }) => answers[id]) ? { role, fields } : null;
 }
 
 /** What someone can add at the end. The size is for all files together: Discord takes 10 MB per file. */

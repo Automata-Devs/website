@@ -37,7 +37,7 @@ export const problems: Record<string, string> = {
 const steps: Row[] = [
   { icon: "discord", title: "Sign in", text: "Use your Discord account. We only read your username, your user ID and your membership in our server. We can’t post or see your messages." },
   { icon: "shield", title: "Quick check", text: <>Staff applications are open to members of our Discord server. If you’re not in it yet, <SiteLink to="discord" className={text}>join first</SiteLink>.</> },
-  { icon: "apply", title: "The form", text: "Choose a role and tell us about yourself. It takes about 5 minutes, and you can apply for one role at a time." },
+  { icon: "apply", title: "The form", text: "Choose a role and answer the questions for that role. It takes about 5 minutes, and you can apply for one role at a time." },
   { icon: "messages", title: "Your answer", text: "Our bot messages you when there’s a decision. Keep direct messages from server members turned on so it can reach you. If it’s a no, you can improve your answers and apply again." },
 ];
 
