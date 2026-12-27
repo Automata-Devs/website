@@ -1,6 +1,7 @@
 "use client";
 
 import { Accordion } from "@base-ui/react/accordion";
+import { Tabs } from "@base-ui/react/tabs";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { problems } from "@/app/staff/staff-status";
@@ -13,7 +14,7 @@ import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Opening } from "@/components/opening";
 import { TalkRoom } from "@/components/talks";
 import { SignInNote } from "@/components/privacy-note";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
 import { all, panels, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
 import { follow } from "@/lib/follow";
@@ -33,7 +34,7 @@ import { ApplicationsPage, MembersPage } from "./people";
 import { SaveBar } from "@/components/save-bar";
 import { channelsOf, Select, Setting } from "./setting";
 
-type View = "overview" | "my-leave" | "talks" | Area;
+type View = "overview" | "my-leave" | "talks" | "settings" | Area;
 const views: Record<View, { label: string; icon: IconName; about: string }> = {
   overview: { label: "Overview", icon: "shield", about: "What needs you, how the server is doing, and what staff changed." },
   talks: { label: "Chats", icon: "messages", about: "People who wrote to you on the website. Only you and they can read a chat, and it is not sent to Discord." },
@@ -45,13 +46,15 @@ const views: Record<View, { label: string; icon: IconName; about: string }> = {
   messages: { label: "Messages", icon: "messages", about: "Post in the server as the bot." },
   analytics: { label: "Analytics", icon: "poll", about: "How the website and the server are growing." },
   audit: { label: "Audit log", icon: "search", about: "What staff did on the dashboard and with the bot. Entries stay for 90 days." },
-  website: { label: "Website", icon: "style", about: "The words, links and projects on the website." },
+  settings: { label: "Settings", icon: "style", about: "The website, the staff application, the bot, the Discord server and who can open what here." },
+  website: { label: "Website", icon: "style", about: "The words, links and projects on the website, and the staff application." },
   bot: { label: "Bot", icon: "bot", about: "What the bot does in the server." },
   server: { label: "Server", icon: "discord", about: "The settings of the Discord server itself." },
   access: { label: "Access", icon: "lock", about: "Which roles can open what here." },
 };
 
 const settings: View[] = ["website", "bot", "server", "access"];
+const isSettings = (view: View) => view === "settings" || settings.includes(view);
 
 /** Links to the sections. For menu.tsx they are normal links, because Next's don’t announce a new #hash. */
 const Sections = ({ views: shown, current }: { views: View[]; current?: View }) => shown.map((v) => <MenuLink key={v} plain href={`#${v}`} icon={views[v].icon} here={v === current}>{views[v].label}</MenuLink>);
@@ -62,8 +65,8 @@ const Name = () => <p className="flex min-h-11 items-center gap-3 font-bold"><Lo
 function Shell({ name, shown = [], view, children }: { name?: string; shown?: View[]; view?: View; children: React.ReactNode }) {
   const links = (
     <>
-      <MenuGroup title="Community"><Sections views={shown.filter((v) => !settings.includes(v))} current={view} /></MenuGroup>
-      {shown.some((v) => settings.includes(v)) && <MenuGroup title="Settings"><Sections views={shown.filter((v) => settings.includes(v))} current={view} /></MenuGroup>}
+      {/* Settings is one entry, at the end of the Community list. Its parts are tabs on the page. */}
+      <MenuGroup title="Community"><Sections views={[...shown.filter((v) => !isSettings(v)), ...shown.filter(isSettings)]} current={view && isSettings(view) ? "settings" : view} /></MenuGroup>
       <MenuGroup title={name && `Signed in as ${name}`}>
         {/* Both load a page, so the browser asks first when a message wasn’t posted yet. */}
         <MenuLink plain href="/" icon="home">Back to the website</MenuLink>
@@ -183,15 +186,21 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   const [message, setMessage] = useState(blank);
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
   // Staff who can open nothing else still find their own leave here.
-  const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), "talks", ...(data.staff ? ["my-leave" as const] : []), ...data.areas];
+  const shown: View[] = [...(data.areas.length ? ["overview" as const] : []), "talks", ...(data.staff ? ["my-leave" as const] : []), ...data.areas.filter((a) => !settings.includes(a)), ...(data.areas.some((a) => settings.includes(a)) ? ["settings" as const] : [])];
   // #chat=<application> is the chat with an applicant. #with=<user> is a chat from the website.
   const chat = hash.startsWith("chat=") && shown.includes("applications") ? decodeURIComponent(hash.slice(5)) : null;
   const withId = /^with=\d{17,20}$/.test(hash) ? hash.slice(5) : null;
   const me = useMe();
   const remembered = typeof localStorage === "undefined" ? "" : localStorage.getItem("dashboard-view") ?? "";
   const start = me.start === "last" ? remembered : me.start ?? "";
-  const view = chat ? "applications" : withId ? "talks" : shown.find((v) => v === hash) ?? shown.find((v) => v === start) ?? shown[0];
-  useEffect(() => { if (me.start === "last" && !chat && !withId) localStorage.setItem("dashboard-view", view); }, [me.start, chat, withId, view]);
+  // An old link to one settings part, such as #bot, still opens it.
+  const asked: View | undefined = settings.includes(hash as View) ? hash as View : shown.find((v) => v === hash);
+  const view = chat ? "applications" : withId ? "talks" : asked ?? shown.find((v) => v === start) ?? shown[0];
+  const tabs = settings.filter((v) => data.areas.includes(v as Area));
+  const [picked, setPicked] = useState<View>();
+  // An old link such as #bot opens that tab. After that, the tab last chosen.
+  const tab = settings.includes(hash as View) ? hash as View : picked && tabs.includes(picked) ? picked : tabs[0];
+  useEffect(() => { if (me.start === "last" && !chat && !withId) localStorage.setItem("dashboard-view", isSettings(view) ? "settings" : view); }, [me.start, chat, withId, view]);
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<React.ReactNode>();
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
@@ -275,13 +284,24 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
         : view === "analytics" ? <AnalyticsPage />
         : view === "audit" ? <AuditPage server={data.server} partOf={(area) => views[area].label} />
         : (
-          <form key={`${view}-form`} id="settings" onSubmit={save}>
-            {view === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
-            <Accordion.Root multiple defaultValue={view === "access" ? ["access"] : []} className="border-b-2 border-foreground">
-              {all.filter(({ area, id }) => area === view && data.values[id]).map((feature) => (
-                <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} />
+          <form id="settings" onSubmit={save}>
+            <Tabs.Root value={tab} onValueChange={(value) => setPicked(value as View)}>
+              <Tabs.List activateOnFocus aria-label="Settings" className="mb-6 flex flex-wrap gap-2">
+                {tabs.map((name) => <Tabs.Tab key={name} value={name} className={choiceVariants({ selected: tab === name })}>{views[name].label}</Tabs.Tab>)}
+              </Tabs.List>
+              {tabs.map((name) => (
+                <Tabs.Panel key={name} value={name} keepMounted className="outline-none">
+                  <p className="mb-6 text-muted-foreground">{views[name].about}</p>
+                  {name === "server" && data.serverError && <p className="prose mb-6 flex items-start gap-2 font-bold"><Icon name="error" /><span>{data.serverError}</span></p>}
+                  {/* Every tab stays in the page, so a change on one tab is still saved from another. */}
+                  <Accordion.Root multiple defaultValue={name === "access" ? ["access"] : []} className="border-b-2 border-foreground">
+                    {all.filter(({ area, id }) => area === name && data.values[id]).map((feature) => (
+                      <FeatureItem key={feature.id} feature={feature} data={data} draft={drafts[feature.id] ?? {}} onDraft={(draft) => setDrafts((drafts) => ({ ...drafts, [feature.id]: draft }))} />
+                    ))}
+                  </Accordion.Root>
+                </Tabs.Panel>
               ))}
-            </Accordion.Root>
+            </Tabs.Root>
           </form>
         )}
         </>}

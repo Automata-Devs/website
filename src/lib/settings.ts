@@ -35,8 +35,8 @@ export type Option = { value: string; label: string };
 
 export type Feature = {
   id: string;
-  /** "server" settings live in Discord itself, so they are read from and written to Discord. */
-  area: "bot" | "server";
+  /** "server" settings live in Discord itself, so they are read from and written to Discord. "website" is for what people use on the website. */
+  area: "bot" | "server" | "website";
   name: string;
   about: string;
   icon: IconName;
@@ -55,7 +55,7 @@ export const features = [
     ],
   },
   {
-    id: "applications", area: "bot", name: "Staff applications", about: "The application form on the website, the AI review, and the decisions in Discord.", icon: "apply",
+    id: "applications", area: "website", name: "Staff applications", about: "The application form on the website, the AI review, and the decisions in Discord.", icon: "apply",
     fields: [
       on(true),
       { id: "channel", type: "channel", label: "Staff channel", hint: "New applications are posted here. Keep it private: they hold personal answers.", required: true, default: "" },

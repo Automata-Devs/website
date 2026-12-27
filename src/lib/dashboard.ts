@@ -11,8 +11,8 @@ export type Area = AnyFeature["area"] | (typeof places)[number];
 export const access = {
   id: "access", area: "access", name: "Who gets in", about: "Administrators can always change everything.", icon: "lock",
   fields: [
-    { id: "website", type: "roles", label: "Website", hint: "These roles can change the website.", default: [] },
-    { id: "bot", type: "roles", label: "Bot", hint: "These roles can change what the bot does.", default: [] },
+    { id: "website", type: "roles", label: "Website", hint: "These roles can change the website, and the staff application form.", default: [] },
+    { id: "bot", type: "roles", label: "Bot", hint: "These roles can change what the bot does. The staff application form is under Website.", default: [] },
     { id: "server", type: "roles", label: "Server", hint: "These roles can change our Discord server through the bot.", default: [] },
     { id: "applications", type: "roles", label: "Applications", hint: "These roles can read staff applications, with the personal answers. Deciding also needs Manage Server in Discord.", default: [] },
     { id: "leave", type: "roles", label: "Leave", hint: "These roles can read leave requests of staff and decide on them, here and in Discord.", default: [] },
