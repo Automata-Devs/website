@@ -30,7 +30,7 @@ const groups: [string, Record<string, IconName>][] = [
   ['For everyone', { projects: 'code', links: 'link', faq: 'question', server: 'home', user: 'people', help: 'bot' }],
   ['Join in', { suggest: 'idea', poll: 'poll', rank: 'levels', leaderboard: 'trophy', roles: 'roles', remind: 'clock', reminders: 'pending', afk: 'clock' }],
   ['Moderation', { warn: 'error', timeout: 'clock', kick: 'logout', ban: 'blocked', unban: 'check', purge: 'trash', slowmode: 'pending', lock: 'lock', unlock: 'check', role: 'roles', cases: 'gavel', security: 'shield', lockdown: 'lock' }],
-  ['Staff', { announce: 'promote', giveaway: 'gift', fire: 'close', loa: 'event', panel: 'point', settings: 'style' }],
+  ['Staff', { announce: 'promote', giveaway: 'gift', fire: 'close', loa: 'event', panel: 'point', settings: 'settings' }],
 ];
 
 async function help(use: Use): Promise<Component> {
