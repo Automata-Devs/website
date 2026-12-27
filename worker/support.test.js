@@ -122,10 +122,13 @@ test('starting a session closes the chat that was open, and the new one is empty
   const started = await send(cookie, { do: 'start' });
   assert.equal(started.lines.length, 0);
   assert.equal(started.open, true);
-  assert.notEqual(started.chat, 1);
+  assert.equal(started.chat, null);
+  assert.deepEqual((await read(await pass('owner', 'dashboard'), '/dashboard/support')).chats, []);
+  answers = ['Sure'];
+  await send(cookie, { text: 'Something else' });
+  await finish();
   const again = await read(cookie);
-  assert.deepEqual(again.lines, []);
-  assert.equal(again.chat, started.chat);
+  assert.deepEqual([again.chat, again.lines.map((line) => line.text)], [2, ['Something else', 'Sure']]);
   const closed = env.db.prepare("SELECT status FROM support_chats WHERE id = 1").get();
   assert.equal(closed.status, 'closed');
   const note = env.db.prepare("SELECT text FROM support_lines WHERE chat_id = 1 AND kind = 'note'").get();
