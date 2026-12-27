@@ -145,7 +145,7 @@ function Form({ name }: { name: string }) {
   const [files, setFiles] = useState<File[]>([]);
   const [token, setToken] = useState<string>();
   const [tries, setTries] = useState(0);
-  const [checked, setChecked] = useState<{ page: number; missing: string[] }>();
+  const [checked, setChecked] = useState<{ page: number; missing: string[]; tried?: boolean }>();
   const missing = checked?.page === page ? checked.missing : [];
   const [chosenZone, setChosenZone] = useState(draft.zone ?? "");
   const form = useRef<HTMLFormElement>(null);
@@ -173,13 +173,17 @@ function Form({ name }: { name: string }) {
     sessionStorage.setItem(key, JSON.stringify(answers));
     setDraft(answers);
     setTooYoung(answers.age === "No");
-    if (missing.length) check(page);
+    // Only takes notes away. Questions someone has not reached yet stay without one.
+    if (missing.length) {
+      const open = new Set(unanswered(form.querySelector(`[data-page="${page}"]`)!).map(({ name }) => name));
+      setChecked((now) => now && { ...now, missing: now.missing.filter((name) => open.has(name)) });
+    }
   };
 
   // Our own notes stay on the page, the browser's messages show one at a time and go away.
   const check = (number: number) => {
     const fields = unanswered(form.current!.querySelector(`[data-page="${number}"]`)!);
-    setChecked({ page: number, missing: [...new Set(fields.map(({ name }) => name))] }); // A radio group has one field per choice.
+    setChecked({ page: number, missing: [...new Set(fields.map(({ name }) => name))], tried: true }); // A radio group has one field per choice.
     return fields;
   };
 
@@ -215,7 +219,7 @@ function Form({ name }: { name: string }) {
     <form ref={form} hidden={!page} noValidate onSubmit={send} onChange={(e) => save(e.currentTarget)} onBlur={(e) => {
       const field = e.target;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.name || field.disabled) return;
-      if (field.required && !field.checkValidity()) setChecked((now) => ({ page, missing: [...new Set([...(now?.page === page ? now.missing : []), field.name])] }));
+      if (field.required && !field.checkValidity()) setChecked((now) => ({ page, missing: [...new Set([...(now?.page === page ? now.missing : []), field.name])], tried: now?.page === page && now.tried }));
     }} className="grid grid-cols-1 gap-10 md:gap-14">
       <Progress page={page || 1} />
 
@@ -275,7 +279,7 @@ function Form({ name }: { name: string }) {
 
       <div>
         <p role="alert" className="prose mb-6 font-bold empty:hidden">
-          {problem && page === pages.length ? problems[problem] : missing.length > 0 && `${missing.length === 1 ? "One answer is" : `${missing.length} answers are`} still missing. Look for the notes on this page.`}
+          {problem && page === pages.length ? problems[problem] : checked?.tried && missing.length > 0 && `${missing.length === 1 ? "One answer is" : `${missing.length} answers are`} still missing. Look for the notes on this page.`}
         </p>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" size="lg" disabled={sending} onClick={() => go(page - 1)}>Back</Button>
