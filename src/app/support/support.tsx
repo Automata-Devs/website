@@ -1,18 +1,24 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- pictures are served by our own Worker */
 
+import { Accordion } from "@base-ui/react/accordion";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { problems as signInProblems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
-import { Opening } from "@/components/opening";
+import { SiteLink } from "@/components/live";
+import { Star } from "@/components/logo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
 import { usesHour12 } from "@/lib/clock";
 import { useMe } from "@/lib/live";
+import { projects, site } from "@/lib/site";
+import type { IconName } from "@/lib/icons";
 
 type Line = { id: number; kind: string; text: string; at: number; mine: boolean; name?: string; picture?: string };
 type Chat = { name: string | null; chat: number | null; open: boolean; person: boolean; staff: string | null; closed?: boolean; lines: Line[] };
+type Article = { id: string; topic: string; title: string; answer: string; href?: string };
 
 const problems: Record<string, string> = {
   text: "Write something, up to 1,000 characters.",
@@ -26,8 +32,124 @@ const GROUP = 7 * 60e3;
 const day = (at: number) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: usesHour12() });
 
-/** One support chat: the visitor, the assistant, and staff once they join. */
+/** Answers taken from each project’s own page, plus the ways people usually get help. */
+const articles: Article[] = [
+  ...projects.flatMap((project) => [
+    { id: `${project.slug}-start`, topic: project.slug, title: `How do I start with ${project.name}?`, answer: `${project.status} ${project.steps.join(" ")}`, href: `/projects/${project.slug}` },
+    { id: `${project.slug}-needs`, topic: project.slug, title: `What does ${project.name} need?`, answer: project.needs.join(". ") + ".", href: `/projects/${project.slug}` },
+    { id: `${project.slug}-bug`, topic: project.slug, title: `Where do I report a bug in ${project.name}?`, answer: `Open an issue on the project’s GitHub page, or tell us in the support chat. ${project.source}`, href: project.source },
+  ]),
+  { id: "chat", topic: "website", title: "How does the support chat work?", answer: "Sign in with Discord. You don’t have to be in our server. An AI answers first and can be wrong. Ask for a person if it doesn’t help. Never send a password or a code." },
+  { id: "appeal", topic: "website", title: "I was warned, timed out, kicked or banned", answer: "You can appeal that decision on the appeals page. You can sign in there even if you are no longer in the server.", href: "/appeals" },
+  { id: "status", topic: "website", title: "Is the website or the bot down?", answer: "The status page shows whether the website, the bot, Discord and the database are answering.", href: "/status" },
+  { id: "staff", topic: "community", title: "How do I join the staff team?", answer: "Staff roles are volunteer. Apply on the staff page if you are in our Discord server.", href: "/staff" },
+  { id: "discord", topic: "community", title: "Can I ask in Discord instead?", answer: "Yes. Join the server and ask there. The support chat on this page is for people who would rather not.", href: site.discord },
+];
+
+const topics: { id: string; name: string; icon: IconName; about: string }[] = [
+  ...projects.map((project) => ({ id: project.slug, name: project.name, icon: project.slug, about: project.kind })),
+  { id: "website", name: "This website", icon: "home", about: "Signing in, appeals and status" },
+  { id: "community", name: "The community", icon: "people", about: "Discord and the staff team" },
+];
+
+const matches = (article: Article, query: string) => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = `${article.title} ${article.answer} ${article.topic}`.toLowerCase();
+  return words.every((word) => hay.includes(word));
+};
+
+/** A help centre: search, topics, common questions, then a way to talk to us. The chat opens from here. */
 export function SupportPage() {
+  const me = useMe();
+  const problem = useSearchParams().get("problem");
+  const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    const sync = () => setChatOpen(location.hash === "#chat");
+    sync();
+    addEventListener("hashchange", sync);
+    return () => removeEventListener("hashchange", sync);
+  }, []);
+  if (chatOpen) return <SupportChat />;
+  return <HelpCentre signedIn={!!me.name} waiting={me.picture === undefined} problem={problem} />;
+}
+
+function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting: boolean; problem: string | null }) {
+  const search = useId();
+  const [query, setQuery] = useState("");
+  const [topic, setTopic] = useState<string>();
+  const found = articles.filter((article) => (!topic || article.topic === topic) && matches(article, query));
+  const start = signedIn ? "#chat" : "/login?to=/support";
+
+  return (
+    <div className="page sections">
+      <section className="text-center">
+        <h1 className="rise text-page">How can we help?</h1>
+        <p className="rise mx-auto mt-4 max-w-[42ch] font-sub text-item [--i:2]">Search the answers, pick a topic, or start a chat. An AI answers first, and staff join when it can’t help.</p>
+        <label className="rise relative mx-auto mt-8 block max-w-2xl [--i:3]">
+          <span className="sr-only">Search support</span>
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2" />
+          <input id={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a project or a question" className={`${box} py-4 pl-12 text-left`} />
+        </label>
+        {problem && signInProblems[problem] && <p className="mt-4 font-bold">{signInProblems[problem]}</p>}
+      </section>
+
+      <section>
+        <h2 className="text-section">Browse by topic</h2>
+        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {topics.map((item) => (
+            <li key={item.id}>
+              <button type="button" onClick={() => setTopic(topic === item.id ? undefined : item.id)} aria-pressed={topic === item.id}
+                className={`flex h-full w-full cursor-pointer items-start gap-4 rounded-panel border-2 p-5 text-left transition-[background-color,scale] duration-300 ease-glide hover:scale-102 active:scale-98 ${topic === item.id ? "border-foreground bg-foreground text-background" : "border-foreground bg-card"}`}>
+                <Icon name={item.icon} className="mt-0.5 size-8 shrink-0" />
+                <span>
+                  <span className="block font-bold">{item.name}</span>
+                  <span className={`mt-1 block text-base ${topic === item.id ? "text-background/80" : "text-muted-foreground"}`}>{item.about}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="text-section">{query || topic ? "Answers" : "Common questions"}</h2>
+        {found.length ? (
+          <Accordion.Root className="mt-6 border-b-2 border-foreground">
+            {found.map((article) => (
+              <Accordion.Item key={article.id} value={article.id} className="border-t-2 border-foreground">
+                <Accordion.Header>
+                  <Accordion.Trigger className="group flex w-full cursor-pointer items-center gap-4 py-5 text-left">
+                    <span className="min-w-0 flex-1 text-item">{article.title}</span>
+                    <Star className="size-6 shrink-0 transition-[rotate,scale] duration-350 ease-glide group-aria-expanded:scale-140 group-aria-expanded:rotate-90" />
+                  </Accordion.Trigger>
+                </Accordion.Header>
+                <Accordion.Panel className="h-(--accordion-panel-height) overflow-hidden transition-[height] duration-350 ease-glide data-ending-style:h-0 data-starting-style:h-0">
+                  <p className="max-w-[68ch] pb-5 text-muted-foreground">{article.answer}</p>
+                  {article.href && <p className="pb-5">{article.href.startsWith("http") ? <a href={article.href} className="underline underline-offset-4">Read more</a> : <Link href={article.href} className="underline underline-offset-4">Read more</Link>}</p>}
+                </Accordion.Panel>
+              </Accordion.Item>
+            ))}
+          </Accordion.Root>
+        ) : <p className="mt-6 text-muted-foreground">Nothing matches that. Try another word, or start a chat.</p>}
+      </section>
+
+      <section className="rounded-panel bg-card p-6 md:p-10">
+        <h2 className="text-section">Still need help?</h2>
+        <p className="mt-3 max-w-[52ch] text-muted-foreground">Start a chat on this page. You can also ask in Discord, or email us.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {waiting ? null : signedIn
+            ? <a href={start} className={buttonVariants({ size: "lg" })}><Icon name="messages" />Open the chat</a>
+            : <a href={start} className={buttonVariants({ size: "lg" })}><Icon name="discord" />Sign in to chat</a>}
+          <SiteLink to="discord" className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="discord" />Ask on Discord</SiteLink>
+          <a href={`mailto:${site.email}`} className={buttonVariants({ size: "lg", variant: "outline" })}><Icon name="mail" />Email us</a>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** One support chat: the visitor, the assistant, and staff once they join. */
+function SupportChat() {
   const me = useMe();
   const field = useId();
   const list = useRef<HTMLOListElement>(null);
@@ -82,22 +204,26 @@ export function SupportPage() {
     if ("text" in body) setText("");
   };
 
-  if (me.picture === undefined) {
-    return <div aria-busy="true" className="page sections"><Opening title={["Support"]} icon="question" text={<p>Help with our projects, on this website.</p>} /></div>;
-  }
+  if (me.picture === undefined) return <div aria-busy="true" className="page py-16"><p className="text-muted-foreground">Opening the chat…</p></div>;
   if (!me.name) {
     return (
       <div className="page sections">
-        <Opening title={["Support"]} icon="question" text={<><p>Sign in with Discord to ask about our projects. You don’t have to be in our server. An AI answers first, and someone from our staff joins if it can’t help.</p>{problemQuery && signInProblems[problemQuery] && <p className="font-bold">{signInProblems[problemQuery]}</p>}</>} actions={<a href="/login?to=/support" className={buttonVariants()}><Icon name="discord" />Log in with Discord</a>} />
+        <h1 className="text-page">Sign in to chat</h1>
+        <p className="mt-4 max-w-[42ch] font-sub text-item">Use Discord. You don’t have to be in our server.</p>
+        {problemQuery && signInProblems[problemQuery] && <p className="mt-4 font-bold">{signInProblems[problemQuery]}</p>}
+        <a href="/login?to=/support" className={`${buttonVariants()} mt-8`}><Icon name="discord" />Log in with Discord</a>
+        <p className="mt-6"><a href="/support" className="underline underline-offset-4">Back to support</a></p>
       </div>
     );
   }
 
   return (
     <div className="page flex h-[calc(100svh-4.5rem)] flex-col gap-3 py-4 md:h-[calc(100svh-5rem)] md:py-6">
-      <div className="shrink-0">
-        <h1 className="text-section">Support</h1>
-        <p className="mt-2 max-w-[52ch] text-muted-foreground">Ask about our projects. An AI answers first and can be wrong. Ask for a person if it doesn’t help. Never send a password or a code.</p>
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
+        <div>
+          <p><a href="/support" className="underline underline-offset-4">Back to support</a></p>
+          <h1 className="mt-1 text-section">Support chat</h1>
+        </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border-2 border-foreground bg-background">
         <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
