@@ -223,6 +223,11 @@
   transform-origin: center;
   animation: open-star 0.6s var(--ease-glide) 1s backwards;
 }
+/* Sonner centres its own loader on the message. Ours sits with the other icons, on the left. */
+[data-sonner-toast] .sonner-loader {
+  position: static;
+  transform: none;
+}
 /* The loading ring. It waits a moment, so a quick answer shows no flash of it. */
 @utility load {
   animation: load 0.3s 0.2s backwards;
