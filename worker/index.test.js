@@ -37,6 +37,7 @@ beforeEach(() => {
     if (path === '/users/@me') return Response.json(users[init.headers.authorization.split(' ')[1]]);
     const member = Object.values(users).find(({ id }) => path === `/guilds/g/members/${id}`);
     if (member) return member === users.outsider ? Response.json({}, { status: 404 }) : Response.json({ user: member });
+    if (path === '/gateway') return Response.json({ url: 'wss://gateway.discord.gg' });
     const form = init.body instanceof FormData;
     posts.push({ path, body: JSON.parse(form ? init.body.get('payload_json') : init.body), files: form ? [...init.body.entries()].filter(([name]) => name.startsWith('files[')).map(([, file]) => file) : [] });
     return Response.json({ id: 'message' });
@@ -255,16 +256,21 @@ test('every answer has the security headers, and another site cannot sign anyone
 });
 
 test('the status page says whether the bot is online and the website works', async () => {
-  env.PRESENCE = { idFromName: (name) => name, get: () => ({ fetch: async (to) => (new URL(to).pathname === '/status' ? Response.json({ online: true, since: 1 }) : new Response('OK')) }) };
+  env.PRESENCE = { idFromName: (name) => name, get: () => ({ fetch: async (to) => (new URL(to).pathname === '/status' ? Response.json({ online: true, since: 1, closed: null }) : new Response('OK')) }) };
   const up = await (await call('/status.json')).json();
   assert.equal(up.website, true);
-  assert.deepEqual(up.bot, { online: true, since: 1 });
+  assert.equal(up.database, true);
+  assert.equal(up.discord, true);
+  assert.equal(up.applications.on, true);
+  assert.equal(typeof up.took, 'number');
+  assert.deepEqual(up.bot, { online: true, since: 1, closed: null });
   env.PRESENCE = { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error('gone'); } }) };
   env.DB = { prepare: () => ({ first: async () => { throw new Error('gone'); } }) };
   mock.method(console, 'error', () => {});
   const down = await (await call('/status.json')).json();
   assert.equal(down.website, false);
-  assert.deepEqual(down.bot, { online: false, since: null });
+  assert.equal(down.database, false);
+  assert.deepEqual(down.bot, { online: false, since: null, closed: null });
 });
 
 test('a person saves their own settings, and a wrong one is refused', async () => {

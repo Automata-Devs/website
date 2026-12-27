@@ -67,9 +67,9 @@ export class Presence {
 
   /** For the public status page: online while a logged-in connection to Discord is open. */
   status() {
-    const { key, session, since } = this.state;
+    const { key, session, since, closed } = this.state;
     const online = Boolean(key && session && this.ctx.getWebSockets(key).length);
-    return { online, since: online ? since ?? null : null };
+    return { online, since: online ? since ?? null : null, closed: online ? null : closed ?? null };
   }
 
   /** Remembers when the bot came online, unless it was only away for a moment. */
