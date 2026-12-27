@@ -69,6 +69,8 @@ export function SupportPage() {
     addEventListener("hashchange", sync);
     return () => removeEventListener("hashchange", sync);
   }, []);
+  // The button to the chat is at the end of a long page, and the chat is a short one
+  useLayoutEffect(() => { if (chatOpen) scrollTo({ top: 0, behavior: "instant" }); }, [chatOpen]);
   if (chatOpen) return <SupportChat />;
   return <HelpCentre signedIn={!!me.name} waiting={me.picture === undefined} problem={problem} />;
 }
@@ -78,7 +80,7 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string>();
   const found = articles.filter((article) => (!topic || article.topic === topic) && matches(article, query));
-  const start = signedIn ? "#chat" : "/login?to=/support";
+  const start = signedIn ? "#chat" : "/login?to=/support%23chat";
 
   return (
     <div className="page sections">
@@ -211,7 +213,7 @@ function SupportChat() {
         <h1 className="text-page">Sign in to chat</h1>
         <p className="mt-4 max-w-[42ch] font-sub text-item">Use Discord. You don’t have to be in our server.</p>
         {problemQuery && signInProblems[problemQuery] && <p className="mt-4 font-bold">{signInProblems[problemQuery]}</p>}
-        <a href="/login?to=/support" className={`${buttonVariants()} mt-8`}><Icon name="discord" />Log in with Discord</a>
+        <a href="/login?to=/support%23chat" className={`${buttonVariants()} mt-8`}><Icon name="discord" />Log in with Discord</a>
         <p className="mt-6"><a href="/support" className="underline underline-offset-4">Back to support</a></p>
       </div>
     );
@@ -232,8 +234,8 @@ function SupportChat() {
             <p className="font-bold">{chat?.staff ? chat.staff : "Assistant"}</p>
             <p className="text-base text-muted-foreground">{chat?.closed ? "This chat is closed." : chat?.staff ? "Someone from our staff is here." : chat?.person ? "Staff have been asked to join." : "An AI answers first."}</p>
           </div>
-          {chat?.open && !chat.person && <Button type="button" variant="outline" disabled={sending} onClick={() => send({ do: "person" })}>Talk to a person</Button>}
-          {chat?.open && <Button type="button" variant="outline" disabled={sending} onClick={() => send({ do: "close" })}>Close</Button>}
+          {chat?.chat && chat.open && !chat.person && <Button type="button" variant="outline" disabled={sending} onClick={() => send({ do: "person" })}>Talk to a person</Button>}
+          {chat?.chat && chat.open && <Button type="button" variant="outline" disabled={sending} onClick={() => send({ do: "close" })}>Close</Button>}
         </div>
         <ol ref={list} className="min-h-0 grow overflow-y-auto py-4" aria-live="polite" aria-label="Messages">
           {chat && !lines.length && <li className="px-5 py-10 text-center text-muted-foreground">Write what you need help with.</li>}
