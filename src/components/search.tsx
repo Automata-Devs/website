@@ -41,7 +41,9 @@ export function Search() {
   const [live, setLive] = useState<Hit[]>([]);
   const staff = useDashboardOpen();
   const hits = useMemo(() => [...siteHits(staff), ...live], [staff, live]);
-  const found = find(query, hits);
+  const matches = find(query, hits);
+  // A long list stays scannable. The count still says how many matched.
+  const found = matches.slice(0, 20);
   const open = () => {
     setQuery("");
     panel.current?.showModal();
@@ -107,7 +109,7 @@ export function Search() {
           </form>
           <nav id="search-results" aria-label="Search results" aria-live="polite" className="grid gap-5">
             {found.length ? (
-              <MenuGroup title={query.trim() ? `${found.length} ${found.length === 1 ? "result" : "results"}` : "Pages"}>
+              <MenuGroup title={query.trim() ? (matches.length > found.length ? `${found.length} of ${matches.length} results` : `${matches.length} ${matches.length === 1 ? "result" : "results"}`) : "Pages"}>
                 {found.map((hit) => {
                   const note = query.trim() ? snippet(hit, query) : "";
                   return (

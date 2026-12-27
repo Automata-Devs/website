@@ -61,7 +61,12 @@ export function AuditPage({ server, partOf }: { server: Server; partOf: (area: A
             </li>
           ))}
         </Glide>
-      ) : <p>{name || area ? "Nothing here for this choice." : "Nothing has been done here in the last 90 days."}</p>}
+      ) : (
+        <div className="grid justify-items-start gap-4">
+          <p>{name || area ? "Nothing here for this choice." : "Nothing has been done here in the last 90 days."}</p>
+          {(name || area) && <Button variant="outline" onClick={() => show({ page: 0, name: "", area: "" })}>Show everything</Button>}
+        </div>
+      )}
       {(page > 0 || more) && (
         <div className="flex gap-3">
           <Button variant="outline" disabled={!page} onClick={() => show({ page: page - 1, name, area })}>Newer</Button>

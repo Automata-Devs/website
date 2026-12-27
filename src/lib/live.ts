@@ -50,7 +50,42 @@ export const useMe = () => useSyncExternalStore(access.subscribe, access.get, ac
 export const noteMe = (patch: Partial<Me>) => access.patch(patch);
 export const useDashboardOpen = () => useMe().open;
 
-/** Staff on the About page, grouped by role. Empty until the Worker answers, and when Discord can't. `v=7` skips a copy the browser kept from before ratings and every staff role were shown. */
+/** Staff on the About page, grouped by role. `v=7` skips a copy the browser kept from before ratings and every staff role were shown. */
 export type Group = { role: string; people: { id: string; name: string; username: string; picture: string; roles?: string[]; pronouns?: string; messages?: true; rating?: number; ratings?: number }[] };
-const team = ask<Group[]>("/team.json?v=7", [], { fresh: true, always: true });
-export const useTeam = () => useSyncExternalStore(team.subscribe, team.get, team.first);
+/** Loading until the Worker answers. A failed answer stays failed, so it is not shown as an empty team. */
+export type TeamState = { state: "loading" | "ready" | "failed"; groups: Group[] };
+const teamStart: TeamState = { state: "loading", groups: [] };
+let teamNow = teamStart;
+let teamAsked = false;
+const teamListeners = new Set<() => void>();
+const tellTeam = () => teamListeners.forEach((tell) => tell());
+function loadTeam() {
+  fetch("/team.json?v=7", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+    .then((res) => (res.ok ? (res.json() as Promise<Group[]>) : Promise.reject()))
+    .then((groups) => {
+      teamNow = { state: "ready", groups };
+      tellTeam();
+    })
+    .catch(() => {
+      teamNow = { state: "failed", groups: [] };
+      tellTeam();
+    });
+}
+/** Ask again after the team list failed. */
+export function reloadTeam() {
+  teamNow = teamStart;
+  tellTeam();
+  loadTeam();
+}
+export const useTeamState = () => useSyncExternalStore((listener) => {
+  teamListeners.add(listener);
+  if (!teamAsked) {
+    teamAsked = true;
+    loadTeam();
+  }
+  return () => {
+    teamListeners.delete(listener);
+    // The next visit asks again, so a role someone lost does not stay on the page.
+    if (!teamListeners.size) teamAsked = false;
+  };
+}, () => teamNow, () => teamStart);

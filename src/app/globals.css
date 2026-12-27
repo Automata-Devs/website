@@ -70,6 +70,8 @@
   }
   html {
     scroll-padding-top: 6rem;
+    /* The Chat button sits in the corner. */
+    scroll-padding-bottom: 5.5rem;
     /* A field that gets the focus must not end up behind the bar for unsaved changes. */
     &:has(.save-bar) {
       scroll-padding-bottom: 9rem;

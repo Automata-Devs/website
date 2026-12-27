@@ -6,7 +6,6 @@ import { Contributors } from "@/components/contributors";
 import { Rows, type Row } from "@/components/rows";
 import { Team } from "@/components/team";
 import { Star } from "@/components/logo";
-import { useTeam } from "@/lib/live";
 
 export const habits: Row[] = [
   { icon: "code", title: "The code is there to read", text: "Every project page links to its code on GitHub. You can check what a project does before you use it." },
@@ -38,7 +37,6 @@ const parts = ["work", "team", "contributors"];
 
 /** How we work, the team and the contributors. Each part opens on its own, and the team starts open. */
 export function AboutSections() {
-  const team = useTeam();
   const [open, setOpen] = useState(["team"]);
   // A search result can point at one part. Open it.
   useEffect(() => {
@@ -60,11 +58,9 @@ export function AboutSections() {
       <Fold findable value="work" title="How we work" about="How the projects are shared, and how your data is handled.">
         <Rows items={habits} />
       </Fold>
-      {team.length > 0 && (
-        <Fold value="team" title="The team" about="Who runs the server and the projects.">
-          <Team />
-        </Fold>
-      )}
+      <Fold value="team" title="The team" about="Who runs the server and the projects.">
+        <Team />
+      </Fold>
       <Fold value="contributors" title="Contributors" about="People who have committed to our public repositories.">
         <Contributors />
       </Fold>

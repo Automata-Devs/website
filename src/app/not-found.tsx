@@ -11,7 +11,7 @@ export default function NotFound() {
       <Opening
         title={["Nothing", "here"]}
         icon="missing"
-        text={<p>This page does not exist. The link may be old or mistyped.</p>}
+        text={<p>This page does not exist. The link may be old or mistyped. You can also search the website, or ask on the <Link href="/support" className="underline underline-offset-4">support page</Link>.</p>}
         actions={<Link href="/" className={buttonVariants({ size: "lg" })}>Go to the home page</Link>}
       />
     </div>

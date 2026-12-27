@@ -93,7 +93,7 @@ export function find(query: string, hits: Hit[]) {
     const title = plain(hit.title);
     return asked.every((word) => title.includes(word)) ? 2 : asked.every((word) => `${title} ${plain(hit.words)} ${plain(hit.where ?? "")}`.includes(word)) ? 1 : 0;
   };
-  return hits.map((hit) => ({ hit, rank: rank(hit) })).filter((row) => row.rank).sort((a, b) => b.rank - a.rank || a.hit.title.localeCompare(b.hit.title)).slice(0, 20).map((row) => row.hit);
+  return hits.map((hit) => ({ hit, rank: rank(hit) })).filter((row) => row.rank).sort((a, b) => b.rank - a.rank || a.hit.title.localeCompare(b.hit.title)).map((row) => row.hit);
 }
 
 /** Where a result lives, and a piece of the text when the title itself did not match. */

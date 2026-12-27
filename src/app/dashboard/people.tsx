@@ -183,7 +183,7 @@ export function ApplicationsPage({ server }: { server: Server }) {
   const { data, error, of, reload } = useAnswer<Applications>(`/dashboard/applications?page=${page}`);
   if (!data) return <Waiting error={error} />;
   const { applications, more, can, give } = data;
-  if (!applications.length && !page) return <p>There are no applications.</p>;
+  if (!applications.length && !page) return <p>There are no applications. New ones show up here when someone applies.</p>;
   const found = new Map(scans.map((scan) => [scan.id, scan]));
   return (
     <section className="grid grid-cols-1 gap-6">
@@ -367,7 +367,7 @@ function BanById({ done }: { done: () => void }) {
   );
 }
 
-function BannedList({ can, typed, changed }: { can: Can; typed: string; changed: () => void }) {
+function BannedList({ can, typed, query, changed, onClear }: { can: Can; typed: string; query: string; changed: () => void; onClear: () => void }) {
   const { data, error, reload } = useAnswer<Bans>("/dashboard/members?banned");
   if (!data) return <Waiting error={error} />;
   const found = data.bans.filter((b) => matches(b, typed));
@@ -384,7 +384,12 @@ function BannedList({ can, typed, changed }: { can: Can; typed: string; changed:
             </Item>
           ))}</Glide>
         </Accordion.Root>
-      ) : <p className="flex items-center gap-2"><Icon name="missing" />{typed ? "Nobody found." : "Nobody is banned."}</p>}
+      ) : (
+        <div className="grid justify-items-start gap-4">
+          <p className="flex items-center gap-2"><Icon name="missing" />{typed ? <>Nobody found for “{query}”.</> : "Nobody is banned."}</p>
+          {typed && <Button variant="outline" onClick={onClear}>Clear the search</Button>}
+        </div>
+      )}
     </>
   );
 }
@@ -420,7 +425,7 @@ export function MembersPage({ server }: { server: Server }) {
           ))}
         </div>
       </div>
-      {view === "Banned" ? <BannedList can={can} typed={typed} changed={reload} /> : found.length ? (
+      {view === "Banned" ? <BannedList can={can} typed={typed} query={search.trim()} changed={reload} onClear={() => setSearch("")} /> : found.length ? (
         <Accordion.Root multiple className="border-b">
           <Glide of={`${view} ${length} ${typed}`}>{found.slice(0, length).map((m) => (
             <Item key={m.id} value={m.id} title={m.name} side={m.bot ? "Bot" : m.staff ? "Staff" : undefined}
@@ -429,7 +434,12 @@ export function MembersPage({ server }: { server: Server }) {
             </Item>
           ))}</Glide>
         </Accordion.Root>
-      ) : <p className="flex items-center gap-2"><Icon name="missing" />{view === "Staff" && !typed ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>}
+      ) : (
+        <div className="grid justify-items-start gap-4">
+          <p className="flex items-center gap-2"><Icon name="missing" />{typed ? <>Nobody found for “{search.trim()}”.</> : view === "Staff" ? "No staff yet. Choose the staff roles under Access." : "Nobody found."}</p>
+          {typed && <Button variant="outline" onClick={() => setSearch("")}>Clear the search</Button>}
+        </div>
+      )}
       {view !== "Banned" && found.length > length && <div><Button variant="outline" onClick={() => setLength(length + STEP)}>Show more</Button></div>}
     </section>
   );
