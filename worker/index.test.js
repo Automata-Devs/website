@@ -16,7 +16,7 @@ const filled = (role, extra = {}) => ({
   ...extra,
 });
 const answers = filled(questions.role[0].options[0]);
-let env, posts;
+let env, posts, silent;
 
 beforeEach(() => {
   const { PRESENCE, db, DB } = database();
@@ -26,7 +26,7 @@ beforeEach(() => {
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
     ASSETS: { fetch: async () => new Response('404 page', { headers: { 'content-security-policy': 'page' } }) },
   };
-  posts = [];
+  posts = []; silent = 'nothing';
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const path = new URL(input).pathname.replace('/api/v10', '');
     if (path === '/turnstile/v0/siteverify') {
@@ -39,8 +39,9 @@ beforeEach(() => {
     if (member) return member === users.outsider ? Response.json({}, { status: 404 }) : Response.json({ user: member });
     if (path === '/gateway') return Response.json({ url: 'wss://gateway.discord.gg' });
     if (path.endsWith('/contributors')) {
+      if (path.includes(silent)) return new Response('', { status: 403 });
       const repo = path.split('/').at(-2);
-      return Response.json(repo === 'website' ? [{ login: 'ann', html_url: 'https://github.com/ann', avatar_url: 'https://avatars.githubusercontent.com/u/1', contributions: 2, type: 'User' }, { login: 'bot', html_url: 'https://github.com/bot', avatar_url: 'https://avatars.githubusercontent.com/u/2', contributions: 9, type: 'Bot' }] : [{ login: 'ann', html_url: 'https://github.com/ann', avatar_url: 'https://avatars.githubusercontent.com/u/1', contributions: 3, type: 'User' }]);
+      return Response.json(repo === 'website' ? [{ login: 'ann', html_url: 'https://github.com/ann', avatar_url: 'https://avatars.githubusercontent.com/u/1', contributions: 2, type: 'User' }, { login: 'bot', html_url: 'https://github.com/bot', avatar_url: 'https://avatars.githubusercontent.com/u/2', contributions: 9, type: 'Bot' }, { login: 'cursoragent', html_url: 'https://github.com/cursoragent', avatar_url: '', contributions: 1, type: 'User' }] : [{ login: 'ann', html_url: 'https://github.com/ann', avatar_url: 'https://avatars.githubusercontent.com/u/1', contributions: 3, type: 'User' }]);
     }
     const form = init.body instanceof FormData;
     posts.push({ path, body: JSON.parse(form ? init.body.get('payload_json') : init.body), files: form ? [...init.body.entries()].filter(([name]) => name.startsWith('files[')).map(([, file]) => file) : [] });
@@ -278,9 +279,17 @@ test('the status page says whether the bot is online and the website works', asy
 });
 
 test('the About page lists people who committed, and leaves bots out', async () => {
-  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+  let kept = 0;
+  globalThis.caches = { default: { match: async () => undefined, put: async () => { kept++; } } };
   const people = await (await call('/contributors.json')).json();
   assert.deepEqual(people, [{ login: 'ann', url: 'https://github.com/ann', contributions: 3 * 4 + 2, projects: ['Team Chat', 'Keykeep', 'Cogwright', 'Refract', 'Website'] }]);
+  assert.equal(kept, 1);
+  // GitHub says no for one of them: that list is not kept for a day
+  silent = 'refract';
+  const partial = await call('/contributors.json');
+  assert.equal(partial.headers.get('cache-control'), 'public, max-age=300');
+  assert.equal((await partial.json())[0].contributions, 3 * 3 + 2);
+  assert.equal(kept, 1);
 });
 
 test('a person saves their own settings, and a wrong one is refused', async () => {
