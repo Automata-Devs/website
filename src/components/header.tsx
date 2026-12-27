@@ -13,15 +13,16 @@ const accountRow =
   "group flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-card px-4 font-bold outline-none transition-[background-color,scale] duration-300 ease-glide data-highlighted:bg-border active:scale-97 active:duration-100";
 
 /** The Discord picture in the header. It opens this small menu, not the site menu. */
-function Account({ name, picture, back }: { name: string | null; picture: string; back: string }) {
+function Account({ name, picture, back, named }: { name: string | null; picture: string; back: string; named: boolean }) {
   return (
     <AccountMenu.Root>
       <AccountMenu.Trigger
         aria-label={name ? `Logged in as ${name}` : "Account"}
-        className="size-11 shrink-0 cursor-pointer overflow-hidden rounded-full bg-card transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97 data-popup-open:scale-110"
+        className={`flex h-11 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-full bg-card transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97 data-popup-open:scale-110 ${named && name ? "pr-4" : "size-11"}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
-        <img src={picture} alt="" width={44} height={44} className="size-full object-cover" />
+        <img src={picture} alt="" width={44} height={44} className="size-11 shrink-0 object-cover" />
+        {named && name && <span className="hidden max-w-36 truncate font-bold sm:block">{name}</span>}
       </AccountMenu.Trigger>
       <AccountMenu.Portal>
         <AccountMenu.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
@@ -46,7 +47,7 @@ function Account({ name, picture, back }: { name: string | null; picture: string
 }
 
 export function Header() {
-  const { name, picture, open, shown } = useMe();
+  const { name, picture, open, shown, named } = useMe();
   const label = shown || name;
   const path = usePathname();
   // The form needs a signed-in person, so signing out there goes to the page before it.
@@ -61,7 +62,7 @@ export function Header() {
         <Search />
         {/* Nothing until the Worker has answered, so a signed-in person never sees "Log in" flash. */}
         {picture ? (
-          <Account name={label} picture={picture} back={back} />
+          <Account name={label} picture={picture} back={back} named={!!named} />
         ) : picture === null && (
           <a
             href={`/login?to=${back}`}

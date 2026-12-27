@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
+import { usesHour12 } from "@/lib/clock";
 import { useMe } from "@/lib/live";
 
 type Line = { id: number; mine: boolean; text: string; at: number };
@@ -23,7 +24,7 @@ const problems: Record<string, string> = {
 // Like Discord: lines from one person close together sit under one picture and name. The look stays this website’s.
 const GROUP = 7 * 60e3;
 const day = (at: number) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: usesHour12() });
 
 const Go = ({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) => (
   href.startsWith("#") ? <a href={href} className={className}>{children}</a> : <Link href={href} className={className}>{children}</Link>

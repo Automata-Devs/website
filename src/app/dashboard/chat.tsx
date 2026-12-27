@@ -4,6 +4,7 @@
 import { Accordion } from "@base-ui/react/accordion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
+import { usesHour12 } from "@/lib/clock";
 import { Mentions } from "@/components/mentions";
 import { Button } from "@/components/ui/button";
 import { MentionField } from "@/components/ui/mention-field";
@@ -16,7 +17,7 @@ import { AnswerList, decisions, Item, Sure, useAct } from "./people";
 // Like Discord: messages of one person close together are one group, under one picture and name.
 const GROUP = 7 * 60e3;
 const day = (at: string) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const time = (at: string) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const time = (at: string) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: usesHour12() });
 
 /** The summary under the note that closed the chat: who handled it, how long it took, and the applicant's rating. */
 function Summary({ messages, at }: { messages: ChatMessage[]; at: number }) {

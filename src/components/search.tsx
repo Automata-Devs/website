@@ -20,7 +20,7 @@ const hits: Hit[] = [
   { title: "Join us", href: "/join", icon: "welcome", words: "discord server community invite" },
   { title: "News", href: "/news", icon: "promote", words: "announcements updates releases versions" },
   { title: "Status", href: "/status", icon: "fast", words: "online down uptime bot website working" },
-  { title: "Settings", href: "/settings", icon: "style", words: "account profile discord display name pronouns appearance theme dark privacy sign out logout" },
+  { title: "Settings", href: "/settings", icon: "style", words: "account profile discord display name pronouns appearance theme dark text size spacing links header clock time privacy sign out logout" },
   { title: "Staff roles", href: "/roles", icon: "roles", words: "staff jobs positions" },
   ...roles.map((r) => ({ title: r.name, href: "/roles", icon: r.icon, words: `staff role ${r.was ?? ""} ${r.about}`, inside: true as const })),
   { title: "Staff application", href: "/staff", icon: "apply", words: "apply form become staff application status" },

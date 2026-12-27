@@ -57,6 +57,7 @@ The dashboard has its own menu and none of the website's header and footer: `src
 - **Overview:** `src/app/dashboard/overview.tsx`. It shows what waits for a decision and the numbers, only for the parts someone can open.
 
 - **Saving:** settings have no save buttons of their own, on the dashboard or on the settings page. `src/components/save-bar.tsx` (Motion) comes up when something was changed, saves everything at once, and shakes when someone tries to leave first.
+- **A person's own settings:** `/settings`, saved by `worker/preferences.ts`. Profile, appearance and privacy sit in tabs. Appearance covers the look, text size, spacing, links, the name in the header, the clock and motion. `src/components/look.tsx` applies them after sign-in.
 - **Toasts:** `toast` in `src/components/ui/toast.tsx` (Sonner) says how an action went. Sonner writes its own `<style>`, so `scripts/headers.mjs` allows exactly that one. Success goes away by itself, a problem stays until it is closed or the next try.
 - **A new setting:** add a field to one of those lists. The dashboard draws it and the Worker checks it, without other code.
 
