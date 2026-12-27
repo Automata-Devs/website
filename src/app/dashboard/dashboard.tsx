@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { problems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
+import { useMe } from "@/lib/live";
 import { Loading } from "@/components/loading";
 import { Logo, Star } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
@@ -186,7 +187,11 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   // #chat=<application> is the chat with an applicant. #with=<user> is a chat from the website.
   const chat = hash.startsWith("chat=") && shown.includes("applications") ? decodeURIComponent(hash.slice(5)) : null;
   const withId = /^with=\d{17,20}$/.test(hash) ? hash.slice(5) : null;
-  const view = chat ? "applications" : withId ? "talks" : shown.find((v) => v === hash) ?? shown[0];
+  const me = useMe();
+  const remembered = typeof localStorage === "undefined" ? "" : localStorage.getItem("dashboard-view") ?? "";
+  const start = me.start === "last" ? remembered : me.start ?? "";
+  const view = chat ? "applications" : withId ? "talks" : shown.find((v) => v === hash) ?? shown.find((v) => v === start) ?? shown[0];
+  useEffect(() => { if (me.start === "last" && !chat && !withId) localStorage.setItem("dashboard-view", view); }, [me.start, chat, withId, view]);
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<React.ReactNode>();
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);

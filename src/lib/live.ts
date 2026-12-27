@@ -39,7 +39,7 @@ const site = ask<Site>("/site.json", siteDefaults);
 /** `picture` stays undefined until the Worker has answered, so the header doesn't flash "Log in" for someone who is signed in. */
 const access = ask<Me>("/dashboard/access", { name: null, open: false });
 
-export type Me = { id?: string; name: string | null; picture?: string | null; open: boolean; shown?: string; look?: "cream" | "ink" | "device"; motion?: "device" | "less"; size?: "normal" | "large"; space?: "normal" | "compact"; links?: "always" | "hover"; named?: boolean; clock?: "24" | "12" };
+export type Me = { id?: string; name: string | null; picture?: string | null; open: boolean; shown?: string; look?: "cream" | "ink" | "device"; motion?: "device" | "less"; size?: "normal" | "large"; space?: "normal" | "compact"; links?: "always" | "hover"; named?: boolean; clock?: "24" | "12"; contrast?: "normal" | "high"; width?: "normal" | "wide"; start?: "overview" | "applications" | "messages" | "last"; confirm?: boolean };
 
 /** The website settings from the dashboard. Pages are built with the defaults and change once the Worker has answered. */
 export const useSite = () => useSyncExternalStore(site.subscribe, site.get, site.first);

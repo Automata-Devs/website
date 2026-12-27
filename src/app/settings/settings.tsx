@@ -7,7 +7,7 @@ import { Icon } from "@/components/icon";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { SaveBar } from "@/components/save-bar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { box, cover, ring } from "@/components/ui/field";
 import { setClock } from "@/lib/clock";
 import { noteMe, useMe } from "@/lib/live";
@@ -17,10 +17,12 @@ type Prefs = {
   look: "cream" | "ink" | "device"; motion: "device" | "less";
   size: "normal" | "large"; space: "normal" | "compact"; links: "always" | "hover";
   named: boolean; clock: "24" | "12";
+  contrast: "normal" | "high"; width: "normal" | "wide";
+  start: "overview" | "applications" | "messages" | "last"; confirm: boolean;
   listed: boolean; messages: boolean;
 };
-const empty: Prefs = { display: "", pronouns: "", look: "cream", motion: "device", size: "normal", space: "normal", links: "always", named: false, clock: "24", listed: true, messages: false };
-const tabs = ["Profile", "Appearance", "Privacy"] as const;
+const empty: Prefs = { display: "", pronouns: "", look: "cream", motion: "device", size: "normal", space: "normal", links: "always", named: false, clock: "24", contrast: "normal", width: "normal", start: "overview", confirm: true, listed: true, messages: false };
+const tabs = ["Profile", "Appearance", "Staff", "Privacy"] as const;
 
 const problems: Record<string, string> = {
   name: "Use at most 32 characters, with no line breaks.",
@@ -32,6 +34,10 @@ const problems: Record<string, string> = {
   links: "Choose one.",
   named: "Choose on or off.",
   clock: "Choose 24 hours or 12 hours.",
+  contrast: "Choose one.",
+  width: "Choose one.",
+  start: "Choose one.",
+  confirm: "Choose on or off.",
   listed: "Choose on or off.",
   messages: "Choose on or off.",
   signin: "Your sign-in has ended. Sign in again, then save.",
@@ -48,12 +54,15 @@ const apply = (prefs: Prefs) => {
   root.classList.toggle("large-text", prefs.size === "large");
   root.classList.toggle("compact", prefs.space === "compact");
   root.classList.toggle("underline-hover", prefs.links === "hover");
+  root.classList.toggle("high-contrast", prefs.contrast === "high");
+  root.classList.toggle("wide", prefs.width === "wide");
   setClock(prefs.clock);
 };
 
 const pick = (body: Prefs): Prefs => ({
   display: body.display, pronouns: body.pronouns, look: body.look, motion: body.motion,
   size: body.size, space: body.space, links: body.links, named: body.named, clock: body.clock,
+  contrast: body.contrast, width: body.width, start: body.start, confirm: body.confirm,
   listed: body.listed, messages: body.messages,
 });
 
@@ -74,7 +83,7 @@ function Choice<T extends string>({ name, value, options, onChange }: { name: st
   return (
     <div role="radiogroup" aria-label={name} className="flex flex-wrap gap-2">
       {options.map((option) => (
-        <label key={option.value} className={`relative inline-flex min-h-11 cursor-pointer items-center rounded-full border-2 border-foreground px-4 font-bold ${value === option.value ? "bg-foreground text-background" : ""}`}>
+        <label key={option.value} className={`relative ${choiceVariants({ selected: value === option.value })}`}>
           <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} className={cover} />
           {option.label}
         </label>
@@ -128,7 +137,7 @@ export function SettingsPage() {
     const follow = () => { if (draft.look === "device") apply(draft); };
     media.addEventListener("change", follow);
     return () => media.removeEventListener("change", follow);
-  }, [draft.look, draft.motion, draft.size, draft.space, draft.links, draft.clock, draft, saved]);
+  }, [draft.look, draft.motion, draft.size, draft.space, draft.links, draft.clock, draft.contrast, draft.width, draft, saved]);
 
   useEffect(() => {
     if (!saved) return;
@@ -192,7 +201,7 @@ export function SettingsPage() {
     setSaving(false);
     if (error) return setProblem(Object.hasOwn(problems, error) ? error : "failed");
     setSaved(draft);
-    noteMe({ shown: draft.display || me.name || undefined, look: draft.look, motion: draft.motion, size: draft.size, space: draft.space, links: draft.links, named: draft.named, clock: draft.clock });
+    noteMe({ shown: draft.display || me.name || undefined, look: draft.look, motion: draft.motion, size: draft.size, space: draft.space, links: draft.links, named: draft.named, clock: draft.clock, contrast: draft.contrast, width: draft.width, start: draft.start, confirm: draft.confirm });
   };
 
   return (
@@ -208,8 +217,8 @@ export function SettingsPage() {
         </div>
         <Tabs.Root value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
           <Tabs.List activateOnFocus aria-label="Settings" className="flex flex-wrap gap-2">
-            {tabs.map((name) => (
-              <Tabs.Tab key={name} value={name} className="min-h-11 cursor-pointer rounded-full border-2 border-foreground px-4 font-bold transition-colors duration-150 data-active:bg-foreground data-active:text-background">
+            {tabs.filter((name) => name !== "Staff" || me.open).map((name) => (
+              <Tabs.Tab key={name} value={name} className={choiceVariants({ selected: tab === name })}>
                 {name}
               </Tabs.Tab>
             ))}
@@ -244,7 +253,21 @@ export function SettingsPage() {
             <Line title="Motion" hint="The site already stays still when your device asks it to.">
               <Choice name="Motion" value={draft.motion} onChange={(motion) => set({ motion })} options={[{ value: "device", label: "Follow this device" }, { value: "less", label: "Less motion" }]} />
             </Line>
+            <Line title="Contrast" hint="High makes the edges stronger and the quieter text darker.">
+              <Choice name="Contrast" value={draft.contrast} onChange={(contrast) => set({ contrast })} options={[{ value: "normal", label: "Normal" }, { value: "high", label: "High" }]} />
+            </Line>
+            <Line title="Width" hint="Wide gives the pages more room on a large screen.">
+              <Choice name="Width" value={draft.width} onChange={(width) => set({ width })} options={[{ value: "normal", label: "Normal" }, { value: "wide", label: "Wide" }]} />
+            </Line>
           </Tabs.Panel>
+          {me.open && <Tabs.Panel value="Staff" className="mt-2 outline-none">
+            <Line title="Dashboard" hint="Which part opens when the address does not name one. Last remembers the part you looked at on this device.">
+              <Choice name="Dashboard" value={draft.start} onChange={(start) => set({ start })} options={[{ value: "overview", label: "Overview" }, { value: "applications", label: "Applications" }, { value: "messages", label: "Messages" }, { value: "last", label: "Last part" }]} />
+            </Line>
+            <Line title="Posting" hint="Ask once more before the bot posts in the server.">
+              <Switch label="Ask before posting" on={draft.confirm} onChange={(confirm) => set({ confirm })}>{draft.confirm ? "Ask" : "Post straight away"}</Switch>
+            </Line>
+          </Tabs.Panel>}
           <Tabs.Panel value="Privacy" className="mt-2 border-b outline-none">
             <Line title="About page" hint="Staff are listed with a name and picture. Hidden can take a few minutes.">
               <Switch label="Listed on the About page" on={draft.listed} onChange={(listed) => set({ listed })}>{draft.listed ? "Shown" : "Hidden"}</Switch>
