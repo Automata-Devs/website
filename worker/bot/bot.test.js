@@ -29,7 +29,7 @@ const id = (n) => String(1564206080894967000n + BigInt(n));
 const G = id(1), BOT = id(2), OWNER = id(3), MOD = id(4), ANN = id(5), BOB = id(6), CHANNEL = id(7), STAFF = id(8);
 const ROLE = { low: id(20), staff: id(21), bot: id(22), high: id(23), team: id(24) };
 const ALL = String(0x8);
-let logs, env, calls, guild, members, waits, refuse, rules, flags, said, answers;
+let logs, env, calls, guild, members, waits, refuse, rules, flags, said, answers, rooms;
 
 beforeEach(async () => {
   const { db, DB } = database();
@@ -37,7 +37,7 @@ beforeEach(async () => {
     { id: G, name: 'everyone', position: 0, permissions: '1024', managed: false }, { id: ROLE.low, name: 'News', position: 1, permissions: '0', managed: false }, { id: ROLE.team, name: 'Automata Staff', position: 2, permissions: '0', managed: false },
     { id: ROLE.staff, name: 'Moderator', position: 5, permissions: String(1n << 40n), managed: false }, { id: ROLE.bot, name: 'Bot', position: 8, permissions: '0', managed: true }, { id: ROLE.high, name: 'Boss', position: 9, permissions: '0', managed: false }] };
   members = { [BOT]: [ROLE.bot], [OWNER]: [], [MOD]: [ROLE.staff], [ANN]: [], [BOB]: [ROLE.staff] };
-  logs = []; calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; answers = [];
+  logs = []; calls = []; waits = []; refuse = () => null; rules = []; flags = 0; said = []; answers = []; rooms = {};
   const AI = { run: async (model, { messages }) => { const next = answers.shift(); calls.push({ method: 'AI', path: model, body: messages }); if (!next) throw new Error('out of capacity'); return { choices: [{ message: { content: next }, finish_reason: 'stop' }] }; } };
   env = { AI, db, DB, GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, DISCORD_BOT_TOKEN: 't', ORIGIN: 'https://site.test', SIGNING_SECRET: 's', TURNSTILE_SECRET: 't', SUBMIT_LIMIT: { limit: async () => ({ success: true }) },
     DISCORD_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
@@ -54,6 +54,7 @@ beforeEach(async () => {
       if (path === `/guilds/${G}`) return Response.json(guild);
       if (path === `/guilds/${G}/members`) return Response.json(Object.entries(members).map(([user, roles]) => ({ user: { id: user, username: 'x', bot: user === BOT }, roles })));
       if (path === `/guilds/${G}/channels`) return Response.json([]);
+      if (/^\/channels\/\d+$/.test(path)) return Response.json(rooms[path.slice(10)] ?? { id: path.slice(10), type: 0, permission_overwrites: [] });
       if (path === '/applications/@me') return Response.json({ flags });
       if (/^\/users\/\d+$/.test(path)) return Response.json({ id: path.slice(7), username: 'x' });
       if (path.endsWith('/audit-logs')) return Response.json({ audit_log_entries: logs.filter((e) => e.user_id === url.searchParams.get('user_id')) });
@@ -68,6 +69,14 @@ beforeEach(async () => {
     }
     calls.push({ method, path, body: init.body instanceof FormData ? { ...JSON.parse(init.body.get('payload_json')), file: init.body.get('files[0]') } : init.body ? JSON.parse(init.body) : undefined, reason: init.headers['x-audit-log-reason'] });
     if (path === '/applications/@me') { flags = JSON.parse(init.body).flags; return Response.json({ flags }); }
+    const permit = path.match(/^\/channels\/(\d+)\/permissions\/(\d+)$/);
+    if (permit) {
+      const room = rooms[permit[1]] ?? { id: permit[1], type: 0, permission_overwrites: [] };
+      const rest = room.permission_overwrites.filter((one) => one.id !== permit[2]);
+      room.permission_overwrites = method === 'DELETE' ? rest : [...rest, { id: permit[2], allow: JSON.parse(init.body).allow, deny: JSON.parse(init.body).deny }];
+      rooms[permit[1]] = room;
+      return new Response(null, { status: 204 });
+    }
     return Response.json({ id: id(100 + calls.length), channel_id: 'dm' });
   });
   // With every icon, because they count for the limits
@@ -1221,6 +1230,36 @@ test('the same link in three channels gives a timeout and goes away, but staff o
   for (let i = 0; i < 4; i++) await say(MOD, 10 + i, 'https://site.test');
   assert.equal(timeouts().length, 1);
   assert.equal(sent(`/channels/${STAFF}/messages`).filter((c) => /is staff, so I left it/.test(JSON.stringify(c.body))).length, 1);
+});
+
+test('/lock and /unlock stop members writing in one channel and give back exactly that', async () => {
+  const staff = { who: MOD, permissions: ALL };
+  const TALK = (1n << 6n) | (1n << 11n) | (1n << 38n);
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: [{ id: G, allow: '0', deny: String(1n << 15n) }] };
+  assert.match(result(await command('lock', { reason: 'Raid' }, staff)), /Channel locked/);
+  const shut = rooms[CHANNEL].permission_overwrites.find((one) => one.id === G);
+  assert.equal(BigInt(shut.deny) & TALK, TALK);
+  assert.equal(BigInt(shut.deny) & (1n << 15n), 1n << 15n);
+  assert.match(result(await command('lock', {}, staff)), /already locked/);
+  // Someone changes another permission meanwhile
+  shut.allow = String(1n << 16n);
+  assert.match(result(await command('unlock', {}, staff)), /Channel unlocked/);
+  const open = rooms[CHANNEL].permission_overwrites.find((one) => one.id === G);
+  assert.equal(open.deny, String(1n << 15n));
+  assert.equal(BigInt(open.allow) & (1n << 16n), 1n << 16n);
+  assert.equal(BigInt(open.deny) & TALK, 0n);
+  assert.match(result(await command('unlock', {}, staff)), /isn’t locked/);
+  assert.equal(rows('bot_state').filter((row) => row.key === `lock:${CHANNEL}`).length, 0);
+
+  rooms[CHANNEL] = { id: CHANNEL, type: 0, permission_overwrites: [] };
+  refuse = (method, path) => (method === 'PUT' && path.includes('/permissions/') ? 403 : null);
+  assert.match(result(await command('lock', {}, staff)), /didn’t let me/);
+  refuse = () => null;
+  assert.equal(rows('bot_state').filter((row) => row.key === `lock:${CHANNEL}`).length, 0);
+  await command('lock', {}, staff);
+  assert.ok(rooms[CHANNEL].permission_overwrites.some((one) => one.id === G));
+  await command('unlock', {}, staff);
+  assert.equal(rooms[CHANNEL].permission_overwrites.length, 0);
 });
 
 test('/lockdown takes the right to talk and gives back exactly that', async () => {

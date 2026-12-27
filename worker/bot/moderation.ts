@@ -2,7 +2,7 @@ import type { IconName } from '../../src/lib/icons.ts';
 import type { Settings } from '../../src/lib/settings.ts';
 import { site } from '../../src/lib/site.ts';
 import { audit } from '../audit.ts';
-import { discord, DiscordError, guildOf, memberOf, namesOf, permission, rank } from '../discord.ts';
+import { discord, DiscordError, guildOf, memberOf, namesOf, permission, rank, type Channel } from '../discord.ts';
 import type { Env } from '../env.ts';
 import type { Entry } from './log.ts';
 import { dm, plan, post, Problem, slow, whisper, type Command, type Part, type Use } from './kit.ts';
@@ -214,7 +214,58 @@ const commands: Command[] = [
       await audit(use.env, use.user, 'bot', 'moderation', `Set slowmode in <#${use.channel}> to ${seconds ? `${seconds} s` : 'off'}`);
       return card('clock', seconds ? 'Slowmode is on' : 'Slowmode is off', seconds ? `Members can send one message every ${seconds} seconds here.` : 'Members can write as often as they like here.');
     }) },
+  { name: 'lock', description: 'Stop members from writing in a channel', needs: permission.channels,
+    options: [{ type: 7, name: 'channel', description: 'Which channel? This one if you leave it empty', channel_types: [0, 5] }, reasonOption],
+    run: (use) => slow(use, () => lock(use, true)) },
+  { name: 'unlock', description: 'Let members write in a locked channel again', needs: permission.channels,
+    options: [{ type: 7, name: 'channel', description: 'Which channel? This one if you leave it empty', channel_types: [0, 5] }, reasonOption],
+    run: (use) => slow(use, () => lock(use, false)) },
 ];
+
+/** What members need to talk in a channel: reactions, messages, threads and polls. */
+const TALK = [6, 11, 38, 35, 36, 49].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
+const keyOf = (channel: string) => `lock:${channel}`;
+
+/** The channel to lock: the one they chose, or this one. A thread belongs to its parent. */
+async function place(use: Use) {
+  const id = String(use.values.channel ?? use.channel);
+  const channel = await discord<Channel>(use.env, 'GET', `/channels/${id}`);
+  if (channel.type === 0 || channel.type === 5) return channel;
+  if ((channel.type === 11 || channel.type === 12) && channel.parent_id) return discord<Channel>(use.env, 'GET', `/channels/${channel.parent_id}`);
+  throw new Problem('I can only lock a text channel or an announcement channel.');
+}
+
+async function lock(use: Use, shut: boolean): Promise<Component> {
+  const channel = await place(use), key = keyOf(channel.id), guild = use.env.GUILD_ID;
+  const saved = await use.env.DB.prepare('SELECT value FROM bot_state WHERE key = ?').bind(key).first<{ value: string }>();
+  const why = use.values.reason ? `\n${quote(String(use.values.reason))}` : '';
+  const reason = `/${shut ? 'lock' : 'unlock'} by ${use.user.username}`;
+  if (shut) {
+    if (saved) throw new Problem('This channel is already locked. Use `/unlock` to open it.');
+    const overwrite = channel.permission_overwrites?.find((one) => one.id === guild);
+    const allow = BigInt(overwrite?.allow ?? 0), deny = BigInt(overwrite?.deny ?? 0);
+    // Saved first, so unlock can put back exactly what was there
+    await use.env.DB.prepare('INSERT INTO bot_state (key, value) VALUES (?, ?)').bind(key, JSON.stringify({ allow: String(allow), deny: String(deny), had: !!overwrite })).run();
+    try {
+      await discord(use.env, 'PUT', `/channels/${channel.id}/permissions/${guild}`, { type: 0, allow: String(allow & ~TALK), deny: String(deny | TALK) }, reason);
+    } catch (error) {
+      if (error instanceof DiscordError && error.status < 500) await use.env.DB.prepare('DELETE FROM bot_state WHERE key = ?').bind(key).run();
+      throw error;
+    }
+    await audit(use.env, use.user, 'bot', 'moderation', `Locked <#${channel.id}>`);
+    return card('lock', 'Channel locked', `<#${channel.id}> is locked. Members can’t write or react here. Staff whose own role allows it still can.${why}`);
+  }
+  if (!saved) throw new Problem('This channel isn’t locked.');
+  const before = JSON.parse(saved.value) as { allow: string; deny: string; had: boolean };
+  const overwrite = channel.permission_overwrites?.find((one) => one.id === guild);
+  const allow = (BigInt(overwrite?.allow ?? 0) & ~TALK) | (BigInt(before.allow) & TALK);
+  const deny = (BigInt(overwrite?.deny ?? 0) & ~TALK) | (BigInt(before.deny) & TALK);
+  if (!before.had && allow === 0n && deny === 0n) await discord(use.env, 'DELETE', `/channels/${channel.id}/permissions/${guild}`, undefined, reason);
+  else await discord(use.env, 'PUT', `/channels/${channel.id}/permissions/${guild}`, { type: 0, allow: String(allow), deny: String(deny) }, reason);
+  await use.env.DB.prepare('DELETE FROM bot_state WHERE key = ?').bind(key).run();
+  await audit(use.env, use.user, 'bot', 'moderation', `Unlocked <#${channel.id}>`);
+  return card('check', 'Channel unlocked', `<#${channel.id}> is open again. Members can write here.${why}`);
+}
 
 export const moderation: Part = {
   id: 'moderation', commands,
