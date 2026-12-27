@@ -107,7 +107,7 @@ export function Search() {
           </form>
           <nav id="search-results" aria-label="Search results" aria-live="polite" className="grid gap-5">
             {found.length ? (
-              <MenuGroup title={query.trim() ? `${found.length} found` : "Pages"}>
+              <MenuGroup title={query.trim() ? `${found.length} ${found.length === 1 ? "result" : "results"}` : "Pages"}>
                 {found.map((hit) => {
                   const note = query.trim() ? snippet(hit, query) : "";
                   return (
@@ -129,7 +129,10 @@ export function Search() {
                 })}
               </MenuGroup>
             ) : (
-              <p className="pl-4 text-muted-foreground">Nothing found for “{query.trim()}”. Try another word.</p>
+              <div className="grid justify-items-start gap-4 pl-4">
+                <p className="text-muted-foreground">Nothing found for “{query.trim()}”.</p>
+                <button type="button" onClick={() => { setQuery(""); field.current?.focus(); }} className="min-h-11 cursor-pointer rounded-full bg-card px-4 font-bold transition-[background-color,scale] duration-300 ease-glide hover:bg-border active:scale-97">Clear the search</button>
+              </div>
             )}
           </nav>
         </div>
