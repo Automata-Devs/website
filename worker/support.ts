@@ -1,7 +1,7 @@
 // Support chats on the website. The same AI as Discord tickets answers first. The words stay in our database.
 import { AI_DAY, AI_EACH, ask, type Turn } from './bot/assistant.ts';
 import { post, update, whisper, type Answer, type Event } from './bot/kit.ts';
-import { button, card, row, text } from './bot/ui.ts';
+import { button, card, message, plain, row, text } from './bot/ui.ts';
 import { channelsOf, guildOf, memberOf, namesOf, permission } from './discord.ts';
 import type { Env } from './env.ts';
 import { ready } from './schema.ts';
@@ -73,25 +73,22 @@ async function channels(env: Env) {
 }
 
 /** Channel mentions become names, because this chat is not in Discord. */
-const plain = (text: string, known: { id: string; name: string }[]) => text.replace(/<#(\d+)>/g, (_, id) => `#${known.find((c) => c.id === id)?.name ?? 'channel'}`);
+const named = (text: string, known: { id: string; name: string }[]) => text.replace(/<#(\d+)>/g, (_, id) => `#${known.find((c) => c.id === id)?.name ?? 'channel'}`);
 
 async function tellStaff(env: Env, chat: Chat, why: string) {
   const { meta } = await env.DB.prepare("INSERT INTO support_steps (chat_id, kind, at) VALUES (?, 'staff', ?) ON CONFLICT DO NOTHING").bind(chat.id, Date.now()).run();
   if (!meta.changes) return;
-  const settings = await readSettings(env);
-  const channel = settings.tickets.channel || settings.applications.channel;
   try {
-    await post(env, channel, {
-      content: settings.tickets.roles.map((role) => `<@&${role}>`).join(' '),
-      components: [card('messages', `Support chat ${chat.id} needs a person`, `**${chat.name}**\n${why}`, [
-        text('-# Take it on the staff dashboard, under Support.'),
-        row(button(`support-claim:${chat.id}`, 'I’ll take this', 'main', 'check')),
-      ])],
-      allowed_mentions: { parse: [], roles: settings.tickets.roles },
-    });
+    const [settings, stored] = await Promise.all([readSettings(env), readStored(env, [access] as never)]);
+    // Those who can take the chat, which are not always the roles for tickets
+    const roles = stored.access.support as string[];
+    await post(env, settings.tickets.channel || settings.applications.channel, message([card('messages', `Support chat ${chat.id} needs a person`, `**${plain(chat.name)}**\n${why}`, [
+      text('-# Answer it on the staff dashboard, under Support.'),
+      row(button(`support-claim:${chat.id}`, 'I’ll take this', 'main', 'check')),
+    ]), ...(roles.length ? [text(roles.map((role) => `<@&${role}>`).join(' '))] : [])], { roles }));
   } catch (error) {
-    await env.DB.prepare("DELETE FROM support_steps WHERE chat_id = ? AND kind = 'staff'").bind(chat.id).run();
-    throw error;
+    // The chat still waits on the dashboard, so the visitor is not stuck when Discord refuses
+    console.error('support alert', error);
   }
   await add(env, chat.id, 'note', 'note', `${why} Someone from our staff joins you here soon.`);
 }
@@ -117,7 +114,7 @@ export async function answer(env: Env, chatId: number, latest: number) {
     const reply = await ask(env, settings, await turnsOf(env, chatId), PLACE);
     if (!(await waiting(env, (await chatOf(env, chatId))!))) return;
     if (!reply) return tellStaff(env, fresh, 'This one is better answered by a person.');
-    await add(env, chatId, 'ai', 'ai', plain(reply, await channels(env)).slice(0, 2000));
+    await add(env, chatId, 'ai', 'ai', named(reply, await channels(env)).slice(0, 2000));
   } catch (error) {
     console.error('support answer', error);
     if (await waiting(env, (await chatOf(env, chatId))!)) await tellStaff(env, fresh, 'Our AI assistant doesn’t work right now.');
@@ -270,5 +267,5 @@ export async function claimSupport(env: Env, event: Event): Promise<Answer> {
   await ready(env);
   const chat = await claim(env, staff, id);
   if (!chat) return whisper(card('error', 'Too late', 'Someone else took this chat, or it’s closed.'));
-  return update(card('messages', `Support chat ${chat.id} has a person`, `**${chat.name}**\n${staff.name} is helping on the staff dashboard.`));
+  return update(card('messages', `Support chat ${chat.id} has a person`, `**${plain(chat.name)}**\n${plain(staff.name)} is helping on the staff dashboard.`));
 }

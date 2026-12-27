@@ -10,7 +10,7 @@ const site = 'https://site.test';
 const id = (n) => String(1564206080894967000n + BigInt(n));
 const [G, BOT, STAFF, HELP] = [id(1), id(2), id(9), id(20)];
 const WHO = { owner: id(3), ann: id(5), helper: id(6), outsider: id(8) };
-let env, answers, posts, waits, members;
+let env, answers, posts, waits, members, down;
 
 beforeEach(async () => {
   const limit = { limit: async () => ({ success: true }) };
@@ -19,7 +19,7 @@ beforeEach(async () => {
     GUILD_ID: G, CHANNEL_ID: STAFF, DISCORD_CLIENT_ID: BOT, ORIGIN: site, ASSETS: { fetch: async () => new Response('404') },
     AI: { run: async (_model, { messages }) => ({ choices: [{ message: { content: answers.shift() ?? 'STAFF' }, finish_reason: 'stop' }], messages }) },
   };
-  answers = []; posts = []; waits = [];
+  answers = []; posts = []; waits = []; down = false;
   members = { [WHO.owner]: [], [WHO.ann]: [], [WHO.helper]: [HELP] };
   mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const url = new URL(input), path = url.pathname.replace('/api/v10', ''), method = init.method ?? 'GET';
@@ -34,7 +34,12 @@ beforeEach(async () => {
       if (user) return members[user] ? Response.json({ user: { id: user, username: Object.keys(WHO).find((n) => WHO[n] === user) }, roles: members[user] }) : Response.json({}, { status: 404 });
       if (path.startsWith('/users/')) return Response.json({ id: path.slice(7), username: Object.keys(WHO).find((n) => WHO[n] === path.slice(7)) ?? 'gone' });
     }
-    if (method === 'POST' && path === `/channels/${STAFF}/messages`) posts.push(JSON.parse(init.body));
+    if (method === 'POST' && path === `/channels/${STAFF}/messages`) {
+      const body = JSON.parse(init.body);
+      // Discord refuses cards without their flag, next to plain content, or with an empty text
+      if (down || !(body.flags & (1 << 15)) || 'content' in body || JSON.stringify(body).includes('"content":""')) return Response.json({ code: 50035 }, { status: 400 });
+      posts.push(body);
+    }
     return Response.json({ id: id(99) });
   });
   await ready(env);
@@ -77,6 +82,7 @@ test('the AI answers a support chat, and staff join when it cannot help', async 
   assert.match(asked.lines.at(-1).text, /joins you here soon/);
   assert.equal(posts.length, 1);
   assert.match(JSON.stringify(posts[0]), /support-claim:1/);
+  assert.deepEqual(posts[0].allowed_mentions.roles, [HELP]);
 
   const helper = await pass('helper', 'dashboard');
   assert.equal((await read(await pass('ann', 'dashboard'), '/dashboard/support')).status, 403);
@@ -104,4 +110,22 @@ test('asking for a person calls staff without waiting for the AI', async (t) => 
   await send(cookie, { text: 'Anyone there?' });
   await finish();
   assert.equal((await read(cookie)).lines.some((line) => line.text === 'should not be used'), false);
+});
+
+test('the alert works without a role, and a chat still waits on the dashboard when Discord refuses it', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (work, ms) => { if (ms === 2000) queueMicrotask(work); });
+  t.mock.method(console, 'error', () => {});
+  await writeStored(env, 'access', { support: [] }, { id: WHO.owner });
+  const ann = await pass('ann'), outsider = await pass('outsider');
+  await send(ann, { text: 'Hello' });
+  await finish();
+  assert.equal(posts.length, 1);
+  down = true;
+  answers = ['Hi'];
+  await send(outsider, { text: 'Hello' });
+  await finish();
+  assert.equal((await send(outsider, { do: 'person' })).ok, true);
+  assert.equal((await read(outsider)).person, true);
+  const { chats } = await read(await pass('owner', 'dashboard'), '/dashboard/support');
+  assert.deepEqual(chats.map((chat) => [chat.name, chat.waiting]), [['outsider', true], ['ann', true]]);
 });
