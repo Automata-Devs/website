@@ -78,7 +78,7 @@ export const siteHits = (staff: boolean): Hit[] => [
     { title: "Leave requests", href: "/dashboard#leave", icon: "pending" as const, words: "staff time off", where: "Staff dashboard", inside: true as const },
     { title: "Members", href: "/dashboard#members", icon: "people" as const, words: "server banned moderate", where: "Staff dashboard", inside: true as const },
     { title: "Analytics", href: "/dashboard#analytics", icon: "poll" as const, words: "website server numbers growth", where: "Staff dashboard", inside: true as const },
-    { title: "Audit log", href: "/dashboard#audit", icon: "search" as const, words: "what staff did", where: "Staff dashboard", inside: true as const },
+    { title: "Audit log", href: "/dashboard#audit", icon: "list" as const, words: "what staff did", where: "Staff dashboard", inside: true as const },
     ...all.map((feature) => ({ title: feature.name, href: `/dashboard#${feature.id}`, icon: feature.icon, words: `${feature.about} ${fieldWords(feature.fields)}`, where: "Staff dashboard", inside: true as const })),
   ] : []),
 ];
