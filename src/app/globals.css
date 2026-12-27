@@ -228,6 +228,17 @@
   position: static;
   transform: none;
 }
+/* How far the circle in a chosen button has grown. Registered, because only then can it move. */
+@property --fill {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@utility choice {
+  background-image: radial-gradient(circle farthest-corner, var(--foreground) var(--fill), transparent calc(var(--fill) + 1%));
+  background-origin: border-box;
+  transition: --fill 0.5s cubic-bezier(0.4, 0, 0.2, 1), color 0.3s 0.1s, background-color 0.2s;
+}
 /* The loading ring. It waits a moment, so a quick answer shows no flash of it. */
 @utility load {
   animation: load 0.3s 0.2s backwards;

@@ -3,14 +3,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full text-center font-bold transition-[background-size,color,scale] duration-300 ease-glide active:scale-97 active:duration-100 disabled:pointer-events-none disabled:cursor-not-allowed disabled:border-border disabled:bg-none disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none disabled:hover:scale-100",
+  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full text-center font-bold transition-[background-size,color,scale] duration-300 ease-glide active:scale-97 active:duration-100 disabled:pointer-events-none disabled:cursor-not-allowed disabled:text-muted-foreground",
   {
     variants: {
       variant: {
-        default: "bg-foreground text-background hover:scale-103",
+        default: "bg-foreground text-background hover:scale-103 disabled:bg-card",
         // The fill comes up from the bottom edge.
         outline:
-          "border-2 border-foreground bg-linear-to-t from-foreground to-foreground bg-size-[100%_0%] bg-bottom bg-no-repeat bg-origin-border hover:bg-size-[100%_100%] hover:text-background",
+          "border-2 border-foreground bg-linear-to-t from-foreground to-foreground bg-size-[100%_0%] bg-bottom bg-no-repeat bg-origin-border hover:bg-size-[100%_100%] hover:text-background disabled:border-border disabled:bg-none",
       },
       size: {
         default: "px-4 py-2 text-base",
@@ -21,20 +21,17 @@ const buttonVariants = cva(
   },
 );
 
-/** A choice among buttons. The chosen one fills out from the centre. Other buttons still fill from the bottom on hover. */
+/** A choice among buttons. A circle grows from the centre of the chosen one (--fill in globals.css). Other buttons fill from the bottom on hover. */
 const choiceVariants = cva(
-  "inline-flex min-h-11 max-w-full shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-[radial-gradient(circle_at_center,var(--foreground)_0_68%,transparent_70%)] bg-center bg-no-repeat px-4 text-center text-base font-bold transition-[background-size,color] duration-300 ease-glide",
+  "choice inline-flex min-h-11 max-w-full shrink-0 items-center justify-center rounded-full border-2 px-4 text-center text-base font-bold",
   {
-    variants: {
-      selected: {
-        true: "bg-size-[160%_160%] text-background",
-        false: "bg-size-[0%_0%] hover:bg-card",
-      },
-      off: {
-        true: "cursor-not-allowed border-border bg-size-[0%_0%] text-muted-foreground hover:bg-transparent",
-        false: "",
-      },
-    },
+    variants: { selected: { true: "", false: "" }, off: { true: "cursor-not-allowed border-border text-muted-foreground", false: "cursor-pointer border-foreground" } },
+    compoundVariants: [
+      { selected: true, off: false, className: "text-background [--fill:101%]" },
+      { selected: false, off: false, className: "hover:bg-card" },
+      // Still shows which one was chosen
+      { selected: true, off: true, className: "bg-card" },
+    ],
     defaultVariants: { selected: false, off: false },
   },
 );
