@@ -2,6 +2,7 @@
 import { reactions, type Action, type Analytics, type ChatMessage, type Answers, type Application, type Chat, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { appealsFor, decide } from './bot/appeals.ts';
 import { applyButton, cannotGive, fire, rateRow, settle, STAFF_ROLE } from './bot/applications.ts';
+import { closeReview } from './bot/review.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
 import { act, did, forget } from './bot/moderation.ts';
@@ -275,6 +276,7 @@ async function remove(env: Env, who: Asker, id: string, names: Map<string, strin
   const staff = decision === 'approved' && who.guild.roles.find((r) => r.id !== role_id && r.name.trim().toLowerCase() === STAFF_ROLE.toLowerCase());
   if (staff) await takeRole(env, user, staff.id, `Application removed by ${who.member.user.username}`).catch((error) => { if (!(error instanceof DiscordError && error.status === 404)) problems.push(`I couldn’t take ${staff.name} from ${username}. Please take it by hand.`); });
   await env.DB.batch(['applications WHERE id', 'chat_questions WHERE application_id', 'chat_closes WHERE application_id'].map((from) => env.DB.prepare(`DELETE FROM ${from} = ?`).bind(id)));
+  await env.DB.prepare('DELETE FROM bot_state WHERE key = ?').bind(`review:${id}`).run();
 
   if (post) await discord(env, 'DELETE', `/channels/${post.channel}/messages/${post.id}`).catch((error) => { console.error('removed application', error); problems.push('I couldn’t delete the message with the answers in the staff channel.'); });
   else problems.push('I didn’t find the answers in the staff channel, so delete them there if they still exist.');
@@ -325,6 +327,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
       const user = post?.embeds[0].description?.replace('User ID: ', '');
       if (user && applicant) names.set(user, applicant);
       const problems = await done.finish();
+      await closeReview(env, id, `${what === 'approve' ? 'Approved' : 'Denied'} by ${me.user.username}.`).catch((error) => console.error('review dm', error));
       // The buttons in the staff channel go, like after a decision there
       if (post) await edit(env, post.channel, post.id, { ...done.message, embeds: post.embeds }).catch((error) => { console.error('decided message', error); problems.push('I couldn’t update the message in the staff channel.'); });
       return { text: [what === 'approve' ? `Approved as ${role!.name}.` : sent.again === false ? 'Denied, and they can’t apply again.' : 'Denied.', ...problems.map((p) => read({ content: p }, names))].join(' '), log: { area, feature: 'Applications', field: `${what === 'approve' ? 'Approved' : 'Denied'} ${applicant ?? 'someone'}` } };

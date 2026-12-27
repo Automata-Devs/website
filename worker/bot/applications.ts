@@ -4,6 +4,7 @@ import { audit } from '../audit.ts';
 import { API, discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, rank, takeRole, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { dm, form, post, Problem, slow, whisper as show, type Answer, type Event, type Part, type Use } from './kit.ts';
+import { closeReview } from './review.ts';
 import { loadEmojis } from './sync.ts';
 import { because, card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, plain, row, text, type Component } from './ui.ts';
 
@@ -162,6 +163,7 @@ async function decide(use: Use, action: 'approve' | 'deny'): Promise<Answer> {
   const done = await settle(env, id, { status, role, reason, by: use.user });
   if (!done) return no('Someone already decided on this application.');
   use.later(audit(env, use.user, 'applications', 'Applications', `${action === 'approve' ? 'Approved' : 'Denied'} ${title(use)}`));
+  use.later(closeReview(env, id, `${action === 'approve' ? 'Approved' : 'Denied'} by <@${use.user.id}>.`));
   const note = (content: string) => fetch(`${API}/webhooks/${env.DISCORD_CLIENT_ID}/${event.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(words(content, [], { flags: EPHEMERAL })) });
   use.later(done.finish().then((problems) => Promise.all(problems.map(note))));
   return { type: 7, data: { ...done.message, embeds: event.message!.embeds } };
