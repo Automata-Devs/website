@@ -6,10 +6,12 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/live";
 import { Look } from "@/components/look";
+import { useClock } from "@/lib/clock";
 
 /** What surrounds every page of the website. The staff dashboard is a place of its own, with its own menu. */
 export function Chrome({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  useClock();
   if (path.startsWith("/dashboard")) return <><Look />{children}</>;
   return (
     <>

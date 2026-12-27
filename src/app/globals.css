@@ -360,6 +360,27 @@
     transition-duration: 0.01ms !important;
   }
 }
+/* Larger type, closer sections, and links that underline only when pointed at. */
+html.large-text {
+  font-size: 112.5%;
+}
+html.compact {
+  --section: 2.5rem;
+}
+@media (width >= 48rem) {
+  html.compact {
+    --section: 4rem;
+  }
+}
+html.underline-hover .text-link {
+  text-decoration-line: none;
+}
+html.underline-hover .text-link:hover,
+html.underline-hover .text-link:focus-visible {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+}
+
 /* The same, when someone asks for it in their settings rather than on the device. */
 html.reduce-motion ::view-transition-group(*), html.reduce-motion ::view-transition-old(*), html.reduce-motion ::view-transition-new(*) {
   animation: none !important;

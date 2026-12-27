@@ -41,7 +41,7 @@ const tables = [
   // Announcements that are also on the news page of the website (worker/news.ts). url: the post in Discord.
   'CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, text TEXT NOT NULL, link TEXT, url TEXT NOT NULL, at INTEGER NOT NULL)',
   // What a person saves on /settings. Gone when they put everything back, or when they ask us to delete their data.
-  "CREATE TABLE IF NOT EXISTS user_settings (user_id TEXT PRIMARY KEY, display TEXT NOT NULL DEFAULT '', pronouns TEXT NOT NULL DEFAULT '', look TEXT NOT NULL DEFAULT 'cream', motion TEXT NOT NULL DEFAULT 'device', listed INTEGER NOT NULL DEFAULT 1, messages INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS user_settings (user_id TEXT PRIMARY KEY, display TEXT NOT NULL DEFAULT '', pronouns TEXT NOT NULL DEFAULT '', look TEXT NOT NULL DEFAULT 'cream', motion TEXT NOT NULL DEFAULT 'device', size TEXT NOT NULL DEFAULT 'normal', space TEXT NOT NULL DEFAULT 'normal', links TEXT NOT NULL DEFAULT 'always', named INTEGER NOT NULL DEFAULT 0, clock TEXT NOT NULL DEFAULT '24', listed INTEGER NOT NULL DEFAULT 1, messages INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)",
   // A private chat on the website, between two signed-in people. low and high are their user ids, smaller one first.
   'CREATE TABLE IF NOT EXISTS talks (id INTEGER PRIMARY KEY AUTOINCREMENT, low TEXT NOT NULL, high TEXT NOT NULL, created_at INTEGER NOT NULL)',
   'CREATE UNIQUE INDEX IF NOT EXISTS talks_pair ON talks (low, high)',
@@ -62,6 +62,16 @@ export async function ready(env: Pick<Env, 'DB'>) {
   await env.DB.batch(tables.map((sql) => env.DB.prepare(sql)));
   // The table may already exist from before messages were added. A second run says the column is there.
   await env.DB.prepare('ALTER TABLE user_settings ADD COLUMN messages INTEGER NOT NULL DEFAULT 0').run().catch((error: unknown) => {
+    if (!/duplicate column/i.test(String(error))) throw error;
+  });
+  // Added after the first settings. A second run says the column is there.
+  for (const sql of [
+    "ALTER TABLE user_settings ADD COLUMN size TEXT NOT NULL DEFAULT 'normal'",
+    "ALTER TABLE user_settings ADD COLUMN space TEXT NOT NULL DEFAULT 'normal'",
+    "ALTER TABLE user_settings ADD COLUMN links TEXT NOT NULL DEFAULT 'always'",
+    'ALTER TABLE user_settings ADD COLUMN named INTEGER NOT NULL DEFAULT 0',
+    "ALTER TABLE user_settings ADD COLUMN clock TEXT NOT NULL DEFAULT '24'",
+  ]) await env.DB.prepare(sql).run().catch((error: unknown) => {
     if (!/duplicate column/i.test(String(error))) throw error;
   });
   made.add(db);

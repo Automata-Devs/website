@@ -3,13 +3,17 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Rows } from "@/components/rows";
+import { usesHour12 } from "@/lib/clock";
+import { useMe } from "@/lib/live";
 
 /** What worker/index.js answers on /status.json. */
 type Health = { website: boolean; bot: { online: boolean; since: number | null }; checked: string };
 
 const EVERY = 60e3;
-const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const stamp = (hour12: boolean) => ({
+  when: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12 }),
+  time: new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12 }),
+});
 
 const State = ({ up, text }: { up: boolean | null; text: string }) => (
   <span className="flex flex-col gap-1">
@@ -24,6 +28,7 @@ const State = ({ up, text }: { up: boolean | null; text: string }) => (
 /** Asks the Worker now and every minute. No answer at all means the website itself is down. */
 export function StatusList() {
   const [health, setHealth] = useState<Health | "down" | null>(null);
+  const { when, time } = stamp(useMe().clock === "12" || usesHour12());
   useEffect(() => {
     const check = () =>
       fetch("/status.json", { cache: "no-store", signal: AbortSignal.timeout(8000) })

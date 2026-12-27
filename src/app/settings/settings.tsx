@@ -1,5 +1,6 @@
 "use client";
 
+import { Tabs } from "@base-ui/react/tabs";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
@@ -8,16 +9,29 @@ import { SignInNote } from "@/components/privacy-note";
 import { SaveBar } from "@/components/save-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { box, cover, ring } from "@/components/ui/field";
+import { setClock } from "@/lib/clock";
 import { noteMe, useMe } from "@/lib/live";
 
-type Prefs = { display: string; pronouns: string; look: "cream" | "ink"; motion: "device" | "less"; listed: boolean; messages: boolean };
-const empty: Prefs = { display: "", pronouns: "", look: "cream", motion: "device", listed: true, messages: false };
+type Prefs = {
+  display: string; pronouns: string;
+  look: "cream" | "ink" | "device"; motion: "device" | "less";
+  size: "normal" | "large"; space: "normal" | "compact"; links: "always" | "hover";
+  named: boolean; clock: "24" | "12";
+  listed: boolean; messages: boolean;
+};
+const empty: Prefs = { display: "", pronouns: "", look: "cream", motion: "device", size: "normal", space: "normal", links: "always", named: false, clock: "24", listed: true, messages: false };
+const tabs = ["Profile", "Appearance", "Privacy"] as const;
 
 const problems: Record<string, string> = {
   name: "Use at most 32 characters, with no line breaks.",
   pronouns: "Use at most 20 characters, such as they/them.",
-  look: "Choose cream or ink.",
+  look: "Choose cream, ink, or this device.",
   motion: "Choose one.",
+  size: "Choose one.",
+  space: "Choose one.",
+  links: "Choose one.",
+  named: "Choose on or off.",
+  clock: "Choose 24 hours or 12 hours.",
   listed: "Choose on or off.",
   messages: "Choose on or off.",
   signin: "Your sign-in has ended. Sign in again, then save.",
@@ -25,36 +39,57 @@ const problems: Record<string, string> = {
   failed: "We couldn’t save that. Try again.",
 };
 
-const apply = (look: Prefs["look"], motion: Prefs["motion"]) => {
+const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+
+const apply = (prefs: Prefs) => {
   const root = document.documentElement;
-  root.classList.toggle("ink", look === "ink");
-  root.classList.toggle("reduce-motion", motion === "less");
+  root.classList.toggle("ink", prefs.look === "ink" || (prefs.look === "device" && dark()));
+  root.classList.toggle("reduce-motion", prefs.motion === "less");
+  root.classList.toggle("large-text", prefs.size === "large");
+  root.classList.toggle("compact", prefs.space === "compact");
+  root.classList.toggle("underline-hover", prefs.links === "hover");
+  setClock(prefs.clock);
 };
+
+const pick = (body: Prefs): Prefs => ({
+  display: body.display, pronouns: body.pronouns, look: body.look, motion: body.motion,
+  size: body.size, space: body.space, links: body.links, named: body.named, clock: body.clock,
+  listed: body.listed, messages: body.messages,
+});
 
 /** A name and a sentence on the left, the control on the right. */
 function Line({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-x-16 gap-y-3 border-t py-6 md:grid-cols-2">
+    <div className="grid gap-3 border-t py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-center sm:gap-8">
       <div>
         <p className="font-bold">{title}</p>
-        <p className="max-w-[40ch] text-base text-muted-foreground">{hint}</p>
+        <p className="text-base text-muted-foreground">{hint}</p>
       </div>
       <div className="min-w-0">{children}</div>
     </div>
   );
 }
 
-function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: { value: T; label: string; text: string }[]; onChange: (value: T) => void }) {
+function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={name} className="grid gap-3">
+    <div role="radiogroup" aria-label={name} className="flex flex-wrap gap-2">
       {options.map((option) => (
-        <label key={option.value} className="relative flex min-h-11 cursor-pointer items-start gap-4">
+        <label key={option.value} className={`relative inline-flex min-h-11 cursor-pointer items-center rounded-full border-2 border-foreground px-4 font-bold ${value === option.value ? "bg-foreground text-background" : ""}`}>
           <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} className={cover} />
-          <span aria-hidden className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>{value === option.value && <span className="size-3 rounded-full bg-foreground" />}</span>
-          <span><span className="block font-bold">{option.label}</span><span className="block text-base text-muted-foreground">{option.text}</span></span>
+          {option.label}
         </label>
       ))}
     </div>
+  );
+}
+
+function Switch({ label, on, children, onChange }: { label: string; on: boolean; children: React.ReactNode; onChange: (on: boolean) => void }) {
+  return (
+    <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-3">
+      <input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} className={cover} />
+      <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
+      <span>{children}</span>
+    </label>
   );
 }
 
@@ -67,6 +102,7 @@ export function SettingsPage() {
   const [draft, setDraft] = useState<Prefs>(empty);
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Profile");
   const wasDirty = useRef(false);
   const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
 
@@ -77,7 +113,7 @@ export function SettingsPage() {
       .then((res) => (res.ok ? res.json() as Promise<Prefs & { name: string | null }> : Promise.reject()))
       .then((body) => {
         if (!body.name) return;
-        const next = { display: body.display, pronouns: body.pronouns, look: body.look, motion: body.motion, listed: body.listed, messages: body.messages };
+        const next = pick(body);
         setSaved(next);
         setDraft(next);
       })
@@ -87,9 +123,27 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (!saved) return;
-    apply(draft.look, draft.motion);
-    return () => apply(saved.look, saved.motion);
-  }, [draft.look, draft.motion, saved]);
+    apply(draft);
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => { if (draft.look === "device") apply(draft); };
+    media.addEventListener("change", follow);
+    return () => media.removeEventListener("change", follow);
+  }, [draft.look, draft.motion, draft.size, draft.space, draft.links, draft.clock, draft, saved]);
+
+  useEffect(() => {
+    if (!saved) return;
+    return () => apply(saved);
+  }, [saved]);
+
+  useEffect(() => {
+    if (!saved) return;
+    noteMe({ shown: draft.display || me.name || undefined, named: draft.named });
+  }, [draft.display, draft.named, saved, me.name]);
+
+  useEffect(() => {
+    if (!saved) return;
+    return () => noteMe({ shown: saved.display || me.name || undefined, named: saved.named });
+  }, [saved, me.name]);
 
   // The bar comes up over the field that was just changed, so bring that field back into view.
   useEffect(() => {
@@ -121,12 +175,12 @@ export function SettingsPage() {
   if (!saved) {
     return (
       <div aria-busy={!problem} className="page sections">
-        <Opening title={["Your", "settings"]} icon={problem ? "error" : "style"} text={<p>{problem ? problems[problem] : "Your name on this website, how it looks, and who can see you."}</p>} actions={problem ? <Button size="lg" onClick={() => location.reload()}>Try again</Button> : undefined} />
+        <Opening title={["Your", "settings"]} icon={problem ? "error" : "style"} text={<p>{problem ? problems[problem] : "Loading your settings."}</p>} actions={problem ? <Button size="lg" onClick={() => location.reload()}>Try again</Button> : undefined} />
       </div>
     );
   }
 
-  const changes = saved ? (Object.keys(draft) as (keyof Prefs)[]).filter((key) => draft[key] !== saved[key]).length : 0;
+  const changes = (Object.keys(draft) as (keyof Prefs)[]).filter((key) => draft[key] !== saved[key]).length;
   const set = (part: Partial<Prefs>) => setDraft({ ...draft, ...part });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,74 +192,77 @@ export function SettingsPage() {
     setSaving(false);
     if (error) return setProblem(Object.hasOwn(problems, error) ? error : "failed");
     setSaved(draft);
-    noteMe({ shown: draft.display || me.name || undefined, look: draft.look, motion: draft.motion });
+    noteMe({ shown: draft.display || me.name || undefined, look: draft.look, motion: draft.motion, size: draft.size, space: draft.space, links: draft.links, named: draft.named, clock: draft.clock });
   };
 
   return (
     <>
-    <form id="settings" onSubmit={save} className={`page sections ${dirty ? "pb-44" : ""}`}>
-      <Opening
-        title={["Your", "settings"]}
-        figure={(
-          <div className="relative aspect-square w-40 justify-self-center overflow-hidden rounded-full bg-card md:w-4/5">
-            {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
-            <img src={me.picture} alt="" className="size-full object-cover" />
-          </div>
-        )}
-        text={<p>Your Discord username is <b className="font-bold">{me.name}</b>. Your password, picture and sign-in stay on Discord. These settings are only for this website.</p>}
-      />
-      <section>
-        <h2 className="reveal text-section">Profile</h2>
-        <div className="mt-6 md:mt-8">
-          <Line title="Display name" hint="How this website says your name. Leave it empty to use your Discord username.">
-            <input id={`${field}-name`} aria-label="Display name" maxLength={32} value={draft.display} onChange={(e) => set({ display: e.target.value })} className={`${box} min-h-14 rounded-full px-6`} />
-          </Line>
-          <Line title="Pronouns" hint="Shown next to your name on the About page, when you are listed there. Such as they/them.">
-            <input id={`${field}-pronouns`} aria-label="Pronouns" maxLength={20} value={draft.pronouns} onChange={(e) => set({ pronouns: e.target.value })} className={`${box} min-h-14 rounded-full px-6`} />
-          </Line>
-        </div>
-      </section>
-      <section>
-        <h2 className="reveal text-section">Appearance</h2>
-        <div className="mt-6 md:mt-8">
-          <Line title="Look" hint="Cream is the usual look of the site. Ink is the same shapes in dark.">
-            <Choice name="Look" value={draft.look} onChange={(look) => set({ look })} options={[{ value: "cream", label: "Cream", text: "Warm paper, the way the site is made." }, { value: "ink", label: "Ink", text: "Dark, for a dim room." }]} />
-          </Line>
-          <Line title="Motion" hint="The site already stays still when your device asks it to.">
-            <Choice name="Motion" value={draft.motion} onChange={(motion) => set({ motion })} options={[{ value: "device", label: "Follow this device", text: "Move, unless the device asked for less." }, { value: "less", label: "Less motion", text: "Keep the pages still." }]} />
-          </Line>
-        </div>
-      </section>
-      <section>
-        <h2 className="reveal text-section">Privacy</h2>
-        <div className="mt-6 border-b md:mt-8">
-          <Line title="About page" hint="Staff are listed there with a name and picture. Switch this off to leave yourself out. It can take a few minutes.">
-            <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-3">
-              <input type="checkbox" role="switch" checked={draft.listed} onChange={(e) => set({ listed: e.target.checked })} className={cover} />
-              <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
-              <span>{draft.listed ? "Shown" : "Hidden"}</span>
-            </label>
-          </Line>
-          <Line title="Messages" hint="Off unless you switch it on. Anyone signed in can then open a chat with you. You read and answer it here and in the staff dashboard. It is not sent to Discord.">
-            <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-3">
-              <input type="checkbox" role="switch" checked={draft.messages} onChange={(e) => set({ messages: e.target.checked })} className={cover} />
-              <span aria-hidden className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-1 transition-colors duration-200 peer-checked:bg-foreground *:size-5 *:rounded-full *:bg-foreground *:transition-[translate] *:duration-200 *:ease-glide peer-checked:*:translate-x-6 peer-checked:*:bg-background ${ring}`}><span /></span>
-              <span>{draft.messages ? "Open" : "Closed"}</span>
-            </label>
-            <p className="mt-3"><Link href="/chat" className="text-link">Your chats</Link></p>
-          </Line>
-          <div className="grid gap-x-16 gap-y-3 border-t py-6 md:grid-cols-2">
-            <div>
-              <p className="font-bold">Your data</p>
-              <p className="max-w-[40ch] text-base text-muted-foreground">Ask for a copy of what we store, or have it deleted. That includes these settings and your chats.</p>
-            </div>
-            <p><Link href="/privacy#your-data" className="text-link">Privacy policy</Link></p>
+      <form id="settings" onSubmit={save} className={`page flex flex-col gap-6 py-8 md:py-10 ${dirty ? "pb-44" : ""}`}>
+        <div className="flex items-center gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
+          <img src={me.picture} alt="" width={64} height={64} className="size-16 shrink-0 rounded-full bg-card object-cover" />
+          <div className="min-w-0">
+            <h1 className="text-name">Your settings</h1>
+            <p className="mt-1 max-w-[48ch] text-base text-muted-foreground">Signed in as <b className="font-bold text-foreground">{me.name}</b>. Discord keeps your password and picture. These stay on this website.</p>
           </div>
         </div>
-      </section>
-      <p role="alert" className="font-bold empty:hidden">{problem && (problems[problem] ?? problems.failed)}</p>
-    </form>
-    <SaveBar form="settings" count={changes} saving={saving} onUndo={() => { setDraft(saved); setProblem(undefined); }} />
+        <Tabs.Root value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
+          <Tabs.List activateOnFocus aria-label="Settings" className="flex flex-wrap gap-2">
+            {tabs.map((name) => (
+              <Tabs.Tab key={name} value={name} className="min-h-11 cursor-pointer rounded-full border-2 border-foreground px-4 font-bold transition-colors duration-150 data-active:bg-foreground data-active:text-background">
+                {name}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+          <Tabs.Panel value="Profile" className="mt-2 outline-none">
+            <Line title="Display name" hint="Leave it empty to use your Discord username.">
+              <input id={`${field}-name`} aria-label="Display name" maxLength={32} value={draft.display} onChange={(e) => set({ display: e.target.value })} className={`${box} min-h-12 rounded-full px-5`} />
+            </Line>
+            <Line title="Pronouns" hint="Shown on the About page when you are listed. Such as they/them.">
+              <input id={`${field}-pronouns`} aria-label="Pronouns" maxLength={20} value={draft.pronouns} onChange={(e) => set({ pronouns: e.target.value })} className={`${box} min-h-12 rounded-full px-5`} />
+            </Line>
+          </Tabs.Panel>
+          <Tabs.Panel value="Appearance" className="mt-2 outline-none">
+            <Line title="Look" hint="Cream is the usual site. Ink is the same shapes in dark.">
+              <Choice name="Look" value={draft.look} onChange={(look) => set({ look })} options={[{ value: "cream", label: "Cream" }, { value: "ink", label: "Ink" }, { value: "device", label: "This device" }]} />
+            </Line>
+            <Line title="Text" hint="Large makes every page a little bigger.">
+              <Choice name="Text" value={draft.size} onChange={(size) => set({ size })} options={[{ value: "normal", label: "Normal" }, { value: "large", label: "Large" }]} />
+            </Line>
+            <Line title="Spacing" hint="Compact pulls the sections closer together.">
+              <Choice name="Spacing" value={draft.space} onChange={(space) => set({ space })} options={[{ value: "normal", label: "Normal" }, { value: "compact", label: "Compact" }]} />
+            </Line>
+            <Line title="Links" hint="Underlined always, or only when you point at them.">
+              <Choice name="Links" value={draft.links} onChange={(links) => set({ links })} options={[{ value: "always", label: "Always" }, { value: "hover", label: "On hover" }]} />
+            </Line>
+            <Line title="Header" hint="Show your name next to your picture.">
+              <Switch label="Show name in the header" on={draft.named} onChange={(named) => set({ named })}>{draft.named ? "Shown" : "Hidden"}</Switch>
+            </Line>
+            <Line title="Clock" hint="Times on the status page, chats and the dashboard.">
+              <Choice name="Clock" value={draft.clock} onChange={(clock) => set({ clock })} options={[{ value: "24", label: "24 hours" }, { value: "12", label: "12 hours" }]} />
+            </Line>
+            <Line title="Motion" hint="The site already stays still when your device asks it to.">
+              <Choice name="Motion" value={draft.motion} onChange={(motion) => set({ motion })} options={[{ value: "device", label: "Follow this device" }, { value: "less", label: "Less motion" }]} />
+            </Line>
+          </Tabs.Panel>
+          <Tabs.Panel value="Privacy" className="mt-2 border-b outline-none">
+            <Line title="About page" hint="Staff are listed with a name and picture. Hidden can take a few minutes.">
+              <Switch label="Listed on the About page" on={draft.listed} onChange={(listed) => set({ listed })}>{draft.listed ? "Shown" : "Hidden"}</Switch>
+            </Line>
+            <Line title="Messages" hint="Off unless you switch it on. Anyone signed in can then chat with you here, not on Discord.">
+              <div>
+                <Switch label="Messages" on={draft.messages} onChange={(messages) => set({ messages })}>{draft.messages ? "Open" : "Closed"}</Switch>
+                <p><Link href="/chat" className="text-link">Your chats</Link></p>
+              </div>
+            </Line>
+            <Line title="Your data" hint="Ask for a copy, or have your settings and chats deleted.">
+              <Link href="/privacy#your-data" className="text-link">Privacy policy</Link>
+            </Line>
+          </Tabs.Panel>
+        </Tabs.Root>
+        <p role="alert" className="font-bold empty:hidden">{problem && (problems[problem] ?? problems.failed)}</p>
+      </form>
+      <SaveBar form="settings" count={changes} saving={saving} onUndo={() => { setDraft(saved); setProblem(undefined); }} />
     </>
   );
 }

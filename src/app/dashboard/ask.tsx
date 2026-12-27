@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Loading } from "@/components/loading";
+import { usesHour12 } from "@/lib/clock";
 import { follow, type Refused } from "@/lib/follow";
 import { toast } from "@/components/ui/toast";
 import { Rolling } from "./motion";
@@ -57,7 +58,7 @@ export function useAnswer<T>(path: string, also: string | false = "") {
 /** What stands there until the answer has come. */
 export const Waiting = ({ error }: { error?: React.ReactNode }) => (error ? <Status note={{ ok: false, text: error }} /> : <Loading />);
 
-export const when = (at: string | number) => new Date(typeof at === "number" ? at : at.includes("T") ? at : `${at.replace(" ", "T")}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const when = (at: string | number) => new Date(typeof at === "number" ? at : at.includes("T") ? at : `${at.replace(" ", "T")}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: usesHour12() });
 
 /** The big numbers at the top of a page. */
 export const Numbers = ({ of }: { of: [label: string, number: number | null][] }) => (
