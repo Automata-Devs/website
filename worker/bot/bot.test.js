@@ -1497,7 +1497,27 @@ test('the AI review follows the settings for the DM and for deciding', async () 
   assert.deepEqual({ ...env.db.prepare("SELECT decision, role FROM applications WHERE id = 'good'").get() }, { decision: 'approved', role: 'Moderator' });
   assert.ok(calls.some((c) => c.method === 'PUT' && c.path.endsWith(`/members/${ANN}/roles/${ROLE.staff}`)));
 
-  await settings('applications', { channel: CHANNEL, tell: 'always', decide: 'recommend' });
+  // "Only when unsure" means no DM about a clear decision
+  await settings('applications', { channel: CHANNEL, tell: 'unsure', decide: 'both' });
+  assert.equal(ownerDm(await review('clear', 'poor', 0.95)), false);
+  assert.equal(env.db.prepare("SELECT decision FROM applications WHERE id = 'clear'").get().decision, 'denied');
+
+  // A role that can't be given leaves it open, with the reason and the buttons
+  const moderator = guild.roles.find((r) => r.id === ROLE.staff);
+  moderator.position = 20;
+  const stuck = await review('high', 'good', 0.95);
+  assert.equal(env.db.prepare("SELECT decision FROM applications WHERE id = 'high'").get().decision, null);
+  assert.equal(ownerDm(stuck), true);
+  assert.match(JSON.stringify(stuck), /above my own role/);
+  assert.match(JSON.stringify(stuck), /review-approve:high/);
+  moderator.position = 5;
+
+  // Without DMs, a role that failed is told in the staff channel
+  await settings('applications', { channel: CHANNEL, tell: 'never', decide: 'both' });
+  refuse = (method, path) => (method === 'PUT' && path.endsWith(`/roles/${ROLE.staff}`) ? 403 : null);
+  const failed = await review('failed', 'good', 0.95);
+  assert.equal(ownerDm(failed), false);
+  assert.match(JSON.stringify(failed.filter((c) => c.path === `/channels/${CHANNEL}/messages`)), /I couldn’t give/);
 });
 
 test('the owner hears when a role could not be given from the DM, and a review keeps no name and no leftovers', async () => {
