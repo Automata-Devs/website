@@ -1465,6 +1465,28 @@ test('the AI reviews an application, the owner hears the decision, and only the 
   assert.match(JSON.stringify(await dm('review-deny:review', OWNER)), /already decided/);
 });
 
+test('the owner hears when a role could not be given from the DM, and a review keeps no name and no leftovers', async () => {
+  env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('stuck', '${ANN}')`);
+  await reviewApplication(env, { id: 'stuck', user: { id: ANN, username: 'ann-name' }, role: 'Moderator', fields: [], files: 0 });
+  const kept = () => env.db.prepare("SELECT key, value FROM bot_state WHERE key LIKE 'review:%'").all();
+  assert.equal(kept().length, 1);
+  assert.doesNotMatch(kept()[0].value, /ann-name/);
+  await tick(env);
+  assert.equal(kept().length, 1); // still open
+
+  refuse = (method, path) => (method === 'PUT' && path.endsWith(`/roles/${ROLE.staff}`) ? 403 : null);
+  const from = calls.length;
+  await send({ id: '1', token: 'tok', type: 5, user: { id: OWNER, username: 'x' }, channel: { id: 'dm', type: 1 }, data: { custom_id: 'review-approve:stuck', components: [{ type: 18, component: { custom_id: 'role', values: ['Moderator'] } }] }, message: { id: '88', channel_id: 'dm', content: '', embeds: [], components: [] } });
+  const told = calls.slice(from).find((c, i, all) => all[i - 1]?.body?.recipient_id === OWNER);
+  valid(told.body);
+  assert.match(JSON.stringify(told.body), /I couldn’t give/);
+
+  env.db.exec("INSERT INTO bot_state (key, value) VALUES ('review:gone', '{}')");
+  await tick(env);
+  assert.equal(kept().length, 0);
+  assert.ok(env.db.prepare("SELECT 1 FROM bot_state WHERE key = 'emojis'").get());
+});
+
 test('an applicant rates a closed chat once, from the buttons in their DMs', async () => {
   await ready(env);
   env.db.exec(`INSERT INTO applications (id, user_id) VALUES ('c', '${ANN}')`);

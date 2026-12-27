@@ -114,6 +114,8 @@ async function tidy(env: Env) {
     env.DB.prepare('DELETE FROM ticket_steps WHERE ticket_id NOT IN (SELECT id FROM tickets)'),
     env.DB.prepare('DELETE FROM chat_questions WHERE application_id NOT IN (SELECT id FROM applications)'),
     env.DB.prepare('DELETE FROM chat_closes WHERE application_id NOT IN (SELECT id FROM applications)'),
+    // A decision can come in while the AI still reads
+    env.DB.prepare("DELETE FROM bot_state WHERE key LIKE 'review:%' AND substr(key, 8) NOT IN (SELECT id FROM applications WHERE decision IS NULL)"),
     old("DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE status = 'ended' AND ends_at < ?)", 30),
     old("DELETE FROM giveaways WHERE status = 'ended' AND ends_at < ?", 30),
   ]);
