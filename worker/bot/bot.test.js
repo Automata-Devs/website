@@ -1302,8 +1302,9 @@ test('a member rates the staff member who took their ticket, once', async () => 
   assert.match(result(await submit('ticket-closed:1', { why: 'Solved' })), /Ticket closed/);
   const thread = rows('tickets')[0].thread_id;
   assert.match(JSON.stringify(sent(`/channels/${thread}/messages`).find((c) => JSON.stringify(c.body).includes('Ticket 1 is closed')).body), /ticketrate:1:/);
-  const copy = calls.find((c) => c.path === '/users/@me/channels' && c.method === 'POST');
-  const dm = calls[calls.indexOf(copy) + 1].body;
+  const [copy, dm] = calls.flatMap((c, i) => (c.path === '/users/@me/channels' ? [calls[i + 1].body] : []));
+  valid(dm);
+  assert.doesNotMatch(JSON.stringify(copy), /ticketrate:/);
   assert.match(JSON.stringify(dm), /ticketrate:1:5/);
   const note = { id: '88', channel_id: 'dm', content: '', components: dm.components, embeds: [] };
   const rate = (n, who = ANN, guild = false) => send({ id: '1', token: 'tok', type: 3, ...(guild ? { guild_id: G, member: { user: { id: who, username: 'x' }, roles: members[who], permissions: '0' } } : { user: { id: who, username: 'x' }, channel: { id: 'dm', type: 1 } }), data: { custom_id: `ticketrate:1:${n}` }, message: note });
@@ -1312,9 +1313,21 @@ test('a member rates the staff member who took their ticket, once', async () => 
   assert.equal(rated.type, 7);
   assert.doesNotMatch(JSON.stringify(rated.data.components), /ticketrate:/);
   assert.match(JSON.stringify(rated.data.components), /★★★★☆/);
+  assert.ok(!('content' in rated.data)); // Discord refuses it next to these components
   assert.equal(rows('tickets')[0].rating, 4);
   assert.match(JSON.stringify(await rate(5)), /already rated|didn’t work/);
   assert.match(JSON.stringify(await rate(2, ANN, true)), /already rated|didn’t work/);
+  // Discord refuses a file that is sent back, so a message with one is answered and not changed
+  env.db.exec('UPDATE tickets SET rating = NULL');
+  note.components = [{ type: 17, components: [{ type: 13, file: { url: 'https://cdn.discordapp.com/ticket-1.txt' } }, ...dm.components[0].components] }];
+  const kept = await rate(5);
+  assert.equal(kept.type, 4);
+  assert.match(JSON.stringify(kept.data), /★★★★★/);
+  assert.doesNotMatch(JSON.stringify(kept.data), /cdn\.discordapp/);
+  // Nobody rates themselves
+  env.db.exec(`UPDATE tickets SET rating = NULL, claimed_by = '${ANN}'`);
+  assert.match(JSON.stringify(await rate(5)), /didn’t work/);
+  assert.equal(rows('tickets')[0].rating, null);
 });
 
 test('an applicant rates a closed chat once, from the buttons in their DMs', async () => {

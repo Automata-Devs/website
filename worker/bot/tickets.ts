@@ -12,23 +12,30 @@ type Ticket = { id: number; user_id: string; topic: string; thread_id: string | 
 /** The buttons the member uses to rate the staff member who took the ticket. */
 export const ticketRateRow = (id: number): Component => row(...[1, 2, 3, 4, 5].map((n) => ({ type: 2, style: 2, label: `${n}`, custom_id: `ticketrate:${id}:${n}`, ...emoji('star') })));
 
+/** Staff can take their own ticket, and then there is nobody to rate. */
+const rateable = (t: Ticket) => !!t.claimed_by && t.claimed_by !== t.user_id;
+
 const stars = (rating: number) => `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`;
 
 /** The member rates the staff member who took their ticket, once. */
 export async function rateTicket(env: Env, event: Event): Promise<Answer> {
   const [, id, n] = event.data.custom_id!.split(':');
   const rating = Number(n), user = event.user?.id ?? event.member?.user.id;
-  const rated = Number.isInteger(rating) && rating >= 1 && rating <= 5 && user && await env.DB.prepare("UPDATE tickets SET rating = ? WHERE id = ? AND user_id = ? AND status = 'closed' AND claimed_by IS NOT NULL AND rating IS NULL RETURNING id")
+  const rated = Number.isInteger(rating) && rating >= 1 && rating <= 5 && user && await env.DB.prepare("UPDATE tickets SET rating = ? WHERE id = ? AND user_id = ? AND status = 'closed' AND claimed_by <> user_id AND rating IS NULL RETURNING id")
     .bind(rating, Number(id), user).first();
   if (!rated) return whisper(card('error', 'That didn’t work', 'This ticket was already rated, nobody from staff took it, or it isn’t yours.'));
   const thanks = text(`You rated the staff member who helped you ${stars(rating)}. Thank you!`);
+  const parts = event.message?.components ?? [];
+  // Discord refuses a file that is sent back to it, so a message with one stays as it is
+  const file = (part: Component): boolean => part.type === 13 || ((part.components as Component[] | undefined) ?? []).some(file);
+  if (parts.some(file)) return whisper(thanks);
   const strip = (part: Component): Component | undefined => {
     if (part.type === 1 && (part.components as Component[] | undefined)?.some((button) => String(button.custom_id ?? '').startsWith('ticketrate:'))) return;
     if (!Array.isArray(part.components)) return part;
     return { ...part, components: [...(part.components as Component[]).map(strip).filter(Boolean), ...(part.type === 17 ? [thanks] : [])] };
   };
-  const components = (event.message?.components ?? []).map(strip).filter((part): part is Component => !!part);
-  return { type: 7, data: { content: event.message?.content ?? '', components: components.length ? components : [thanks], allowed_mentions: { parse: [] } } };
+  const components = parts.map(strip).filter((part): part is Component => !!part);
+  return update(components.length ? components : thanks);
 }
 
 /** Answers of the AI. Together they stay close to what Cloudflare gives for free each day. After that, staff answer. */
@@ -64,12 +71,13 @@ async function sendTranscript({ env, settings, user }: Use, t: Ticket, notice: s
   try {
     const file = await transcript(env, settings, t, notice);
     const data = new FormData();
-    data.append('payload_json', JSON.stringify({ ...message(card('lock', `Ticket ${t.id} is closed`, `**${t.topic}**\n${user.id === t.user_id ? 'You closed it.' : `Closed by ${plain(user.username)} from our staff.`}${why && `\n${quote(why)}`}\n-# This is everything that was written in it.${t.claimed_by ? '\nHow did the staff member who helped you do?' : ''}`, [
+    data.append('payload_json', JSON.stringify({ ...message(card('lock', `Ticket ${t.id} is closed`, `**${t.topic}**\n${user.id === t.user_id ? 'You closed it.' : `Closed by ${plain(user.username)} from our staff.`}${why && `\n${quote(why)}`}\n-# This is everything that was written in it.`, [
       { type: 13, file: { url: `attachment://${file.name}` } },
-      ...(t.claimed_by ? [ticketRateRow(t.id)] : []),
     ])), attachments: [{ id: 0, filename: file.name }] }));
     data.append('files[0]', file);
     sent = await dm(env, t.user_id, data);
+    // On its own, because a message with a file can't be changed after the rating
+    if (sent && rateable(t)) await dm(env, t.user_id, message(card('star', 'How did we do?', `Rate the staff member who helped you with ticket ${t.id}.`, [ticketRateRow(t.id)])));
   } catch (error) {
     console.error('ticket transcript', error);
   }
@@ -231,7 +239,7 @@ export const tickets: Part = {
       if (ticket.user_id !== use.user.id) await audit(use.env, use.user, 'bot', 'tickets', `Closed ticket ${ticket.id}`);
       const why = String(use.values.why ?? '').trim();
       const body = `Closed by <@${use.user.id}>.${why ? `\n${quote(why)}` : ''}`;
-      const notice = await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.${ticket.claimed_by ? '\nHow did the staff member who helped you do?' : ''}`, [remove(ticket), ...(ticket.claimed_by ? [ticketRateRow(ticket.id)] : [])])));
+      const notice = await post(use.env, ticket.thread_id!, message(card('lock', `Ticket ${ticket.id} is closed`, `${body}\n-# This channel stays until our staff delete it.${rateable(ticket) ? '\nHow did the staff member who helped you do?' : ''}`, [remove(ticket), ...(rateable(ticket) ? [ticketRateRow(ticket.id)] : [])])));
       // Also here, because staff who didn't take the ticket can't open its channel
       await log(use, card('lock', `Ticket ${ticket.id} was closed`, `<@${ticket.user_id}>  ·  **${ticket.topic}**\nClosed by <@${use.user.id}>.`, [remove(ticket)]));
       // They can still read it
