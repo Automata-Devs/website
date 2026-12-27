@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { beforeEach, mock, test } from 'node:test';
-import { questions } from '../src/lib/application.ts';
+import { questions, readAnswers, roleQuestions } from '../src/lib/application.ts';
 import worker from './index.js';
 import { readSettings, writeStored } from './settings.ts';
 import { database } from './stand-in.js';
@@ -10,7 +10,12 @@ import { database } from './stand-in.js';
 const site = 'https://site.test';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const users = { ann: { id: '1', username: 'ann' }, bob: { id: '2', username: 'bob' }, outsider: { id: '3', username: 'outsider' } };
-const answers = { role: questions.role[0].options[0], age: 'Yes', zone: 'Other', hours: '4-7', why: 'To help', argument: 'Calm them down', unpaid: 'yes', rules: 'yes', terms: 'yes', check: 'person' };
+const filled = (role, extra = {}) => ({
+  role, age: 'Yes', zone: 'Other', hours: '4-7', unpaid: 'yes', rules: 'yes', terms: 'yes', check: 'person',
+  ...Object.fromEntries(roleQuestions(role).filter((q) => !q.optional).map((q) => [q.id, q.options?.[0] ?? 'To help'])),
+  ...extra,
+});
+const answers = filled(questions.role[0].options[0]);
 let env, posts;
 
 beforeEach(() => {
@@ -119,6 +124,17 @@ test('an application reaches the staff channel once, and only its owner sees the
   assert.deepEqual(await me(bob), { name: 'bob', application: null });
   // The database holds the status, not the answers.
   assert.doesNotMatch(JSON.stringify(env.db.prepare('SELECT * FROM applications').all()), /To help|4-7/);
+});
+
+test('each role is checked against its own questions', () => {
+  const content = filled('Content Manager');
+  assert.equal(readAnswers({ ...answers, argument: undefined }), null);
+  assert.equal(readAnswers({ ...answers, role: 'Content Manager' }), null);
+  const got = readAnswers(content);
+  assert.equal(got.role, 'Content Manager');
+  assert.ok(got.fields.some((f) => f.name === 'What they can make'));
+  assert.ok(!got.fields.some((f) => f.name.startsWith('Two members')));
+  assert.notDeepEqual(roleQuestions('Moderator').map((q) => q.id), roleQuestions('Event Host').map((q) => q.id));
 });
 
 test('an application is refused without a sign-in, from another site, incomplete, too large or too often', async () => {

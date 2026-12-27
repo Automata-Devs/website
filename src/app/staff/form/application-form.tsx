@@ -8,7 +8,7 @@ import { Icon } from "@/components/icon";
 import { Opening } from "@/components/opening";
 import { SubmitNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { agreements, canApply, fileSize, filesProblem, maxAnswer, questions, terms, uploads, type Question } from "@/lib/application";
+import { agreements, canApply, fileSize, filesProblem, maxAnswer, questions, roleQuestions, terms, uploads, type Question } from "@/lib/application";
 import { roles } from "@/lib/roles";
 import { cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
@@ -31,14 +31,14 @@ const problems: Record<string, React.ReactNode> = {
   failed: "We couldn’t send your application. Your answers are still here, so wait a moment and try again.",
 };
 
-const RolePicker = ({ picked }: { picked?: string }) => {
+const RolePicker = ({ picked, onPick }: { picked?: string; onPick: (role: string) => void }) => {
   const open = useSite().applications.roles;
   return (
     <div role="radiogroup" aria-required aria-labelledby="role-ask" aria-describedby="role-missing">
       <p id="role-ask" className="border-t py-5 text-item font-bold">{questions.role[0].ask}<Required /></p>
       {roles.filter((r) => open.includes(r.name)).map((r) => (
         <label key={r.name} className="relative flex cursor-pointer items-center gap-5 border-t py-5">
-          <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} className={cover} />
+          <input type="radio" name="role" value={r.name} required defaultChecked={picked === r.name} onChange={() => onPick(r.name)} className={cover} />
           <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
             <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
           </span>
@@ -82,7 +82,26 @@ function Files({ files, onChange }: { files: File[]; onChange: (files: File[]) =
   );
 }
 
-const pages = ["About you", "Your role", "Your experience", "Last check"];
+const pages = ["About you", "Your role", "Your questions", "Last check"];
+
+/** One answer: a choice, or the applicant's own words. */
+function Answer({ question, draft, missing, describe }: { question: Question; draft: Draft; missing: string[]; describe: (...ids: (string | false | undefined)[]) => string | undefined }) {
+  const { id, optional, options, hint } = question;
+  if (options) return (
+    <Row {...question} group>
+      <Pills id={id} options={options} picked={draft[id]} />
+      {!optional && <Missing id={id} show={missing.includes(id)}>Choose an answer.</Missing>}
+    </Row>
+  );
+  return (
+    <Row {...question}>
+      <MentionField id={id} name={id} required={!optional} maxLength={maxAnswer} defaultValue={draft[id]} aria-invalid={missing.includes(id) || undefined}
+        aria-describedby={describe((hint || optional) && `${id}-hint`, !optional && `${id}-missing`)}
+        className="min-h-32" />
+      {!optional && <Missing id={id} show={missing.includes(id)}>Write an answer.</Missing>}
+    </Row>
+  );
+}
 
 /** How far someone is: a bar per page, with their names where there is room. */
 const Progress = ({ page }: { page: number }) => (
@@ -101,7 +120,7 @@ const Progress = ({ page }: { page: number }) => (
   </div>
 );
 
-/** One page of the form. The others stay in the document, so the form always holds every answer. */
+/** One page of the form. The others stay in the document, so the form holds every answer for the role they chose. */
 const Page = ({ number, page, children }: { number: number; page: number; children: React.ReactNode }) => (
   <section className="rise" data-page={number} hidden={number !== page} aria-labelledby={`page-${number}`}>
     <h1 id={`page-${number}`} tabIndex={-1} className="text-name outline-none">{pages[number - 1]}</h1>
@@ -118,7 +137,8 @@ function Form({ name }: { name: string }) {
   const at = useSearchParams().get("page");
   const page = pages.findIndex((_, i) => at === `${i + 1}`) + 1;
   const key = `application:${name}`;
-  const [draft] = useState<Draft>(() => JSON.parse(sessionStorage.getItem(key) ?? "{}"));
+  const [draft, setDraft] = useState<Draft>(() => JSON.parse(sessionStorage.getItem(key) ?? "{}"));
+  const [role, setRole] = useState(draft.role ?? "");
   const [tooYoung, setTooYoung] = useState(draft.age === "No");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -143,8 +163,15 @@ function Form({ name }: { name: string }) {
 
   // Opening the rules can make a phone drop this tab, so the answers are kept until they are sent.
   const save = (form: HTMLFormElement) => {
-    const answers = Object.fromEntries(new FormData(form)) as Draft;
+    // Answers for another role stay, so going back and choosing again does not wipe them. A field on the form replaces what was kept.
+    const kept = { ...draft };
+    for (const field of form.elements) {
+      const name = "name" in field ? String(field.name) : "";
+      if (name) delete kept[name];
+    }
+    const answers = { ...kept, ...Object.fromEntries(new FormData(form)) } as Draft;
     sessionStorage.setItem(key, JSON.stringify(answers));
+    setDraft(answers);
     setTooYoung(answers.age === "No");
     if (missing.length) check(page);
   };
@@ -207,19 +234,12 @@ function Form({ name }: { name: string }) {
       </Page>
 
       <Page number={2} page={page}>
-        <RolePicker picked={draft.role} />
+        <RolePicker picked={role} onPick={setRole} />
         <div className="not-has-[svg]:hidden pb-5"><Missing id="role" show={missing.includes("role")}>Choose a role.</Missing></div>
       </Page>
 
       <Page number={3} page={page}>
-        {(questions.experience as Question[]).map((q) => (
-          <Row key={q.id} {...q}>
-            <MentionField id={q.id} name={q.id} required={!q.optional} maxLength={maxAnswer} defaultValue={draft[q.id]} aria-invalid={missing.includes(q.id) || undefined}
-              aria-describedby={describe((q.hint || q.optional) && `${q.id}-hint`, !q.optional && `${q.id}-missing`)}
-              className="min-h-32" />
-            {!q.optional && <Missing id={q.id} show={missing.includes(q.id)}>Write an answer.</Missing>}
-          </Row>
-        ))}
+        {role ? roleQuestions(role).map((q) => <Answer key={`${role}:${q.id}`} question={q} draft={draft} missing={missing} describe={describe} />) : <p className="border-t py-8">Choose a role on the previous page. Each role has its own questions.</p>}
       </Page>
 
       <Page number={4} page={page}>
