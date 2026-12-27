@@ -12,7 +12,7 @@ export type Message = { components?: Component[]; flags?: number; allowed_mentio
 export const emojiNames = Object.keys(icons) as IconName[];
 
 /** Raise it after a redraw. The icons then get new names in Discord, so old messages keep the ones they were sent with. */
-const VERSION = 2;
+const VERSION = 3;
 /** The name in Discord, which takes no hyphens. */
 export const uploadName = (name: IconName) => `${name.replace('-', '_')}_${VERSION}`;
 

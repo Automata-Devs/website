@@ -2,7 +2,9 @@
 
 import type { Project } from "@/lib/site";
 import { CogwrightDemo } from "./cogwright";
+import { ReleasesDemo } from "./github-releases";
 import { KeykeepDemo } from "./keykeep";
+import { NovaDemo } from "./nova-ai";
 import { RefractDemo } from "./refract";
 import { TeamChatDemo } from "./team-chat";
 
@@ -11,6 +13,8 @@ const demos = {
   keykeep: KeykeepDemo,
   cogwright: CogwrightDemo,
   refract: RefractDemo,
+  "nova-ai": NovaDemo,
+  "github-releases": ReleasesDemo,
 };
 
 /** What each project really looks like. Runs in the page and sends nothing anywhere. */

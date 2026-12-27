@@ -13,7 +13,7 @@ export type Hit = { title: string; href: string; icon: IconName; words: string; 
 
 const pages: Hit[] = [
   { title: "Home", href: "/", icon: "home", words: `start main front page ${site.description}` },
-  { title: "Projects", href: "/projects", icon: "code", words: "work bots plugins apps mods" },
+  { title: "Projects", href: "/projects", icon: "code", words: "work bots plugins apps mods discord websites android" },
   { title: "About", href: "/about", icon: "people", words: "who we are team contributors contact email how we work Automata Devs is a game and software dev community. We make bots, plugins, mods and apps for the places people already play, build and talk." },
   { title: "Join us", href: "/join", icon: "welcome", words: "discord server community invite On our Discord server you can ask for help with our projects and talk to the people who make them." },
   { title: "News", href: "/news", icon: "promote", words: "announcements updates releases versions" },
