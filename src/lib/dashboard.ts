@@ -4,7 +4,7 @@ import { website, type OwnFeature, type Site, type Values } from "./website.ts";
 
 export type AnyFeature = Feature | OwnFeature;
 /** The parts of the dashboard that show people and numbers instead of settings. */
-export const places = ["applications", "leave", "appeals", "members", "messages", "analytics", "audit"] as const;
+export const places = ["applications", "leave", "appeals", "members", "messages", "support", "analytics", "audit"] as const;
 export type Area = AnyFeature["area"] | (typeof places)[number];
 
 /** Who can open the dashboard. Only administrators of the server can change this. */
@@ -19,6 +19,7 @@ export const access = {
     { id: "appeals", type: "roles", label: "Appeals", hint: "These roles can read appeals. Deciding also needs the permission in Discord to do the same thing, such as Ban Members for a ban.", default: [] },
     { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
     { id: "messages", type: "roles", label: "Messages", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
+    { id: "support", type: "roles", label: "Support", hint: "These roles can read and answer support chats from the website, once a person is asked for.", default: [] },
     { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
     { id: "audit", type: "roles", label: "Audit log", hint: "These roles see everything staff did, also in the parts they can’t open, with the names of members it was about.", default: [] },
     { id: "staff", type: "roles", label: "Staff roles", hint: "Who counts as staff, and can open the dashboard to ask for leave. When empty, everyone with a role that can moderate or manage the server.", default: [] },

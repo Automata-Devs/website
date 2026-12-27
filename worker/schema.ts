@@ -47,6 +47,15 @@ const tables = [
   'CREATE UNIQUE INDEX IF NOT EXISTS talks_pair ON talks (low, high)',
   'CREATE TABLE IF NOT EXISTS talk_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, talk_id INTEGER NOT NULL, user_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS talk_lines_talk ON talk_lines (talk_id, id)',
+  // A support chat on the website. The words are in support_lines, because they are not in Discord.
+  "CREATE TABLE IF NOT EXISTS support_chats (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, name TEXT NOT NULL, claimed_by TEXT, status TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS support_chats_open ON support_chats (user_id) WHERE status = 'open'",
+  'CREATE TABLE IF NOT EXISTS support_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS support_lines_chat ON support_lines (chat_id, id)',
+  // Each answer of the AI, and that staff were called. The words stay in support_lines.
+  'CREATE TABLE IF NOT EXISTS support_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS support_steps_at ON support_steps (at)',
+  "CREATE UNIQUE INDEX IF NOT EXISTS support_steps_staff ON support_steps (chat_id) WHERE kind = 'staff'",
 ];
 
 // Only that it worked is kept, never the promise: a promise of one request can't be awaited in another. When the request that made it was

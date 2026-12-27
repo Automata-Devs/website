@@ -4,6 +4,7 @@ import { readSettings } from '../settings.ts';
 import { sentence, whisper, type Answer, type Command, type Event, type Job, type Use } from './kit.ts';
 import { rateChat } from './applications.ts';
 import { decideReview } from './review.ts';
+import { claimSupport } from '../support.ts';
 import { rateTicket } from './tickets.ts';
 import { isOn, parts } from './parts.ts';
 import { loadEmojis, refresh } from './sync.ts';
@@ -28,6 +29,8 @@ async function answer(event: Event, env: Env, ctx: Waiting): Promise<Answer> {
   if (!event.guild_id && event.user && data.custom_id?.startsWith('chatrate:')) return rateChat(env, event);
   if (!event.guild_id && event.user && data.custom_id?.startsWith('ticketrate:')) return rateTicket(env, event);
   if (!event.guild_id && event.user && /^review-(approve|deny):/.test(data.custom_id ?? '')) return decideReview(env, event, (work) => ctx.waitUntil(work.catch((error) => console.error(error))));
+  // Website support stays available when Discord tickets are switched off.
+  if (event.guild_id === env.GUILD_ID && event.member && data.custom_id?.startsWith('support-claim:')) return claimSupport(env, event);
   if (event.guild_id !== env.GUILD_ID || !member) return whisper(card('error', 'Not here', 'I only work in the Automata Devs server.'));
   const [settings] = await Promise.all([readSettings(env), loadEmojis(env)]);
 
@@ -112,6 +115,9 @@ async function tidy(env: Env) {
     old('DELETE FROM afk WHERE at < ?', 90),
     old("DELETE FROM tickets WHERE at < ? AND status = 'closed'", 90),
     env.DB.prepare('DELETE FROM ticket_steps WHERE ticket_id NOT IN (SELECT id FROM tickets)'),
+    old("DELETE FROM support_chats WHERE at < ? AND status = 'closed'", 90),
+    env.DB.prepare('DELETE FROM support_lines WHERE chat_id NOT IN (SELECT id FROM support_chats)'),
+    env.DB.prepare('DELETE FROM support_steps WHERE chat_id NOT IN (SELECT id FROM support_chats)'),
     env.DB.prepare('DELETE FROM chat_questions WHERE application_id NOT IN (SELECT id FROM applications)'),
     env.DB.prepare('DELETE FROM chat_closes WHERE application_id NOT IN (SELECT id FROM applications)'),
     // A decision can come in while the AI still reads

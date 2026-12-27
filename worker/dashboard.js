@@ -73,7 +73,7 @@ async function show(_, env, me) {
     readStored(env, own),
     readSettings(env),
     areas.includes('server') ? readServer(env) : {},
-    env.DB.prepare("SELECT (SELECT count(*) FROM applications WHERE decision IS NULL) AS applications, (SELECT count(*) FROM leaves WHERE status = 'open') AS leave, (SELECT count(*) FROM appeals WHERE status = 'open') AS appeals").first(),
+    env.DB.prepare("SELECT (SELECT count(*) FROM applications WHERE decision IS NULL) AS applications, (SELECT count(*) FROM leaves WHERE status = 'open') AS leave, (SELECT count(*) FROM appeals WHERE status = 'open') AS appeals, (SELECT count(*) FROM support_chats c WHERE c.status = 'open' AND c.claimed_by IS NULL AND EXISTS (SELECT 1 FROM support_steps s WHERE s.chat_id = c.id AND s.kind = 'staff')) AS support").first(),
     env.DB.prepare('SELECT id, at, name, area, feature, fields FROM dashboard_log WHERE area IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 20').bind(JSON.stringify(areas)).all(),
   ]);
   const { error: serverError, ...live } = server;

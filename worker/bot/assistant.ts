@@ -45,8 +45,11 @@ ${posts.join('\n')}`,
 export const readable = (text: string, guild: Guild, channels: { id: string; name: string }[], people = new Map<string, string>()) => text.replace(/<a?:\w+:\d+> ?/g, '')
   .replace(/<(@&|@!?|#)(\d+)>/g, (_, sign, id) => (sign === '#' ? `#${channels.find((c) => c.id === id)?.name ?? 'private channel'}` : sign === '@&' ? `@${guild.roles.find((r) => r.id === id)?.name ?? 'role'}` : people.has(id) ? `@${people.get(id)}` : 'a member'));
 
+/** How many answers the AI gives in one conversation, and in one day across tickets and website support. */
+export const AI_EACH = 15, AI_DAY = 150;
+
 /** Everything the AI knows. It has no tools and sees no database, so whatever a member writes, it can only answer or call staff. */
-export const instructions = (s: Settings, server = '') => `You are the support assistant of ${site.name}, in a private ticket on its Discord server. ${site.description}
+export const instructions = (s: Settings, server = '', place = 'a private ticket on its Discord server') => `You are the support assistant of ${site.name}, in ${place}. ${site.description}
 
 Rules:
 - Answer only from the facts below, or with well-known general help about programming, Discord, Android and Roblox Studio. The facts also say how the server works, so explain that yourself. Never guess about ${site.name}, its projects, its staff or its plans.
@@ -74,10 +77,10 @@ ${s.faq.answers.map((a) => `\nQuestion: ${a.question}\nAnswer: ${a.answer}`).joi
 ${server}`;
 
 /** The AI's answer, or null when a person has to help. */
-export async function ask(env: Env, s: Settings, turns: Turn[]): Promise<string | null> {
+export async function ask(env: Env, s: Settings, turns: Turn[], place?: string): Promise<string | null> {
   // Without this the AI still knows the projects
   const server = await about(env, s).catch((error) => { console.error('ticket server', error); return { text: '', channels: [], clean: (text: string) => text }; });
-  const system = server.clean(instructions(s, server.text));
+  const system = server.clean(instructions(s, server.text, place));
   const run = env.AI.run(MODEL, { messages: [{ role: 'system', content: system }, ...turns.map((t) => ({ ...t, content: server.clean(t.content) }))], max_completion_tokens: 600, temperature: 0.2, chat_template_kwargs: { enable_thinking: false } } as never) as Promise<{ choices?: { message?: { content?: string | null }; finish_reason?: string }[] }>;
   let timer: ReturnType<typeof setTimeout>;
   const result = await Promise.race([run, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('The AI took too long')), PATIENCE); })]).finally(() => clearTimeout(timer));
