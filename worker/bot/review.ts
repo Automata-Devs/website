@@ -5,7 +5,7 @@ import type { Env } from '../env.ts';
 import { readSettings } from '../settings.ts';
 import { cannotGive, settle } from './applications.ts';
 import { MODEL } from './assistant.ts';
-import { dm, edit, form, whisper, type Answer, type Event } from './kit.ts';
+import { dm, edit, form, post, whisper, type Answer, type Event } from './kit.ts';
 import { loadEmojis } from './sync.ts';
 import { born, button, card, cut, input, label, message, plain, row, type Component } from './ui.ts';
 
@@ -82,31 +82,34 @@ async function judged(env: Env, role: string, fields: Field[]): Promise<Review> 
   return readReview(answer) ?? fallback;
 }
 
-function reviewCard(id: string, saved: Saved, sent: number, review: Review, outcome?: string): Component {
+function reviewCard(id: string, saved: Saved, sent: number, review: Review, outcome?: Outcome): Component {
   const files = sent ? ` They also sent ${sent === 1 ? 'a file' : `${sent} files`}. Open ${sent === 1 ? 'it' : 'them'} in the staff channel.` : '';
-  const ask = outcome ? `\n${outcome}` : review.verdict === 'unsure' ? '\nYou can approve or deny it here.' : '\nThe application is still open. You can approve or deny it here, or in the staff channel.';
-  return card('apply', 'A staff application', `<@${saved.user}> applied for **${plain(saved.role)}**.\n${plain(review.summary)}${files}\n**${said[review.verdict]}**${ask}`, outcome ? [] : [
+  const ask = outcome ? `\n${outcome.text}` : review.verdict === 'unsure' ? '\nYou can approve or deny it here.' : '\nThe application is still open. You can approve or deny it here, or in the staff channel.';
+  return card('apply', 'A staff application', `<@${saved.user}> applied for **${plain(saved.role)}**.\n${plain(review.summary)}${files}\n**${said[review.verdict]}**${ask}`, outcome && !outcome.open ? [] : [
     row(button(`review-approve:${id}`, 'Approve', 'good', 'check'), button(`review-deny:${id}`, 'Deny', 'bad', 'close')),
   ]);
 }
 
-/** When the owner lets the AI decide and it is sure. Returns what happened, or nothing when the application stays open. */
-async function decidedByAi(env: Env, guild: Guild, id: string, roleName: string, verdict: Verdict, decide: string) {
+/** What the AI did with an application. `trouble` is what a person has to solve. */
+type Outcome = { open: boolean; text: string; trouble?: boolean };
+
+/** Decides when the settings allow it and the AI is sure. Nothing when it only recommends. */
+async function decidedByAi(env: Env, guild: Guild, id: string, user: string, roleName: string, verdict: Verdict, decide: string): Promise<Outcome | undefined> {
   if (verdict === 'unsure' || decide === 'recommend' || (verdict === 'good' && decide !== 'both')) return;
   const role = verdict === 'good' ? guild.roles.find((item) => item.name === roleName) : undefined;
   if (verdict === 'good') {
     const why = !role ? 'I can’t find that role' : await cannotGive(env, role);
-    if (why) return `The application is still open, because ${why}.`;
+    if (why) return { open: true, trouble: true, text: `I couldn’t approve it, because ${why}. The application is still open.` };
   }
   const status = verdict === 'good' ? 'approved' : 'denied';
   const done = await settle(env, id, { status, role, by: { id: env.DISCORD_CLIENT_ID, username: 'the AI' } });
-  if (!done) return 'Someone already decided on this application.';
+  if (!done) return { open: false, text: 'Someone already decided on this application.' };
   const problems = await done.finish();
-  const post = await postOf(env, id).catch((error) => { console.error('review post', error); return null; });
-  if (post) await edit(env, post.channel, post.id, { ...done.message, embeds: post.embeds }).catch((error) => console.error('decided message', error));
-  await audit(env, { id: env.DISCORD_CLIENT_ID, username: 'the AI' }, 'applications', 'Applications', `${status === 'approved' ? 'Approved' : 'Denied'} an application the AI was sure about`).catch((error) => console.error('review audit', error));
-  const outcome = status === 'approved' ? `The AI approved it as **${plain(role!.name)}**.` : 'The AI denied it. They can apply again.';
-  return problems.length ? `${outcome}\n${problems.join('\n')}` : outcome;
+  const posted = await postOf(env, id).catch((error) => { console.error('review post', error); return null; });
+  if (posted) await edit(env, posted.channel, posted.id, { ...done.message, embeds: posted.embeds }).catch((error) => console.error('decided message', error));
+  await namesOf(env, [user]).then((names) => audit(env, { id: env.DISCORD_CLIENT_ID, username: 'the AI' }, 'applications', 'Applications', `${status === 'approved' ? 'Approved' : 'Denied'} ${names.get(user)}`)).catch((error) => console.error('review audit', error));
+  const text = status === 'approved' ? `The AI approved it as **${plain(role!.name)}**.` : 'The AI denied it. They can apply again.';
+  return { open: false, trouble: problems.length > 0, text: [text, ...problems].join('\n') };
 }
 
 /** After a new application is posted: the AI reads the answers, decides when the owner allows that, and the owner hears what it thought. */
@@ -117,17 +120,16 @@ export async function reviewApplication(env: Env, application: { id: string; use
   const guild = await guildOf(env).catch((error) => { console.error('application review', error); return null; });
   if (!guild?.owner_id || !Array.isArray(guild.roles)) return;
   const review = await judged(env, application.role, application.fields);
-  const outcome = await decidedByAi(env, guild, application.id, application.role, review.verdict, settings.applications.decide).catch((error) => { console.error('application decision', error); return undefined; });
-  const open = !outcome || outcome.startsWith('The application is still open');
-  const tell = settings.applications.tell === 'always' || (settings.applications.tell === 'unsure' && review.verdict === 'unsure') || (!open && settings.applications.tell !== 'never');
-  if (!tell) {
-    if (open) await remember(env, application.id, { role: application.role, user: application.user.id });
-    return;
-  }
+  const { tell, decide, channel } = settings.applications;
+  const outcome = await decidedByAi(env, guild, application.id, application.user.id, application.role, review.verdict, decide).catch((error) => { console.error('application decision', error); return undefined; });
+  const open = outcome?.open ?? true;
   const saved: Saved = { role: application.role, user: application.user.id };
   if (open) await remember(env, application.id, saved);
-  const sent = await dm(env, guild.owner_id, message(reviewCard(application.id, saved, application.files, review, open ? undefined : outcome)));
+  const wanted = tell === 'always' || (tell === 'unsure' && (review.verdict === 'unsure' || outcome?.trouble));
+  const sent = wanted ? await dm(env, guild.owner_id, message(reviewCard(application.id, saved, application.files, review, outcome))) : null;
   if (sent && open) await remember(env, application.id, { ...saved, channel: sent.channel_id, message: sent.id });
+  // Without a DM, someone still has to hear what went wrong
+  if (!sent && outcome?.trouble) await post(env, channel, message(card('error', 'The AI needs a person', `The application from <@${saved.user}>: ${outcome.text}`)));
 }
 
 /** Takes the buttons off the owner's DM once someone has decided. */
