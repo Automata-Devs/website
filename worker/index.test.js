@@ -38,6 +38,10 @@ beforeEach(() => {
     const member = Object.values(users).find(({ id }) => path === `/guilds/g/members/${id}`);
     if (member) return member === users.outsider ? Response.json({}, { status: 404 }) : Response.json({ user: member });
     if (path === '/gateway') return Response.json({ url: 'wss://gateway.discord.gg' });
+    if (path.endsWith('/contributors')) {
+      const repo = path.split('/').at(-2);
+      return Response.json(repo === 'website' ? [{ login: 'ann', html_url: 'https://github.com/ann', avatar_url: 'https://avatars.githubusercontent.com/u/1', contributions: 2, type: 'User' }, { login: 'bot', html_url: 'https://github.com/bot', avatar_url: 'https://avatars.githubusercontent.com/u/2', contributions: 9, type: 'Bot' }] : [{ login: 'ann', html_url: 'https://github.com/ann', avatar_url: 'https://avatars.githubusercontent.com/u/1', contributions: 3, type: 'User' }]);
+    }
     const form = init.body instanceof FormData;
     posts.push({ path, body: JSON.parse(form ? init.body.get('payload_json') : init.body), files: form ? [...init.body.entries()].filter(([name]) => name.startsWith('files[')).map(([, file]) => file) : [] });
     return Response.json({ id: 'message' });
@@ -271,6 +275,12 @@ test('the status page says whether the bot is online and the website works', asy
   assert.equal(down.website, false);
   assert.equal(down.database, false);
   assert.deepEqual(down.bot, { online: false, since: null, closed: null });
+});
+
+test('the About page lists people who committed, and leaves bots out', async () => {
+  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+  const people = await (await call('/contributors.json')).json();
+  assert.deepEqual(people, [{ login: 'ann', url: 'https://github.com/ann', contributions: 3 * 4 + 2, projects: ['Team Chat', 'Keykeep', 'Cogwright', 'Refract', 'Website'] }]);
 });
 
 test('a person saves their own settings, and a wrong one is refused', async () => {
