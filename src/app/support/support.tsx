@@ -9,7 +9,7 @@ import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
 import { Star } from "@/components/logo";
 import { SupportThread } from "@/components/support-thread";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
 import { useMe } from "@/lib/live";
 import { site } from "@/lib/site";
@@ -122,7 +122,12 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
               </Accordion.Item>
             ))}
           </Accordion.Root>
-        ) : <p className="mt-6 text-muted-foreground">Nothing matches that. Try another word, or start a chat.</p>}
+        ) : (
+          <div className="mt-6 grid justify-items-start gap-4">
+            <p className="text-muted-foreground">{query ? <>Nothing matches “{query}”.</> : "Nothing in this topic."}</p>
+            {query ? <Button variant="outline" onClick={() => setQuery("")}>Clear the search</Button> : <Button variant="outline" onClick={() => setTopic(undefined)}>Show every question</Button>}
+          </div>
+        )}
       </section>
 
       <section className="rounded-panel bg-card p-6 md:p-10">

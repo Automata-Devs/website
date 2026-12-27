@@ -6,15 +6,34 @@ type Contributor = { login: string; url: string; contributions: number; projects
 
 /** People with commits in our public repositories. Empty until GitHub has answered. */
 export function Contributors() {
-  const [people, setPeople] = useState<Contributor[] | null>(null);
+  const [people, setPeople] = useState<Contributor[] | null>();
+  const [late, setLate] = useState(false);
+  const look = () => {
+    setLate(false);
+    setPeople(undefined);
+  };
   useEffect(() => {
+    if (people !== undefined) return;
     fetch("/contributors.json", { signal: AbortSignal.timeout(8000) })
-      .then((res) => (res.ok ? (res.json() as Promise<Contributor[]>) : []))
+      .then((res) => (res.ok ? (res.json() as Promise<Contributor[]>) : null))
       .then(setPeople)
-      .catch(() => setPeople([]));
-  }, []);
-  if (!people) return <p className="text-muted-foreground">Looking up who has contributed…</p>;
-  if (!people.length) return <p className="prose">The contributor list could not be read just now. The code is on <a href="https://github.com/Automata-Devs" className="text-link">GitHub</a>.</p>;
+      .catch(() => setPeople(null));
+  }, [people]);
+  useEffect(() => {
+    if (people !== undefined) return;
+    const timer = setTimeout(() => setLate(true), 500);
+    return () => clearTimeout(timer);
+  }, [people]);
+  if (people === undefined) return late ? <p role="status" className="text-muted-foreground">Looking up who has contributed…</p> : null;
+  if (people === null) {
+    return (
+      <div className="grid justify-items-start gap-4">
+        <p className="prose">The contributor list could not be read just now. GitHub didn’t answer. The code is on <a href="https://github.com/Automata-Devs" className="text-link">GitHub</a>.</p>
+        <button type="button" onClick={look} className="min-h-11 cursor-pointer rounded-full border-2 border-foreground px-4 font-bold">Try again</button>
+      </div>
+    );
+  }
+  if (!people.length) return <p className="prose">Nobody is listed yet. The code is on <a href="https://github.com/Automata-Devs" className="text-link">GitHub</a>.</p>;
   return (
     <>
       <p className="prose">People with commits in our public repositories on GitHub, including the website.</p>
