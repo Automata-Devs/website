@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Icon } from "@/components/icon";
-import { Rows } from "@/components/rows";
 import { usesHour12 } from "@/lib/clock";
 import { useMe, useSite } from "@/lib/live";
 import { projects, type Project } from "@/lib/site";
@@ -19,6 +17,7 @@ type Health = {
   checked: string;
 };
 type Update = { slug: Project["slug"]; project: string; version: string; title: string; date: string; url: string };
+type Item = { name: string; note: string; state: string; up: boolean | null };
 
 const EVERY = 60e3;
 const stamp = (hour12: boolean) => ({
@@ -27,15 +26,28 @@ const stamp = (hour12: boolean) => ({
   day: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }),
 });
 
-const State = ({ up, text, yes = "Working", no = "Not working" }: { up: boolean | null; text: string; yes?: string; no?: string }) => (
-  <span className="flex flex-col gap-1">
-    <span className="flex items-center gap-2 font-bold">
-      <Icon name={up === null ? "pending" : up ? "success" : "error"} />
-      {up === null ? "Checking…" : up ? yes : no}
-    </span>
-    <span className="text-muted-foreground">{text}</span>
-  </span>
+const Dot = ({ up }: { up: boolean | null }) => (
+  <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${up === null ? "bg-muted-foreground" : up ? "bg-foreground" : "bg-required"}`} />
 );
+
+function Group({ title, items }: { title: string; items: Item[] }) {
+  return (
+    <section>
+      <h2 className="text-base font-bold text-muted-foreground">{title}</h2>
+      <ul className="mt-2 divide-y rounded-panel border">
+        {items.map((item) => (
+          <li key={item.name} className="flex items-start justify-between gap-4 px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-bold">{item.name}</p>
+              <p className="text-base text-muted-foreground">{item.note}</p>
+            </div>
+            <p className="flex shrink-0 items-center gap-2 pt-1 text-base font-bold"><Dot up={item.up} />{item.state}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Asks the Worker now and every minute. No answer at all means the website itself is down. */
 export function StatusList() {
@@ -63,49 +75,62 @@ export function StatusList() {
   const discord = health === null ? null : known ? known.discord !== false : false;
   const bot = health === null ? null : Boolean(known?.bot.online);
   const applications = known?.applications;
+  const label = (up: boolean | null, yes = "Operational", no = "Outage") => (up === null ? "Checking" : up ? yes : no);
+  const services: Item[] = [
+    { name: "Website", note: pages === false ? "This page could not reach the website." : "Pages, news and project pages.", state: label(pages), up: pages },
+    { name: "Database", note: database === false ? "Applications, appeals, leave, chats, settings and the dashboard are unavailable." : "Applications, appeals, leave, chats, settings and the dashboard.", state: label(database), up: database },
+    { name: "Discord", note: discord === false ? "Sign-in is unavailable until Discord answers." : "Sign-in and member lookups.", state: label(discord), up: discord },
+    { name: "Discord bot", note: known?.bot.since ? `Online since ${when.format(known.bot.since)}.` : known?.bot.closed ? `Offline since ${when.format(known.bot.closed)}. It reconnects on its own.` : "Commands, tickets and moderation.", state: label(bot), up: bot },
+    { name: "Staff applications", note: applications ? (applications.on ? "The form is open." : applications.closed || "The form is closed.") : health === "down" ? "Can’t be reached while the website is down." : "Checking whether the form is open.", state: applications ? (applications.on ? "Open" : "Closed") : health === null ? "Checking" : "Unknown", up: applications ? applications.on : health === null ? null : false },
+  ];
+  const down = services.filter((item) => item.up === false && item.name !== "Staff applications");
+  const checking = health === null;
+  const banner = checking ? "Checking status" : down.length ? `${down.length === 1 ? down[0].name : `${down.length} services`} ${down.length === 1 ? "is" : "are"} down` : "All systems operational";
   const listed = projects.filter((project) => site.projects.shown.includes(project.slug));
   const releases = (updates ?? []).filter((update) => site.projects.shown.includes(update.slug)).slice(0, 3);
   return (
-    <>
+    <div className="mx-auto flex max-w-3xl flex-col gap-8">
+      <header>
+        <h1 className="text-name">Status</h1>
+        <p className={`mt-4 flex items-center gap-3 rounded-panel px-4 py-3 font-bold ${checking ? "bg-card" : down.length ? "bg-required text-background" : "bg-foreground text-background"}`}>
+          <Dot up={checking ? null : !down.length} />
+          {banner}
+        </p>
+        <p className="mt-3 text-base text-muted-foreground">
+          {known ? <>Updated <time dateTime={known.checked}>{time.format(new Date(known.checked))}</time>{known.took != null && <> · {known.took < 1000 ? `${known.took} ms` : `${(known.took / 1000).toFixed(1)} s`}</>}. Checks every minute.</> : "This page checks again every minute."}
+        </p>
+      </header>
+      <Group title="Services" items={services} />
       <section>
-        <h2 className="text-section">Right now</h2>
-        <Rows
-          items={[
-            { icon: "home", title: "Website pages", text: <State up={pages} text={pages === false ? "This page could not reach the website. Try again in a minute." : "Home, projects, news, about and the other pages."} /> },
-            { icon: "lock", title: "Database", text: <State up={database} text={database === false ? "Applications, appeals, leave, chats, settings and the dashboard can’t be used." : "Applications, appeals, leave, website chats, settings and the staff dashboard."} /> },
-            { icon: "discord", title: "Discord", text: <State up={discord} text={discord === false ? "Sign-in and anything that asks Discord can’t be used until Discord answers again." : "Sign-in, mentions, and looking up members and roles."} /> },
-            { icon: "bot", title: "Discord bot", text: <State up={bot} text={known?.bot.since ? `Online since ${when.format(known.bot.since)}.` : known?.bot.closed ? `Offline since ${when.format(known.bot.closed)}. It tries again on its own.` : bot === false ? "The bot is offline or reconnecting. It tries again on its own." : "Commands, tickets, moderation and messages in our server."} /> },
-            { icon: "apply", title: "Staff applications", text: <State up={health === null ? null : applications ? applications.on : false} yes="Open" no={applications && !applications.on ? "Closed" : "Unknown"} text={applications ? (applications.on ? "The form is open. You can apply from the staff page." : applications.closed || "The form is closed for now.") : health === "down" ? "The form can’t be reached while the website is down." : "Whether the form is open could not be read."} /> },
-          ]}
-        />
-        {known && <p className="mt-4 text-base text-muted-foreground">Last checked at <time dateTime={known.checked}>{time.format(new Date(known.checked))}</time>{known.took != null && <>, in {known.took < 1000 ? `${known.took} ms` : `${(known.took / 1000).toFixed(1)} seconds`}</>}. This page checks again every minute.</p>}
-      </section>
-      <section>
-        <h2 className="text-section">What you can use</h2>
-        <Rows
-          items={[
-            { icon: "home", title: "Pages", text: pages === false ? "Not right now." : "Reading the website, including news and project pages." },
-            { icon: "discord", title: "Sign in", text: discord === false ? "Not while Discord is not answering." : "Signing in with Discord, then settings, chats and the staff form." },
-            { icon: "apply", title: "Forms", text: database === false ? "Not while the database is not answering." : applications && !applications.on ? "Appeals, leave and chats. Staff applications are closed." : "Staff applications, appeals, leave requests and website chats." },
-            { icon: "bot", title: "In Discord", text: bot === false ? "The bot is offline. Discord itself may still work." : "Commands, tickets and moderation from our bot." },
-          ]}
-        />
-      </section>
-      <section>
-        <h2 className="text-section">Projects</h2>
-        <p className="prose mt-4">Where each project stands. This is not a live check of the download or the store.</p>
-        <Rows items={listed.map((project) => ({ icon: project.slug, title: project.name, text: <><span className="text-muted-foreground">{project.kind}. </span>{site.projects[project.slug]} <Link href={`/projects/${project.slug}`} className="text-link">Open {project.name}</Link></> }))} />
+        <h2 className="text-base font-bold text-muted-foreground">Projects</h2>
+        <ul className="mt-2 divide-y rounded-panel border">
+          {listed.map((project) => (
+            <li key={project.slug} className="flex items-start justify-between gap-4 px-4 py-3">
+              <div className="min-w-0">
+                <Link href={`/projects/${project.slug}`} className="font-bold">{project.name}</Link>
+                <p className="text-base text-muted-foreground">{site.projects[project.slug]}</p>
+              </div>
+              <p className="shrink-0 pt-1 text-base text-muted-foreground">{project.kind}</p>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-base text-muted-foreground">Project notes are not a live check of a download or store.</p>
       </section>
       {updates && (
         <section>
-          <h2 className="text-section">Latest releases</h2>
+          <h2 className="text-base font-bold text-muted-foreground">Latest releases</h2>
           {releases.length ? (
-            <Rows items={releases.map((release) => ({ icon: release.slug, title: release.project, text: <><a href={release.url} className="text-link">{release.title !== release.version ? release.title : release.version}</a><span className="text-muted-foreground"> · {release.version} · <time dateTime={release.date}>{day.format(new Date(release.date))}</time></span></> }))} />
-          ) : (
-            <p className="prose mt-4">No releases could be read from GitHub right now. The project pages still link to each repository.</p>
-          )}
+            <ul className="mt-2 divide-y rounded-panel border">
+              {releases.map((release) => (
+                <li key={release.url} className="flex items-start justify-between gap-4 px-4 py-3">
+                  <a href={release.url} className="font-bold">{release.title !== release.version ? release.title : release.project}</a>
+                  <p className="shrink-0 text-base text-muted-foreground">{release.version} · <time dateTime={release.date}>{day.format(new Date(release.date))}</time></p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-base text-muted-foreground">No releases could be read from GitHub right now.</p>}
         </section>
       )}
-    </>
+    </div>
   );
 }
