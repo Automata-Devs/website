@@ -56,7 +56,7 @@ The dashboard has its own menu and none of the website's header and footer: `src
 - **Messages:** `worker/messages.ts` posts what staff write as the bot, as a plain message or as the same card as `/announce`. The role under Access is enough for it. People can only post in channels they see in Discord.
 - **Overview:** `src/app/dashboard/overview.tsx`. It shows what waits for a decision and the numbers, only for the parts someone can open.
 
-- **Saving:** settings have no save buttons of their own. `src/app/dashboard/save-bar.tsx` (Motion) comes up when something was changed, saves everything at once, and shakes when someone tries to leave first.
+- **Saving:** settings have no save buttons of their own, on the dashboard or on the settings page. `src/components/save-bar.tsx` (Motion) comes up when something was changed, saves everything at once, and shakes when someone tries to leave first.
 - **Toasts:** `toast` in `src/components/ui/toast.tsx` (Sonner) says how an action went. Sonner writes its own `<style>`, so `scripts/headers.mjs` allows exactly that one. Success goes away by itself, a problem stays until it is closed or the next try.
 - **A new setting:** add a field to one of those lists. The dashboard draws it and the Worker checks it, without other code.
 
