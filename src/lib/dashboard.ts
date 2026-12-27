@@ -7,6 +7,18 @@ export type AnyFeature = Feature | OwnFeature;
 export const places = ["applications", "leave", "appeals", "members", "messages", "support", "analytics", "audit"] as const;
 export type Area = AnyFeature["area"] | (typeof places)[number];
 
+/** Names the dashboard already uses for a section or a settings tab. #applications is the list, not the setting with that id. */
+const dashboardNames = new Set<string>(["overview", "talks", "my-leave", "settings", "website", "bot", "server", "access", ...places]);
+
+/** The hash that opens one setting. A name the dashboard already uses is linked as setting-<id>. */
+export const settingHash = (id: string) => (dashboardNames.has(id) ? `setting-${id}` : id);
+
+/** The setting a hash asks for. A section or tab name is not a setting, even when a setting has that id. */
+export function settingId(hash: string) {
+  if (hash.startsWith("setting-")) return hash.slice("setting-".length) || undefined;
+  return hash && !dashboardNames.has(hash) ? hash : undefined;
+}
+
 /** Who can open the dashboard. Only administrators of the server can change this. */
 export const access = {
   id: "access", area: "access", name: "Who gets in", about: "Administrators can always change everything.", icon: "lock",

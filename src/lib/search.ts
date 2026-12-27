@@ -1,7 +1,7 @@
 import { habits } from "@/components/about-sections";
 import { clauseId } from "@/components/legal";
 import { questions, roleQuestions, terms as staffTerms } from "./application";
-import { all } from "./dashboard";
+import { all, settingHash } from "./dashboard";
 import type { IconName } from "./icons";
 import { legalSearch } from "./legal-search";
 import { roles } from "./roles";
@@ -79,7 +79,7 @@ export const siteHits = (staff: boolean): Hit[] => [
     { title: "Members", href: "/dashboard#members", icon: "people" as const, words: "server banned moderate", where: "Staff dashboard", inside: true as const },
     { title: "Analytics", href: "/dashboard#analytics", icon: "poll" as const, words: "website server numbers growth", where: "Staff dashboard", inside: true as const },
     { title: "Audit log", href: "/dashboard#audit", icon: "list" as const, words: "what staff did", where: "Staff dashboard", inside: true as const },
-    ...all.map((feature) => ({ title: feature.name, href: `/dashboard#${feature.id}`, icon: feature.icon, words: `${feature.about} ${fieldWords(feature.fields)}`, where: "Staff dashboard", inside: true as const })),
+    ...all.map((feature) => ({ title: feature.name, href: `/dashboard#${settingHash(feature.id)}`, icon: feature.icon, words: `${feature.about} ${fieldWords(feature.fields)}`, where: "Staff dashboard", inside: true as const })),
   ] : []),
 ];
 
