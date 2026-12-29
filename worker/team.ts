@@ -1,7 +1,7 @@
 // The people on the dashboard: applications, members, and what staff do with them. worker/dashboard.js decides who gets in.
 import { reactions, type Action, type Analytics, type ChatMessage, type Answers, type Application, type Chat, type Applications, type Bans, type Can, type Case, type Members, type Person } from '../src/lib/dashboard.ts';
 import { appealsFor, decide } from './bot/appeals.ts';
-import { applyButton, cannotGive, fire, rateRow, settle, STAFF_ROLE } from './bot/applications.ts';
+import { applyButton, cannotGive, fire, rateRow, settle, settleEdit, STAFF_ROLE } from './bot/applications.ts';
 import { closeReview, judged } from './bot/review.ts';
 import { dm, edit, Problem, sentence, type Use } from './bot/kit.ts';
 import { decideLeave, leaveFor, type Who } from './bot/leave.ts';
@@ -67,10 +67,16 @@ export async function bansOf(env: Env, who: Asker): Promise<Bans> {
 
 const PAGE = 25;
 export async function applications(env: Env, who: Asker, page: number): Promise<Applications> {
-  const { results } = await env.DB.prepare('SELECT id, user_id AS user, created_at AS at, decision, role, decided_by AS "by" FROM applications ORDER BY decision IS NOT NULL, created_at DESC, rowid DESC LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE).all<Omit<Application, 'name'>>();
+  const { results } = await env.DB.prepare('SELECT id, user_id AS user, created_at AS at, decision, role, decided_by AS "by", edits, edit_allowed AS editAllowed, edit_reason AS editReason, edit_asked_at AS editAskedAt FROM applications ORDER BY decision IS NOT NULL, created_at DESC, rowid DESC LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE).all<Omit<Application, 'name' | 'editRequest'> & { editReason: string | null; editAskedAt: number | null }>();
   const shown = results.slice(0, PAGE);
   const names = await namesOf(env, shown.flatMap((a) => [a.user, a.by]));
-  return { applications: shown.map((a) => ({ ...a, name: names.get(a.user)!, by: a.by && names.get(a.by)! })), more: results.length > PAGE, can: canAll(who), give: givable(who) };
+  return {
+    applications: shown.map(({ editReason, editAskedAt, ...a }) => ({
+      ...a, editAllowed: !!a.editAllowed, name: names.get(a.user)!, by: a.by && names.get(a.by)!,
+      editRequest: !a.decision && !a.editAllowed && editReason && editAskedAt ? { reason: editReason, at: editAskedAt } : null,
+    })),
+    more: results.length > PAGE, can: canAll(who), give: givable(who),
+  };
 }
 
 export const appeals = async (env: Env, who: Asker, page: number) => named(env, who.member, await appealsFor(env, who.member.user.id, can(who), page, PAGE));
@@ -248,7 +254,7 @@ function read(answer: unknown, names: Map<string, string>) {
     .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
-const needs = { scan: 0n, approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, ask: permission.server, close: permission.server, open: permission.server, unsend: permission.server, typing: permission.server, edit: permission.server, react: permission.server, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
+const needs = { scan: 0n, approve: permission.server | permission.roles, deny: permission.server, remove: permission.server, ask: permission.server, close: permission.server, open: permission.server, unsend: permission.server, typing: permission.server, edit: permission.server, react: permission.server, allowEdit: 0n, denyEdit: 0n, warn: permission.timeout, timeout: permission.timeout, untimeout: permission.timeout, kick: permission.kick, ban: permission.ban, unban: permission.ban, forget: permission.server, give: permission.roles, take: permission.roles, fire: permission.server | permission.roles,
   // Depends on the case or the settings, so decide() and decideLeave() check it
   appeal: 0n, leave: 0n };
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{15,21}$/.test(value);
@@ -317,7 +323,7 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
   const { guild, member: me } = who;
   const what = sent.do as Action['do'];
   if (!Object.hasOwn(needs, String(what))) return { error: 'I don’t know that action.' };
-  const area = ['scan', 'approve', 'deny', 'remove', 'ask', 'close', 'open', 'unsend', 'typing', 'edit', 'react'].includes(what) ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
+  const area = ['scan', 'approve', 'deny', 'remove', 'ask', 'close', 'open', 'unsend', 'typing', 'edit', 'react', 'allowEdit', 'denyEdit'].includes(what) ? 'applications' : what === 'appeal' ? 'appeals' : what === 'leave' ? 'leave' : 'members';
   if (!areas.includes(area)) return { error: 'access', status: 403 };
   if (!can(who)(needs[what])) return { error: 'Your roles in Discord don’t allow this.', status: 403 };
   const longest = area !== 'members' || what === 'fire' ? 1000 : 400;
@@ -333,6 +339,12 @@ export async function perform(env: Env, who: Asker, sent: Record<string, unknown
 
     if (what === 'scan') return await scan(env);
     if (what === 'remove') return await remove(env, who, String(sent.application), names);
+    if (what === 'allowEdit' || what === 'denyEdit') {
+      const allow = what === 'allowEdit';
+      const done = await settleEdit(env, String(sent.application), allow);
+      const name = (await namesOf(env, [done.user])).get(done.user) ?? 'someone';
+      return { text: `${allow ? 'Allowed' : 'Declined'} their request to edit.${done.told ? ' They were told in their DMs.' : ' I couldn’t DM them, so tell them yourself.'}`, log: { area, feature: 'Applications', field: `${allow ? 'Allowed' : 'Declined'} an edit of ${name}` } };
+    }
     if (what === 'ask') {
       if ((await chatOf(env, who, String(sent.application))).closed) throw new Problem('This chat is closed. Open it again first.');
       return await ask(env, who, String(sent.application), sent.text, sent.reply);

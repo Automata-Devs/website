@@ -85,6 +85,10 @@ export async function ready(env: Pick<Env, 'DB'>) {
     "ALTER TABLE user_settings ADD COLUMN start TEXT NOT NULL DEFAULT 'overview'",
     'ALTER TABLE user_settings ADD COLUMN confirm INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE tickets ADD COLUMN rating INTEGER',
+    'ALTER TABLE applications ADD COLUMN edits INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE applications ADD COLUMN edit_allowed INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE applications ADD COLUMN edit_reason TEXT',
+    'ALTER TABLE applications ADD COLUMN edit_asked_at INTEGER',
   ]) await env.DB.prepare(sql).run().catch((error: unknown) => {
     if (!/duplicate column/i.test(String(error))) throw error;
   });

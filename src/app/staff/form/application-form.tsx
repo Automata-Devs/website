@@ -12,7 +12,7 @@ import { agreements, canApply, fileSize, filesProblem, maxAnswer, questions, rol
 import { roles } from "@/lib/roles";
 import { cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
-import { Missing, Pills, Required, Row } from "@/components/ui/question";
+import { Choices, Missing, Required, Row } from "@/components/ui/question";
 import { Select } from "@/components/ui/select";
 import { SiteLink } from "@/components/live";
 import { useSite } from "@/lib/live";
@@ -24,6 +24,8 @@ const problems: Record<string, React.ReactNode> = {
   signin: <>Your sign-in has ended. <a href="/login" className="underline underline-offset-4">Sign in again</a>, your answers stay here.</>,
   join: <>You’re not in our Discord server. <SiteLink to="discord" target="_blank" rel="noreferrer" className="underline underline-offset-4">Join it</SiteLink>, then send again.</>,
   answers: "Some answers are missing or not valid. Go back through the pages and send it again.",
+  locked: "You already edited your application, or your request to edit it is still open. Check your status page.",
+  reason: "Write why you want to edit your application, then send the request again.",
   files: "We can’t take one of your files. Use a PDF, Word (.docx), PNG or JPG that opens normally, or remove it.",
   closed: "We’re not taking applications for this role right now. Your answers are still here, so you can choose another role or try again later.",
   busy: "That was too many tries in a short time. Your answers are still here, so wait a minute and try again.",
@@ -89,7 +91,7 @@ function Answer({ question, draft, missing, describe }: { question: Question; dr
   const { id, optional, options, hint } = question;
   if (options) return (
     <Row {...question} group>
-      <Pills id={id} options={options} picked={draft[id]} />
+      <Choices id={id} options={options} picked={draft[id]} />
       {!optional && <Missing id={id} show={missing.includes(id)}>Choose an answer.</Missing>}
     </Row>
   );
@@ -130,14 +132,18 @@ const Page = ({ number, page, children }: { number: number; page: number; childr
 );
 
 const unanswered = (within: Element) => [...within.querySelectorAll<HTMLInputElement>("input:invalid, select:invalid, textarea:invalid")];
+const missingOn = (form: HTMLFormElement, number: number) => [...new Set(unanswered(form.querySelector(`[data-page="${number}"]`)!).map(({ name }) => name))];
+const labelOf = (id: string, role: string) =>
+  agreements.find((a) => a.id === id)?.text ?? questions.you.find((q) => q.id === id)?.ask ?? [...questions.role, ...roleQuestions(role)].find((q) => q.id === id)?.ask ?? id;
 
-function Form({ name }: { name: string }) {
+function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: boolean }) {
   const router = useRouter();
   // In the address, so the browser's back button and a reload work. 0 is the start.
   const at = useSearchParams().get("page");
   const page = pages.findIndex((_, i) => at === `${i + 1}`) + 1;
-  const key = `application:${name}`;
-  const [draft, setDraft] = useState<Draft>(() => JSON.parse(sessionStorage.getItem(key) ?? "{}"));
+  const key = `application:${name}${edit ? ":edit" : ""}`;
+  const [draft, setDraft] = useState<Draft>(() => ({ ...initial, ...JSON.parse(sessionStorage.getItem(key) ?? "{}") }));
+  const [incomplete, setIncomplete] = useState<{ page: number; ids: string[] }[]>();
   const [role, setRole] = useState(draft.role ?? "");
   const [tooYoung, setTooYoung] = useState(draft.age === "No");
   const [sending, setSending] = useState(false);
@@ -151,7 +157,10 @@ function Form({ name }: { name: string }) {
   const form = useRef<HTMLFormElement>(null);
   const shown = useRef(page);
 
-  const go = (to: number) => window.history.pushState(null, "", to ? `?page=${to}` : location.pathname);
+  const go = (to: number) => {
+    setIncomplete(undefined);
+    window.history.pushState(null, "", to ? `?page=${to}${edit ? "&edit=1" : ""}` : edit ? "?edit=1" : location.pathname);
+  };
 
   // A new page starts at its top, for the eyes and for screen readers.
   useEffect(() => {
@@ -160,6 +169,11 @@ function Form({ name }: { name: string }) {
     window.scrollTo(0, 0);
     document.getElementById(`page-${page}`)?.focus({ preventScroll: true });
   }, [page]);
+
+  // The list of missing answers stands at the end, so the eyes go there when it opens.
+  useEffect(() => {
+    if (incomplete?.length && page === pages.length) document.getElementById("incomplete")?.focus();
+  }, [incomplete, page]);
 
   // Opening the rules can make a phone drop this tab, so the answers are kept until they are sent.
   const save = (form: HTMLFormElement) => {
@@ -178,6 +192,7 @@ function Form({ name }: { name: string }) {
       const open = new Set(unanswered(form.querySelector(`[data-page="${page}"]`)!).map(({ name }) => name));
       setChecked((now) => now && { ...now, missing: now.missing.filter((name) => open.has(name)) });
     }
+    if (incomplete) setIncomplete(pages.map((_, i) => ({ page: i + 1, ids: missingOn(form, i + 1) })).filter((p) => p.ids.length));
   };
 
   // Our own notes stay on the page, the browser's messages show one at a time and go away.
@@ -193,29 +208,30 @@ function Form({ name }: { name: string }) {
     if (field) return field.focus();
     if (page < pages.length) return go(page + 1);
     // Someone can open the last page by its address, or a role can close in the meantime.
-    const skipped = pages.findIndex((_, i) => check(i + 1).length) + 1;
-    if (skipped) return go(skipped);
+    const left = pages.map((_, i) => ({ page: i + 1, ids: missingOn(form.current!, i + 1) })).filter((p) => p.ids.length);
+    setIncomplete(left.length ? left : undefined);
+    if (left.length) return setSending(false);
     if (!token) return setProblem("check");
     setSending(true);
     setProblem(undefined);
     const body = new FormData();
     body.append("answers", JSON.stringify({ ...Object.fromEntries(new FormData(e.currentTarget)), check: token }));
     files.forEach((file) => body.append("files", file));
-    const error = await fetch("/submit", { method: "POST", body }).then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
+    const error = await fetch(edit ? "/edit" : "/submit", { method: "POST", body }).then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
     if (error && error !== "applied") {
       setProblem(Object.hasOwn(problems, error) ? error : "failed");
       setTries((n) => n + 1);
       return setSending(false);
     }
     sessionStorage.removeItem(key);
-    router.replace(error ? "/staff" : "/done");
+    router.replace(error ? "/staff" : edit ? "/staff" : "/done");
   };
 
   const [age, zone, hours] = questions.you;
   const describe = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
   return (
     <>
-    {!page && <Start name={name} onStart={() => go(1)} />}
+    {!page && <Start name={name} edit={edit} onStart={() => go(1)} />}
     <form ref={form} hidden={!page} noValidate onSubmit={send} onChange={(e) => save(e.currentTarget)} onBlur={(e) => {
       const field = e.target;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.name || field.disabled) return;
@@ -225,7 +241,7 @@ function Form({ name }: { name: string }) {
 
       <Page number={1} page={page}>
         <Row {...age} group>
-          <Pills id="age" options={age.options} picked={draft.age} />
+          <Choices id="age" options={age.options} picked={draft.age} />
           <p role="status" className="mt-4 font-bold empty:hidden">{tooYoung && "Sorry, you must be old enough to use Discord to join the staff team."}</p>
           <Missing id="age" show={missing.includes("age")}>Choose yes or no.</Missing>
         </Row>
@@ -236,7 +252,7 @@ function Form({ name }: { name: string }) {
           <Missing id="zone" show={missing.includes("zone")}>Choose your time zone.</Missing>
         </Row>
         <Row {...hours} group>
-          <Pills id="hours" options={hours.options} picked={draft.hours} />
+          <Choices id="hours" options={hours.options} picked={draft.hours} />
           <Missing id="hours" show={missing.includes("hours")}>Choose how many hours.</Missing>
         </Row>
       </Page>
@@ -251,9 +267,16 @@ function Form({ name }: { name: string }) {
       </Page>
 
       <Page number={4} page={page}>
-        <Row id="files" ask="Do you want to add your CV or other documents?" hint={`Up to ${uploads.count} files and 10 MB together: PDF, Word (.docx), PNG or JPG. Leave out your home address and ID documents.`} optional>
-          <Files files={files} onChange={setFiles} />
-        </Row>
+        {edit ? (
+          <div className="border-t py-8">
+            <p className="text-item font-bold">Files</p>
+            <p className="mt-1 text-muted-foreground">Files can’t be changed when you edit your application. The files you sent before stay with it.</p>
+          </div>
+        ) : (
+          <Row id="files" ask="Do you want to add your CV or other documents?" hint={`Up to ${uploads.count} files and 10 MB together: PDF, Word (.docx), PNG or JPG. Leave out your home address and ID documents.`} optional>
+            <Files files={files} onChange={setFiles} />
+          </Row>
+        )}
         <div className="grid gap-x-16 gap-y-8 border-t py-8 md:grid-cols-2">
           <div>
             <h2 className="text-item">Staff terms and conditions</h2>
@@ -278,6 +301,22 @@ function Form({ name }: { name: string }) {
       </Page>
 
       <div>
+        {page === pages.length && incomplete && incomplete.length > 0 && (
+          <div id="incomplete" tabIndex={-1} role="alert" className="mb-6 rounded-panel border-2 border-foreground p-6 outline-none">
+            <p className="text-item font-bold">Some answers are still missing.</p>
+            <p className="mt-1 text-muted-foreground">Fill them in before you send your application.</p>
+            <ul className="mt-4 grid gap-4">
+              {incomplete.map(({ page: number, ids }) => (
+                <li key={number}>
+                  <button type="button" className="text-link cursor-pointer font-bold" onClick={() => go(number)}>{pages[number - 1]}</button>
+                  <ul className="mt-1 list-disc space-y-1 pl-6">
+                    {ids.map((id) => <li key={id}>{labelOf(id, role)}</li>)}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p role="alert" className="prose mb-6 font-bold empty:hidden">
           {problem && page === pages.length ? problems[problem] : checked?.tried && missing.length > 0 && `${missing.length === 1 ? "One answer is" : `${missing.length} answers are`} still missing. Look for the notes on this page.`}
         </p>
@@ -291,31 +330,42 @@ function Form({ name }: { name: string }) {
   );
 }
 
-const Start = ({ name, onStart }: { name?: string; onStart?: () => void }) => (
+const Start = ({ name, edit, onStart }: { name?: string; edit?: boolean; onStart?: () => void }) => (
   <Opening
-    title={["Your turn"]}
+    title={edit ? ["Edit your", "application"] : ["Your turn"]}
     icon="apply"
-    text={<><p>{name ? `You’re applying as ${name}.` : "One moment."} It’s {pages.length} short pages and takes about 5 minutes.</p><p>Never share passwords, login codes or your home address here.</p></>}
+    text={edit
+      ? <><p>{name ? `You’re editing the application of ${name}.` : "One moment."} Your answers are filled in. Change what you need and send it again.</p><p>You can edit your application once for free. Later edits need a request to the team.</p></>
+      : <><p>{name ? `You’re applying as ${name}.` : "One moment."} It’s {pages.length} short pages and takes about 5 minutes.</p><p>Never share passwords, login codes or your home address here.</p></>}
     actions={<Button size="lg" disabled={!onStart} onClick={onStart}>Start</Button>}
   />
 );
 
 /** The application form. Only for people who are signed in and can apply: the start page explains the rest. */
 export function ApplicationForm() {
-  const [name, setName] = useState<string>();
+  const editing = useSearchParams().get("edit") === "1";
+  const [state, setState] = useState<{ name?: string; initial?: Draft }>();
 
   useEffect(() => {
     const stop = new AbortController();
-    fetch("/staff/me", { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]) })
+    const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]);
+    if (editing) {
+      fetch("/staff/edit", { signal })
+        .then((res) => res.json() as Promise<{ name?: string; state?: string; answers?: Draft }>)
+        .then((info) => (info.state === "available" && info.answers && info.name ? setState({ name: info.name, initial: info.answers }) : location.replace("/staff")))
+        .catch(() => stop.signal.aborted || location.replace("/staff"));
+      return () => stop.abort();
+    }
+    fetch("/staff/me", { signal })
       .then((res) => res.json() as Promise<{ name: string | null; application: { decision: string | null } | null }>)
-      .then((me) => (me.name && canApply(me.application) ? setName(me.name) : location.replace("/staff")))
+      .then((me) => (me.name && canApply(me.application) ? setState({ name: me.name }) : location.replace("/staff")))
       .catch(() => stop.signal.aborted || location.replace("/staff"));
     return () => stop.abort();
-  }, []);
+  }, [editing]);
 
   return (
-    <div aria-busy={!name} className="page sections">
-      {name ? <Form name={name} /> : <Start />}
+    <div aria-busy={!state} className="page sections">
+      {state?.name ? <Form name={state.name} initial={state.initial} edit={editing} /> : <Start edit={editing} />}
     </div>
   );
 }

@@ -62,7 +62,7 @@ export const features = [
       { id: "roles", type: "choices", label: "Roles people can apply for", required: true, options: roles.map(({ name }) => ({ value: name, label: name })), default: roles.map(({ name }) => name) },
       { id: "closed", type: "long", label: "Message while closed", required: true, default: "We’re not looking for staff right now. Keep an eye on our Discord server to hear when that changes.", max: 300 },
       { id: "ai", type: "toggle", label: "Let the AI review applications", hint: "It reads the answers, not the files or the age answer, and says whether they look good enough.", default: true },
-      { id: "tell", type: "choice", label: "DM the owner about a review", hint: "A person is needed when the AI is unsure, or when it couldn’t give a role.", default: "always", options: [
+      { id: "tell", type: "choice", label: "DM application reviewers", hint: "Reviewers are the roles with access to Applications, the server owner and administrators. A person is needed when the AI is unsure, or when it couldn’t give a role.", default: "always", options: [
         { value: "always", label: "Every application" },
         { value: "unsure", label: "Only when a person is needed" },
         { value: "never", label: "Never" },

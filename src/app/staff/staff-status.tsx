@@ -12,6 +12,7 @@ import { RoleGuide } from "@/components/role-guide";
 import { Rows, type Row } from "@/components/rows";
 import { SignInNote } from "@/components/privacy-note";
 import { buttonVariants } from "@/components/ui/button";
+import { box } from "@/components/ui/field";
 import type { IconName } from "@/lib/icons";
 import { follow } from "@/lib/follow";
 import { guide } from "@/lib/roles";
@@ -33,6 +34,78 @@ export const problems: Record<string, string> = {
   busy: "That was too many tries in a short time. Wait a minute and try again.",
   ours: "Something went wrong on our side. Wait a moment and try again.",
 };
+
+/** What worker/index.js answers on /staff/edit. */
+type EditInfo = { state: "available" | "requested" | "locked" | "none" | "unavailable"; edits?: number; reason?: string | null; error?: string };
+
+/** The edit button, or the form to ask the team for another edit. */
+function EditBox() {
+  const [info, setInfo] = useState<EditInfo>();
+  const [reason, setReason] = useState("");
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState<string>();
+
+  useEffect(() => {
+    const stop = new AbortController();
+    fetch("/staff/edit", { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]) })
+      .then((res) => res.json() as Promise<EditInfo>)
+      .then((value) => { if (!stop.signal.aborted) setInfo(value); })
+      .catch(() => { if (!stop.signal.aborted) setInfo({ state: "unavailable" }); });
+    return () => stop.abort();
+  }, []);
+
+  if (!info || info.state === "none" || info.state === "unavailable") return null;
+
+  const request = async () => {
+    if (!reason.trim() || sending) return;
+    setSending(true);
+    setNote(undefined);
+    const answer = await fetch("/edit/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) })
+      .then((res) => res.json() as Promise<{ ok?: true; error?: string }>)
+      .catch(() => ({ error: "failed" }));
+    setSending(false);
+    if (answer.error) {
+      return setNote(answer.error === "asked" || answer.error === "free"
+        ? "You can edit your application now, or a reviewer is already looking at your request. Reload the page to see it."
+        : answer.error === "reason" ? "Write why you want to edit your application." : "That didn’t work. Wait a moment and try again.");
+    }
+    setInfo({ state: "requested", reason: reason.trim() });
+    setReason("");
+    setNote("Request sent. Every application reviewer got a DM from our bot with your reason.");
+  };
+
+  return (
+    <section className="mt-10 border-t pt-8">
+      <h2 className="text-item">Edit your application</h2>
+      {info.state === "available" && (
+        <div className="mt-4 grid justify-items-start gap-4">
+          <p className="prose">{info.edits === 0
+            ? "You can edit your application once without asking. After that, edits need a request to the team."
+            : "A reviewer allowed you to edit your application once. After this edit, you need to ask again."}</p>
+          <a href="/edit" className={buttonVariants({ variant: "outline" })}>Edit your application</a>
+        </div>
+      )}
+      {info.state === "requested" && (
+        <div className="mt-4 grid gap-2">
+          <p>You asked to edit your application.</p>
+          {info.reason && <p className="text-muted-foreground">Your reason: “{info.reason}”</p>}
+          <p className="text-muted-foreground">A reviewer will answer in a DM from our bot. Keep direct messages from server members turned on.</p>
+        </div>
+      )}
+      {info.state === "locked" && (
+        <div className="mt-4 grid max-w-xl gap-4">
+          <p>You already edited your application once. To edit it again, ask the team and say why. Every application reviewer gets a DM from our bot with your reason.</p>
+          <label htmlFor="edit-reason" className="grid gap-2 font-bold">
+            Why do you want to edit it?
+            <textarea id="edit-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setNote(undefined); }} className={`${box} min-h-28 font-normal`} placeholder="For example: I made a mistake in my time zone." />
+          </label>
+          <div><button type="button" disabled={sending || !reason.trim()} onClick={request} className={buttonVariants({ variant: "outline" })}>{sending ? "Sending…" : "Request an edit"}</button></div>
+        </div>
+      )}
+      {note && <p role="status" className="mt-4 font-bold">{note}</p>}
+    </section>
+  );
+}
 
 const steps: Row[] = [
   { icon: "discord", title: "Sign in", text: "Use your Discord account. We only read your username, your user ID and your membership in our server. We can’t post or see your messages." },
@@ -101,8 +174,11 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
   const { decision, role } = application;
   if (!decision) {
     return (
-      <Opening title={["You’ve", "applied"]} icon="pending" actions={<OpenServer />}
-        text={<p>We have your application and we’re reviewing it. Our bot will send you a Discord DM when there’s a decision.</p>} />
+      <>
+        <Opening title={["You’ve", "applied"]} icon="pending" actions={<OpenServer />}
+          text={<p>We have your application and we’re reviewing it. Our bot will send you a Discord DM when there’s a decision.</p>} />
+        <EditBox />
+      </>
     );
   }
   if (decision === "denied") {

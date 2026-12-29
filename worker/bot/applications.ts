@@ -1,12 +1,15 @@
+import { access } from '../../src/lib/dashboard.ts';
 import type { IconName } from '../../src/lib/icons.ts';
 import { guide, parts } from '../../src/lib/roles.ts';
 import { audit } from '../audit.ts';
-import { API, discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, rank, takeRole, type Role } from '../discord.ts';
+import { API, discord, DiscordError, giveRole, guildOf, memberOf, namesOf, permission, rank, takeRole, type Guild, type Member, type Role } from '../discord.ts';
 import type { Env } from '../env.ts';
-import { dm, form, post, Problem, slow, whisper as show, type Answer, type Event, type Part, type Use } from './kit.ts';
+import type { Feature } from '../../src/lib/settings.ts';
+import { readSettings, readStored } from '../settings.ts';
+import { dm, form, post, Problem, sentence, slow, whisper as show, type Answer, type Event, type Part, type Use } from './kit.ts';
 import { closeReview } from './review.ts';
-import { loadEmojis } from './sync.ts';
-import { because, card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, plain, row, text, type Component } from './ui.ts';
+import { everyone, loadEmojis } from './sync.ts';
+import { because, born, button, card, collapsible, emoji, EPHEMERAL, icon, input, label, line, linkButton, message, plain, quote, row, text, type Component } from './ui.ts';
 
 // Where the staff application starts on the website.
 const START = '/staff';
@@ -40,6 +43,94 @@ export async function postApplication(env: Env, channel: string, id: string, use
   files.forEach((file, i) => data.append(`files[${i}]`, file));
   await discord(env, 'POST', `/channels/${channel}/messages`, files.length ? data : body);
   return () => dm(env, user.id, message(card('apply', 'We’ve received your application', `Thanks for applying to ${TEAM}! I’ll message you here when there’s a decision.`, aboutRole(env, 'You applied for', guide(role)!.name))));
+}
+
+/** The people who review applications: the server owner, administrators, and roles with access to Applications. */
+export async function reviewerIds(env: Env, guild: Guild): Promise<string[]> {
+  const [stored, members] = await Promise.all([
+    readStored(env, [access] as unknown as Feature[]).catch(() => ({}) as Record<string, unknown>),
+    everyone(env).catch(() => [] as Member[]),
+  ]);
+  const found = (stored as { access?: { applications?: unknown } }).access?.applications;
+  const allowed = (Array.isArray(found) ? found : []).filter((item): item is string => typeof item === 'string');
+  const admins = guild.roles.filter((role) => BigInt(role.permissions) & permission.admin).map((role) => role.id);
+  const ids = (Array.isArray(members) ? members : []).filter((m): m is Member => !!m && !m.user?.bot && (guild.owner_id === m.user?.id || m.roles.some((role) => allowed.includes(role) || admins.includes(role)))).map((m) => m.user.id);
+  if (guild.owner_id && !ids.includes(guild.owner_id)) ids.push(guild.owner_id);
+  return ids;
+}
+
+type StoredPost = { id: string; author: { id: string }; embeds?: { title?: string; description?: string; color?: number; footer?: object; fields?: { name: string; value: string }[] }[] };
+/** The message in the staff channel with the answers of an application. */
+export async function applicationPost(env: Env, id: string) {
+  const row = await env.DB.prepare('SELECT user_id, created_at FROM applications WHERE id = ?').bind(id).first<{ user_id: string; created_at: string }>();
+  if (!row) return null;
+  const { applications: { channel } } = await readSettings(env);
+  const at = Date.parse(`${row.created_at.replace(' ', 'T')}Z`);
+  const near = BigInt(at - 1420070400000) << 22n;
+  const found = await discord<StoredPost[]>(env, 'GET', `/channels/${channel}/messages?after=${near - (5000n << 22n)}&limit=25`).catch((error) => {
+    if (error instanceof DiscordError && error.status < 500) return [];
+    throw error;
+  });
+  const post = found.reverse().find((m) => born(m.id) < at + 60e3 && m.author.id === env.DISCORD_CLIENT_ID && m.embeds?.some((e) => e.description === `User ID: ${row.user_id}`));
+  return post && { channel, id: post.id, embeds: post.embeds ?? [] };
+}
+
+/** Tells every application reviewer about a request to edit an application, with buttons to answer it. */
+export async function askedEdit(env: Env, application: { id: string; user: string; role: string; reason: string }) {
+  const guild = await guildOf(env).catch(() => null);
+  if (!guild?.owner_id || !Array.isArray(guild.roles)) return 0;
+  await loadEmojis(env).catch((error) => console.error('icons', error));
+  const ids = await reviewerIds(env, guild).catch((error) => { console.error('edit reviewers', error); return []; });
+  let sent = 0;
+  for (const id of ids) {
+    const body = message(card('apply', 'An applicant wants to edit their application',
+      `<@${application.user}> wants to change their application for **${plain(application.role)}**.\n**Why:** ${quote(application.reason)}`, [
+        row(button(`edit-allow:${application.id}`, 'Allow one edit', 'good', 'check'), button(`edit-deny:${application.id}`, 'Decline', 'bad', 'close')),
+      ]));
+    if (await dm(env, id, body).catch(() => null)) sent++;
+  }
+  return sent;
+}
+
+/** Answers a request to edit an application: allows one edit or declines it, and tells the applicant in a DM. */
+async function decideEditRow(env: Env, id: string, allow: boolean) {
+  const row = await env.DB.prepare('SELECT user_id, decision, edit_asked_at FROM applications WHERE id = ?').bind(id).first<{ user_id: string; decision: string | null; edit_asked_at: number | null }>();
+  if (!row) throw new Problem('This application no longer exists.');
+  if (row.decision) throw new Problem('Someone already decided on this application.');
+  if (!row.edit_asked_at) throw new Problem('They didn’t ask to edit it, or someone already answered.');
+  const changed = await env.DB.prepare('UPDATE applications SET edit_allowed = ?, edit_asked_at = NULL, edit_reason = NULL WHERE id = ? AND decision IS NULL AND edit_asked_at IS NOT NULL').bind(allow ? 1 : 0, id).run();
+  if (!changed.meta.changes) throw new Problem('Someone already answered this request.');
+  return row;
+}
+
+const editNote = (env: Env, allow: boolean, user: string) => dm(env, user, allow
+  ? message(card('apply', 'You can edit your application', 'Your request was allowed. Open the form below to change your answers once. You can send the edit from there.', [row(linkButton(`${env.ORIGIN}/edit`, 'Edit your application', 'apply'))]))
+  : message(card('apply', 'Your edit request', 'A reviewer declined your request to edit your application for now. You can still write to the team in your application chat.'))).catch(() => null);
+
+/** For the dashboard. Answers the request and says how it went. */
+export async function settleEdit(env: Env, id: string, allow: boolean) {
+  const row = await decideEditRow(env, id, allow);
+  const told = await editNote(env, allow, row.user_id);
+  return { user: row.user_id, told: !!told };
+}
+
+/** For the buttons in the DMs of reviewers. Only the owner, administrators and application reviewers can use them. */
+export async function decideEdit(env: Env, event: Event, later: (work: Promise<unknown>) => void): Promise<Answer> {
+  const [action, id] = (event.data.custom_id ?? '').split(':');
+  const who = event.user;
+  const guild = await guildOf(env).catch(() => null);
+  if (!who || !id || !guild?.owner_id || !Array.isArray(guild.roles)) return no('Only the owner of the server and application reviewers can answer this.');
+  const ids = await reviewerIds(env, guild).catch((): string[] => []);
+  if (!ids.includes(who.id)) return no('Only the owner of the server and application reviewers can answer this.');
+  const allow = action === 'edit-allow';
+  try {
+    const row = await decideEditRow(env, id, allow);
+    later(editNote(env, allow, row.user_id));
+    later(namesOf(env, [row.user_id, who.id]).then((names) => audit(env, who, 'applications', 'Applications', `${allow ? 'Allowed' : 'Declined'} an edit of ${names.get(row.user_id) ?? 'an application'}`)).catch((error) => console.error('edit audit', error)));
+    return { type: 7, data: message(card('apply', allow ? 'Edit request allowed' : 'Edit request declined', `${allow ? 'Allowed' : 'Declined'} by <@${who.id}>.`)) };
+  } catch (error) {
+    return no(sentence(error));
+  }
 }
 
 /** The buttons under the summary of a closed chat, for the applicant to rate it. */

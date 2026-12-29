@@ -104,6 +104,31 @@ export const terms = [
   "We use your answers and files only to review your application. The privacy policy says who can see them, and how to get a copy or have them deleted.",
 ];
 
+/** Every question the form can ask, for the role questions included. */
+export const allQuestions: Question[] = [
+  ...questions.role,
+  ...questions.you,
+  ...roles.flatMap((r) => roleQuestions(r.name)),
+];
+
+/** The question whose answer has this name in the staff channel, if one has it. */
+export const questionNamed = (name: string) => allQuestions.find((q) => q.short === name);
+
+/** Turns the fields of the message in the staff channel back into answers for the form. */
+export function readPrevious(role: string, fields: { name: string; value: string }[]): Record<string, string> | null {
+  const own = roleQuestions(role);
+  if (!own.length) return null;
+  const found = new Map(fields.map((f) => [f.name, f.value]));
+  const answers: Record<string, string> = { role };
+  for (const q of allQuestions) {
+    if (!q.short) continue;
+    const value = found.get(q.short);
+    if (value !== undefined) answers[q.id] = value;
+  }
+  for (const a of agreements) answers[a.id] = "yes";
+  return answers;
+}
+
 /** The answers for the staff channel, or null when the form page can't have sent them. */
 export function readAnswers(sent: unknown): { role: string; fields: { name: string; value: string }[] } | null {
   const answers = Object(sent) as Record<string, unknown>;
@@ -138,3 +163,4 @@ export function filesProblem(files: { name: string; size: number }[]) {
 
 /** Someone with an open application or a place on the team can't apply. After a no, they can try again. */
 export const canApply = (application?: { decision: string | null } | null) => !application || ["denied", "fired"].includes(application.decision ?? "");
+

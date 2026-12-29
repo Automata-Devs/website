@@ -102,7 +102,7 @@ export type Bans = { bans: Banned[] };
 
 export type Case = ShownCase & { appeal: Status | null };
 
-export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null };
+export type Application = { id: string; user: string; name: string; at: string; decision: string | null; role: string | null; by: string | null; edits: number; editAllowed: boolean; editRequest: { reason: string; at: number } | null };
 /** What GET /dashboard/applications answers. */
 export type Applications = { applications: Application[]; more: boolean; can: Can; give: string[] };
 /** One open application after a scan. */
@@ -143,6 +143,8 @@ export type Action =
   | { do: "approve"; application: string; role: string; reason?: string }
   | { do: "deny"; application: string; again: boolean; reason?: string }
   | { do: "remove"; application: string }
+  /** Allows or declines a request from the applicant to edit their application again. */
+  | { do: "allowEdit" | "denyEdit"; application: string }
   /** Sends the applicant a question as the bot. */
   | { do: "ask"; application: string; text: string; reply?: string }
   /** Changes the text of a question the staff sent. */

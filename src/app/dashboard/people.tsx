@@ -10,7 +10,7 @@ import { Mentions } from "@/components/mentions";
 import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { box, cover, Tick } from "@/components/ui/field";
 import type { ShownCase } from "@/lib/appeals";
-import { fileSize } from "@/lib/application";
+import { fileSize, questionNamed } from "@/lib/application";
 import { MentionField } from "@/components/ui/mention-field";
 import { toast } from "@/components/ui/toast";
 import type { Action, Answers, Application, Applications, Banned, Bans, Can, Case, Dashboard, Members, Person, Scan } from "@/lib/dashboard";
@@ -139,12 +139,32 @@ export function AnswerList({ id }: { id: string }) {
   if (!data.answers) return <p>The answers aren’t in the staff channel anymore, or the bot can’t read that channel.</p>;
   return (
     <dl className="grid gap-4">
-      {data.answers.map(({ name, value }) => (
-        <div key={name} className="grid gap-x-16 md:grid-cols-[14rem_1fr]">
-          <dt className="font-bold">{name}</dt>
-          <dd className="wrap-anywhere whitespace-pre-wrap"><Mentions>{value}</Mentions></dd>
-        </div>
-      ))}
+      {data.answers.map(({ name, value }) => {
+        const question = questionNamed(name);
+        const options = question?.options && question.options.length <= 8 ? question.options : undefined;
+        return (
+          <div key={name} className="grid gap-x-16 md:grid-cols-[14rem_1fr]">
+            <dt className="font-bold">{name}</dt>
+            <dd className="wrap-anywhere whitespace-pre-wrap">
+              {options ? (
+                <ul aria-label={`${question!.ask}: ${value}`} className="grid gap-2">
+                  {options.map((o) => {
+                    const chosen = o === value;
+                    return (
+                      <li key={o} className={`flex items-center gap-3 ${chosen ? "" : "text-muted-foreground"}`}>
+                        <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${chosen ? "border-foreground" : "border-muted-foreground"}`}>
+                          <span className={`size-2.5 rounded-full bg-foreground ${chosen ? "" : "scale-0"}`} />
+                        </span>
+                        <span className={chosen ? "font-bold" : ""}>{o}{chosen && <span className="sr-only"> (chosen)</span>}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : <Mentions>{value}</Mentions>}
+            </dd>
+          </div>
+        );
+      })}
       {data.files.length > 0 && (
         <div className="grid gap-x-16 md:grid-cols-[14rem_1fr]">
           <dt className="font-bold">Files</dt>
@@ -177,6 +197,23 @@ function ScanButton({ done }: { done: (scans: Scan[]) => void }) {
   );
 }
 
+/** Another edit after the first one needs a request with a reason, which staff here can allow or decline. */
+function EditAsk({ application, done }: { application: Application; done: () => void }) {
+  const { act, busy } = useAct(done);
+  const request = application.editRequest;
+  if (!request) return null;
+  return (
+    <div className="grid gap-3 rounded-panel border-2 border-foreground p-4">
+      <p className="font-bold">{application.name} wants to edit the application again.</p>
+      <p className="text-muted-foreground">Their reason: “<Mentions>{request.reason}</Mentions>”</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" disabled={busy} onClick={() => act({ do: "allowEdit", application: application.id })}>Allow one edit</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => act({ do: "denyEdit", application: application.id })}>Decline</Button>
+      </div>
+    </div>
+  );
+}
+
 export function ApplicationsPage({ server }: { server: Server }) {
   const [page, setPage] = useState(0);
   const [scans, setScans] = useState<Scan[]>([]);
@@ -201,10 +238,11 @@ export function ApplicationsPage({ server }: { server: Server }) {
       {error && <Status note={{ ok: false, text: error }} />}
       <Accordion.Root multiple className="border-b">
         <Glide of={of}>{applications.map((a) => (
-          <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
+          <Item key={a.id} value={a.id} title={a.name} about={`Applied ${when(a.at)}${a.edits > 0 ? ` · Edited ${a.edits} time${a.edits === 1 ? "" : "s"}` : ""}`} side={a.decision ? decisions[a.decision] ?? a.decision : "Open"}>
             {a.decision && <p>{decisions[a.decision] ?? a.decision}{a.role && ` as ${a.role}`}{a.by && ` by ${a.by}`}.</p>}
             {found.get(a.id) && <p><strong>{found.get(a.id)!.said}.</strong> {found.get(a.id)!.summary}</p>}
             <AnswerList id={a.id} />
+            {!a.decision && <EditAsk application={a} done={reload} />}
             <div><a href={`#chat=${encodeURIComponent(a.id)}`} className={buttonVariants({ variant: "outline" })}><Icon name="messages" />Chat with {a.name}</a></div>
             <Decide application={a} can={can} give={give} server={server} done={reload} />
             {can.decide && <Remove application={a} done={reload} />}

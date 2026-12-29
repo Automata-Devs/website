@@ -1,9 +1,10 @@
-import { canApply, readAnswers, uploads } from '../src/lib/application.ts';
+import { canApply, readAnswers, readPrevious, uploads } from '../src/lib/application.ts';
 import { maxAppeal } from '../src/lib/appeals.ts';
 import { places } from '../src/lib/dashboard.ts';
 import { maxLeave, readLeave } from '../src/lib/leave.ts';
 import { mine, send } from './bot/appeals.ts';
-import { postApplication } from './bot/applications.ts';
+import { applicationPost, askedEdit, postApplication } from './bot/applications.ts';
+import { edit as patchMessage } from './bot/kit.ts';
 import { reviewApplication } from './bot/review.ts';
 import { interactions, runJobs, tick } from './bot/index.ts';
 import { mayAsk, myLeave, request as askLeave, whoIs, withdraw } from './bot/leave.ts';
@@ -57,6 +58,7 @@ const goBack = (url) => {
   const to = url.searchParams.get('to') ?? '';
   if (to === 'dashboard') return DASHBOARD;
   if (to === SUPPORT_CHAT) return to;
+  if (to === '/edit') return to;
   // The only address with a query: one chat, and nothing the sign-in can be pointed at besides this site.
   if (/^\/chat\?with=\d{17,20}$/.test(to)) return to;
   return /^\/(?!\/)[\w/-]*$/.test(to) ? to : null;
@@ -270,6 +272,84 @@ async function submit(request, env, ctx) {
   return json({ ok: true });
 }
 
+// What the status page needs to show the edit button, or the request form.
+async function editState(request, env) {
+  const me = await session(request, env);
+  if (!me) return json({ error: 'signin' }, 401);
+  await ready(env);
+  const row = await env.DB.prepare('SELECT id, decision, edits, edit_allowed, edit_reason, edit_asked_at FROM applications WHERE user_id = ? ORDER BY rowid DESC LIMIT 1').bind(me.id).first();
+  if (!row || row.decision) return json({ state: 'none' });
+  const canEdit = row.edits === 0 || !!row.edit_allowed;
+  if (!canEdit) return json({ state: row.edit_asked_at && row.edit_reason ? 'requested' : 'locked', edits: row.edits, reason: row.edit_reason ?? null });
+  const post = await applicationPost(env, row.id).catch(() => null);
+  const fields = post?.embeds?.[0]?.fields ?? [];
+  const role = fields.find((f) => f.name === 'Role')?.value ?? '';
+  const answers = post ? readPrevious(role, fields) : null;
+  if (!answers) return json({ state: 'unavailable', edits: row.edits });
+  return json({ state: 'available', name: me.name, edits: row.edits, allowed: !!row.edit_allowed, answers });
+}
+
+// Opens the form in edit mode when the application can be edited.
+async function openEdit(request, env) {
+  const me = await session(request, env);
+  if (!me) return redirect('/login?to=/edit');
+  await ready(env);
+  const row = await env.DB.prepare('SELECT decision, edits, edit_allowed FROM applications WHERE user_id = ? ORDER BY rowid DESC LIMIT 1').bind(me.id).first();
+  if (!row || row.decision) return redirect(START);
+  return redirect(row.edits === 0 || row.edit_allowed ? `${FORM}?edit=1` : START);
+}
+
+// Takes the changed answers of an open application. The first edit is free; later ones need a reviewer's yes.
+async function editApplication(request, env) {
+  const got = await read(request, env, { withFiles: true });
+  if (got instanceof Response) return got;
+  const { me, sent } = got;
+  const answers = readAnswers(sent);
+  if (!answers) return json({ error: 'answers' }, 400);
+  await ready(env);
+  const row = await env.DB.prepare('SELECT id, decision, edits, edit_allowed FROM applications WHERE user_id = ? ORDER BY rowid DESC LIMIT 1').bind(me.id).first();
+  if (!row || row.decision) return json({ error: 'none' }, 409);
+  if (!(row.edits === 0 || row.edit_allowed)) return json({ error: 'locked' }, 403);
+  const { applications } = await readSettings(env);
+  if (!applications.on || !applications.roles.includes(answers.role)) return json({ error: 'closed' }, 403);
+  const member = await lookup(env, me.id);
+  if (member.status === 404) return json({ error: 'join' }, 403);
+  if (!member.ok) throw new Error(`member lookup ${member.status}`);
+  const person = await member.json();
+  const link = await linker(env, person, answers.fields).catch((error) => { console.error('mentions', error); return (text) => text; });
+  const fields = answers.fields.map(({ name, value }) => ({ name, value: link(value, 1024) }));
+  const current = await applicationPost(env, row.id);
+  if (!current) return json({ error: 'failed' }, 500);
+  const embed = current.embeds[0] ?? {};
+  await patchMessage(env, current.channel, current.id, { embeds: [{
+    title: embed.title ?? person.user.username, description: embed.description ?? `User ID: ${person.user.id}`, color: embed.color ?? 0xfdf8ed, fields,
+    footer: { text: `Edited by the applicant${row.edits > 0 ? '' : ' for the first time'}` },
+  }] });
+  await env.DB.prepare('UPDATE applications SET edits = edits + 1, edit_allowed = 0, edit_reason = NULL, edit_asked_at = NULL WHERE id = ?').bind(row.id).run();
+  return json({ ok: true });
+}
+
+// A request for another edit, with a reason. Every application reviewer gets a DM with buttons to answer it.
+async function requestEdit(request, env) {
+  const got = await read(request, env, { check: false });
+  if (got instanceof Response) return got;
+  const sent = Object(got.sent);
+  const reason = typeof sent.reason === 'string' ? sent.reason.trim().slice(0, 500) : '';
+  if (!reason) return json({ error: 'reason' }, 400);
+  await ready(env);
+  const { me } = got;
+  const row = await env.DB.prepare('SELECT id, decision, edits, edit_allowed, edit_asked_at FROM applications WHERE user_id = ? ORDER BY rowid DESC LIMIT 1').bind(me.id).first();
+  if (!row || row.decision) return json({ error: 'none' }, 404);
+  if (row.edits === 0 || row.edit_allowed) return json({ error: 'free' }, 409);
+  if (row.edit_asked_at) return json({ error: 'asked' }, 409);
+  const saved = await env.DB.prepare('UPDATE applications SET edit_reason = ?, edit_asked_at = ? WHERE id = ? AND decision IS NULL AND edit_asked_at IS NULL AND edits > 0 AND edit_allowed = 0').bind(reason, Date.now(), row.id).run();
+  if (!saved.meta.changes) return json({ error: 'asked' }, 409);
+  const post = await applicationPost(env, row.id).catch(() => null);
+  const role = post?.embeds?.[0]?.fields?.find((f) => f.name === 'Role')?.value ?? 'a staff role';
+  await askedEdit(env, { id: row.id, user: me.id, role, reason }).catch((error) => console.error('edit request', error));
+  return json({ ok: true });
+}
+
 // Who and what a text field can mention. Only for members of the server, and only the channels they see in Discord too.
 async function mentionable(request, env) {
   const me = await session(request, env);
@@ -318,7 +398,7 @@ async function listen(request, env) {
 
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
-  const take = request.method === 'POST' && { '/submit': submit, '/appeals/send': appeal, '/leave/send': leave, '/leave/withdraw': takeBack, '/verify/check': verify }[url.pathname];
+  const take = request.method === 'POST' && { '/submit': submit, '/edit': editApplication, '/edit/request': requestEdit, '/appeals/send': appeal, '/leave/send': leave, '/leave/withdraw': takeBack, '/verify/check': verify }[url.pathname];
   if (take) return take(request, env, ctx).catch((error) => { console.error(error); return json({ error: 'failed' }, 500); });
   if (request.method === 'POST' && url.pathname === '/interactions') return interactions(request, env, ctx);
   if (request.method === 'GET' && url.pathname === '/mentions') return mentionable(request, env).catch((error) => { console.error(error); return json({ error: 'failed' }, 502); });
@@ -349,6 +429,8 @@ async function respond(request, env, ctx) {
     if (url.pathname === '/news.json') { await ready(env); return await news(env); }
     if (url.pathname === '/team.json') return await team(env, ctx);
     if (url.pathname === '/staff/me') return await status(request, env);
+    if (url.pathname === '/staff/edit') return await editState(request, env);
+    if (url.pathname === '/edit') return await openEdit(request, env);
     if (url.pathname === '/appeals/me') {
       const me = await session(request, env);
       if (!me) return json({ name: null, cases: [] });

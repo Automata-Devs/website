@@ -22,6 +22,21 @@ export const Row = ({ id, ask, hint, optional, group, children }: Pick<Question,
   </div>
 );
 
+/** A choice with a dot, like the role picker of the application form. */
+export const Choices = ({ id, options, picked }: { id: string; options: readonly string[]; picked?: string }) => (
+  <div className="grid">
+    {options.map((o) => (
+      <label key={o} className="relative flex cursor-pointer items-center gap-5 border-t py-4 first:border-t-0">
+        <input type="radio" name={id} value={o} required defaultChecked={picked === o} className={cover} />
+        <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
+          <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
+        </span>
+        <span className="font-bold">{o}</span>
+      </label>
+    ))}
+  </div>
+);
+
 export const Pills = ({ id, options, picked }: { id: string; options: readonly string[]; picked?: string }) => (
   <div className="flex flex-wrap gap-3">
     {options.map((o) => (

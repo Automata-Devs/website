@@ -2,7 +2,7 @@ import { permission } from '../discord.ts';
 import type { Env } from '../env.ts';
 import { readSettings } from '../settings.ts';
 import { sentence, whisper, type Answer, type Command, type Event, type Job, type Use } from './kit.ts';
-import { rateChat } from './applications.ts';
+import { decideEdit, rateChat } from './applications.ts';
 import { decideReview } from './review.ts';
 import { claimSupport } from '../support.ts';
 import { rateTicket } from './tickets.ts';
@@ -29,6 +29,7 @@ async function answer(event: Event, env: Env, ctx: Waiting): Promise<Answer> {
   if (!event.guild_id && event.user && data.custom_id?.startsWith('chatrate:')) return rateChat(env, event);
   if (!event.guild_id && event.user && data.custom_id?.startsWith('ticketrate:')) return rateTicket(env, event);
   if (!event.guild_id && event.user && /^review-(approve|deny):/.test(data.custom_id ?? '')) return decideReview(env, event, (work) => ctx.waitUntil(work.catch((error) => console.error(error))));
+  if (!event.guild_id && event.user && /^edit-(allow|deny):/.test(data.custom_id ?? '')) return decideEdit(env, event, (work) => ctx.waitUntil(work.catch((error) => console.error(error))));
   // Website support stays available when Discord tickets are switched off.
   if (event.guild_id === env.GUILD_ID && event.member && data.custom_id?.startsWith('support-claim:')) return claimSupport(env, event);
   if (event.guild_id !== env.GUILD_ID || !member) return whisper(card('error', 'Not here', 'I only work in the Automata Devs server.'));

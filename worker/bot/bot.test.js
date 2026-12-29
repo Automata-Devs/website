@@ -1479,7 +1479,8 @@ test('the AI review follows the settings for the DM and for deciding', async () 
   await settings('applications', { channel: CHANNEL, ai: false });
   const off = await review('off', 'unsure', 0.2);
   assert.equal(off.some((c) => c.method === 'AI'), false);
-  assert.equal(ownerDm(off), false);
+  // Reviewers still hear about a new application when the setting says always
+  assert.equal(ownerDm(off), true);
 
   await settings('applications', { channel: CHANNEL, ai: true, tell: 'unsure', decide: 'recommend' });
   assert.equal(ownerDm(await review('quiet', 'good', 0.95)), false);
