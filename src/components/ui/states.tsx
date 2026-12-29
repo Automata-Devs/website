@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icon";
+import { Ring } from "@/components/loading";
 import { Button } from "@/components/ui/button";
 import type { IconName } from "@/lib/icons";
 import { cn } from "@/lib/utils";
@@ -10,13 +11,18 @@ import { cn } from "@/lib/utils";
 
 /**
  * A loading placeholder that keeps the room of the real content from the first moment.
- * It stays invisible for the first half second (`show` comes from `useShown`), then fades in.
- * Screen readers hear `label` right away.
+ * It stays invisible for the first half second (`show` comes from `useShown`), then fades in
+ * with the turning ring in the middle. Screen readers hear `label` right away.
  */
-export function Skeleton({ show, label, className, children }: { show: boolean; label: string; className?: string; children: ReactNode }) {
+export function Skeleton({ show, label, className, children, ring = true }: { show: boolean; label: string; className?: string; children: ReactNode; ring?: boolean }) {
   return (
-    <div role="status" aria-live="polite" className={cn("transition-opacity duration-200", show ? "opacity-100" : "opacity-0", className)}>
+    <div role="status" aria-live="polite" className={cn("relative transition-opacity duration-200", show ? "opacity-100" : "opacity-0", className)}>
       <div aria-hidden>{children}</div>
+      {ring && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="grid place-items-center rounded-full bg-background p-2"><Ring className="size-10" /></span>
+        </span>
+      )}
       <span className="sr-only">{label}</span>
     </div>
   );
@@ -57,9 +63,9 @@ export function CardsSkeleton({ show, label = "Loading…", cards = 3, className
 }
 
 /** Messages in a chat window, with a picture beside each group. */
-export function ChatSkeleton({ show, label = "Loading messages…", className }: { show: boolean; label?: string; className?: string }) {
+export function ChatSkeleton({ show, label = "Loading messages…", className, ring = true }: { show: boolean; label?: string; className?: string; ring?: boolean }) {
   return (
-    <Skeleton show={show} label={label} className={className}>
+    <Skeleton show={show} label={label} className={className} ring={ring}>
       <div className="grid gap-5 py-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={cn("flex items-start gap-3 px-4", i % 2 ? "pl-16" : "")}>

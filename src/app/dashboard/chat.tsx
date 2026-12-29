@@ -73,7 +73,7 @@ function LoadingChat({ show }: { show: boolean }) {
               <span className="block h-4 w-56 max-w-2/3 rounded-full bg-card" />
             </div>
           </div>
-          <ChatSkeleton show={show} label="Loading messages…" />
+          <ChatSkeleton show={show} label="Loading messages…" ring={false} />
         </div>
       </div>
     </Skeleton>

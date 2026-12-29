@@ -159,7 +159,7 @@ function Desk({ id, back, onChange }: { id: number; back: string; onChange: () =
           </div>
         </div>
         <Skeleton show={shown} label="Loading the conversation…" className="min-h-0 grow">
-          <ChatSkeleton show={shown} label="Loading messages…" />
+          <ChatSkeleton show={shown} label="Loading messages…" ring={false} />
         </Skeleton>
       </div>
     );

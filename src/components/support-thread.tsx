@@ -116,7 +116,7 @@ export function SupportThread({ compact }: { compact?: boolean }) {
           </div>
         </div>
         <Skeleton show={shown} label={loadingUser ? "Opening the chat…" : "Starting the chat…"} className="min-h-0 grow py-2">
-          <ChatSkeleton show={shown} label="Loading messages…" />
+          <ChatSkeleton show={shown} label="Loading messages…" ring={false} />
         </Skeleton>
         <div className="border-t p-3">
           <span className="block h-12 w-full rounded-panel bg-card" />

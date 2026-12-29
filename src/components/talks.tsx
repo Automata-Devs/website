@@ -129,7 +129,7 @@ function Thread({ id, back, onSent }: { id: string; back: string; onSent: (text:
       {waiting || shown ? (
         <div className="min-h-0 grow overflow-y-auto py-4">
           <Skeleton show={shown} label="Opening the chat…">
-            <ChatSkeleton show={shown} label="Loading messages…" />
+            <ChatSkeleton show={shown} label="Loading messages…" ring={false} />
           </Skeleton>
         </div>
       ) : !person ? (
