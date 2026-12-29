@@ -7,6 +7,7 @@ import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Search } from "@/components/search";
+import { Avatar } from "@/components/ui/avatar";
 import { useMe } from "@/lib/live";
 
 const accountRow =
@@ -20,9 +21,8 @@ function Account({ name, picture, back, named }: { name: string | null; picture:
         aria-label={name ? `Logged in as ${name}` : "Account"}
         className={`flex h-11 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-full bg-card transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97 data-popup-open:scale-110 ${named && name ? "pr-4" : "size-11"}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
-        <img src={picture} alt="" width={44} height={44} className="size-11 shrink-0 object-cover" />
-        {named && name && <span className="hidden max-w-36 truncate font-bold sm:block">{name}</span>}
+        <Avatar src={picture} name={name} className="size-11 rounded-full" />
+        {named && name && <span className="hidden max-w-36 truncate font-bold sm:block" title={name}>{name}</span>}
       </AccountMenu.Trigger>
       <AccountMenu.Portal>
         <AccountMenu.Positioner side="bottom" align="end" sideOffset={8} className="z-50">

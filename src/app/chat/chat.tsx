@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icon";
+import { useShown } from "@/components/loading";
 import { Opening } from "@/components/opening";
 import { TalkRoom } from "@/components/talks";
-import { buttonVariants } from "@/components/ui/button";
-import { useMe } from "@/lib/live";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { HeroSkeleton } from "@/components/ui/states";
+import { reloadAccess, useMe } from "@/lib/live";
 
 const idOf = (value: string | null) => (value && /^\d{17,20}$/.test(value) ? value : null);
 
@@ -15,10 +17,18 @@ export function ChatPage() {
   const me = useMe();
   const withId = idOf(useSearchParams().get("with"));
   const back = withId ? `/chat?with=${withId}` : "/chat";
+  const shown = useShown(me.picture === undefined);
   if (me.picture === undefined) {
     return (
       <div aria-busy="true" className="page sections">
-        <Opening title={["Your", "chats"]} icon="messages" text={<p>Private conversations on this website.</p>} />
+        <HeroSkeleton show={shown} label="Opening your chats…" />
+      </div>
+    );
+  }
+  if (me.failed) {
+    return (
+      <div className="page sections">
+        <Opening title={["Your", "chats"]} icon="error" text={<p>We couldn’t check who is signed in. Our server didn’t answer.</p>} actions={<Button size="lg" onClick={reloadAccess}>Try again</Button>} />
       </div>
     );
   }

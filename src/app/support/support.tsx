@@ -11,6 +11,7 @@ import { Star } from "@/components/logo";
 import { SupportThread } from "@/components/support-thread";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
+import { Empty } from "@/components/ui/states";
 import { useMe } from "@/lib/live";
 import { site } from "@/lib/site";
 import { articles, type Article } from "@/lib/support-help";
@@ -43,7 +44,7 @@ export function SupportPage() {
   // The button to the chat is at the end of a long page, and the chat is a short one
   useLayoutEffect(() => { if (chatOpen) scrollTo({ top: 0, behavior: "instant" }); }, [chatOpen]);
   if (chatOpen) return <SupportChat />;
-  return <HelpCentre signedIn={!!me.name} waiting={me.picture === undefined} problem={problem} />;
+  return <HelpCentre signedIn={!!me.name} waiting={me.picture === undefined && !me.failed} problem={problem} />;
 }
 
 function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting: boolean; problem: string | null }) {
@@ -123,9 +124,16 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
             ))}
           </Accordion.Root>
         ) : (
-          <div className="mt-6 grid justify-items-start gap-4">
-            <p className="text-muted-foreground">{query ? <>Nothing matches “{query}”.</> : "Nothing in this topic."}</p>
-            {query ? <Button variant="outline" onClick={() => setQuery("")}>Clear the search</Button> : <Button variant="outline" onClick={() => setTopic(undefined)}>Show every question</Button>}
+          <div className="mt-6">
+            <Empty
+              compact
+              icon="search"
+              title={query ? `Nothing matches “${query.trim()}”` : "Nothing in this topic yet"}
+              text={query ? "Check the spelling, try a shorter word, or browse a topic instead." : "There are no questions in this topic yet. Show every question to look somewhere else."}
+              action={query
+                ? <Button variant="outline" onClick={() => setQuery("")}>Clear the search</Button>
+                : <Button variant="outline" onClick={() => setTopic(undefined)}>Show every question</Button>}
+            />
           </div>
         )}
       </section>
@@ -149,7 +157,7 @@ function HelpCentre({ signedIn, waiting, problem }: { signedIn: boolean; waiting
 function SupportChat() {
   const me = useMe();
   const problemQuery = useSearchParams().get("problem");
-  if (me.picture !== undefined && !me.name) {
+  if (!me.failed && me.picture !== undefined && !me.name) {
     return (
       <div className="page sections">
         <h1 className="text-page">Sign in to chat</h1>

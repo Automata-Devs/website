@@ -8,13 +8,14 @@ import { problems } from "@/app/staff/staff-status";
 import { Icon } from "@/components/icon";
 import { SiteLink } from "@/components/live";
 import { useMe } from "@/lib/live";
-import { Loading } from "@/components/loading";
+import { useShown } from "@/components/loading";
 import { Logo, Star } from "@/components/logo";
 import { Menu, MenuGroup, MenuLink } from "@/components/menu";
 import { Opening } from "@/components/opening";
 import { TalkRoom } from "@/components/talks";
 import { SignInNote } from "@/components/privacy-note";
 import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
+import { Bone, Problem, Skeleton } from "@/components/ui/states";
 import { toast, Toaster } from "@/components/ui/toast";
 import { all, panels, settingId, type AnyFeature, type Area, type Dashboard as Data } from "@/lib/dashboard";
 import { follow } from "@/lib/follow";
@@ -23,7 +24,7 @@ import type { Values } from "@/lib/website";
 import { AnalyticsPage } from "./analytics";
 import { AppealsPage } from "./appeals";
 import { AuditPage } from "./audit";
-import { post, shut, Status, trouble } from "./ask";
+import { post, shut, trouble } from "./ask";
 import { blank, MessagesPage } from "./messages";
 import { SupportDesk } from "./support";
 import { LeavePage } from "./leave";
@@ -121,6 +122,7 @@ function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Da
   const [posting, setPosting] = useState(false);
   const id = `${feature.id}-post`;
   const send = async () => {
+    if (posting) return;
     setPosting(true);
     const answer = await post<{ ok: true }>("/dashboard/post", { feature: feature.id, channel });
     if ("error" in answer) toast.error(answer.error);
@@ -135,7 +137,7 @@ function PostPanel({ feature, server, dirty }: { feature: AnyFeature; server: Da
       </div>
       <div className="grid justify-items-start gap-3">
         <div className="w-full"><Select id={id} aria-describedby={`${id}-hint`} value={channel} options={channelsOf(server)} onChange={setChannel} placeholder="Choose a channel" /></div>
-        <Button variant="outline" disabled={!channel || dirty || posting} onClick={send}>{posting ? "Posting…" : "Post message"}</Button>
+        <Button variant="outline" loading={posting} disabled={!channel || dirty} onClick={send}>Post message</Button>
       </div>
     </div>
   );
@@ -214,6 +216,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   useEffect(() => { if (me.start === "last" && !chat && !withId) localStorage.setItem("dashboard-view", isSettings(view) ? "settings" : view); }, [me.start, chat, withId, view]);
   const [saving, setSaving] = useState(false);
   const [lost, setLost] = useState<React.ReactNode>();
+  const [retry, setRetry] = useState(0);
   const changed = all.filter(({ id }) => Object.keys(drafts[id] ?? {}).length);
   const unposted = !!(message.title || message.text || message.link || message.picture);
 
@@ -234,7 +237,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
       if (shut(answer.error)) return onShut(answer);
       if (missed > 1 || answer.error === "signin") setLost(trouble(answer.error));
     }, first);
-  }, [saving, setData, onShut]);
+  }, [saving, setData, onShut, retry]);
   useEffect(() => {
     if (!unposted) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -268,7 +271,7 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   return (
     <Shell name={data.user.name} shown={shown} view={view}>
       <div className={`page grid grid-cols-1 gap-10 pt-6 md:pt-10 ${changed.length ? "pb-44" : "pb-(--section)"}`}>
-        {lost && <Status note={{ ok: false, text: lost }} />}
+        {lost && <Problem compact title="The dashboard can’t refresh right now" text={lost} onRetry={() => { setLost(undefined); setRetry((n) => n + 1); }} />}
         {/* The key makes every section open anew. */}
         {chat ? <ChatPage key={chat} id={chat} /> : <>
         <div key={view} className={view === "overview" ? "grid items-center gap-x-10 gap-y-8 md:grid-cols-2" : ""}>
@@ -320,10 +323,35 @@ function Panel({ data, setData, onShut }: { data: Data; setData: (change: (data:
   );
 }
 
+/** What the first screen of the dashboard shows while its data comes in. The menu beside it is already there. */
+function DashboardLoading({ show }: { show: boolean }) {
+  return (
+    <div aria-busy="true" className="page grid grid-cols-1 content-start gap-10 pt-6 md:pt-10">
+      <Skeleton show={show} label="Loading the dashboard…">
+        <div className="grid gap-4">
+          <Bone className="h-14 w-2/3 max-w-lg rounded-2xl md:h-16" />
+          <Bone className="h-6 w-1/2 max-w-md" />
+        </div>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 rounded-panel bg-card p-8">
+            <Bone className="h-5 w-20 bg-background" />
+            <Bone className="h-12 w-28 rounded-2xl bg-background" />
+          </div>
+          <div className="grid gap-4 rounded-panel bg-card p-8">
+            <Bone className="h-5 w-24 bg-background" />
+            <Bone className="h-12 w-32 rounded-2xl bg-background" />
+          </div>
+        </div>
+      </Skeleton>
+    </div>
+  );
+}
+
 /** The staff dashboard. Who gets in is decided by worker/dashboard.js, which sends no settings to anyone else. */
 export function Dashboard() {
   const [state, setState] = useState<{ data?: Data; error?: string; name?: string | null }>();
   const setData = useCallback((change: (data: Data) => Data) => setState((now) => now?.data && { data: change(now.data) }), []);
+  const shown = useShown(!state);
 
   useEffect(() => {
     const stop = new AbortController();
@@ -336,7 +364,7 @@ export function Dashboard() {
 
   if (state?.data) return <Panel data={state.data} setData={setData} onShut={setState} />;
 
-  if (!state) return <Shell><Loading className="min-h-[70svh]" /></Shell>;
+  if (!state) return <Shell><DashboardLoading show={shown} /></Shell>;
 
   const problem = state.error === "signin" ? new URLSearchParams(location.search).get("problem") : null;
   return (

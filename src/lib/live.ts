@@ -4,18 +4,29 @@ import { useSyncExternalStore } from "react";
 import { siteDefaults, type Site } from "@/lib/website";
 
 /** Asks the Worker once per page load, and only when something on the page needs the answer. `fresh` skips the browser cache. `always` asks again whenever a component starts listening. */
-function ask<T>(path: string, fallback: T, options?: { fresh?: boolean; always?: boolean }) {
+function ask<T>(path: string, fallback: T, options?: { fresh?: boolean; always?: boolean; giveUp?: () => T }) {
   let now = fallback;
   let asked = false;
   const listeners = new Set<() => void>();
+  let tries = 0;
   const load = () => {
     fetch(path, { cache: options?.fresh ? "no-store" : "default", signal: AbortSignal.timeout(8000) })
-      .then((res) => (res.ok ? (res.json() as Promise<T>) : fallback))
+      .then((res) => (res.ok ? (res.json() as Promise<T>) : Promise.reject()))
       .then((answer) => {
+        tries = 0;
         now = answer;
         listeners.forEach((tell) => tell());
       })
-      .catch(() => {}); // The fallback is already on the page.
+      .catch(() => {
+        // The fallback is already on the page. Ask again a few times, in case it was a short problem.
+        tries++;
+        if (tries <= 3 && listeners.size) setTimeout(load, 2000 * tries);
+        else if (options?.giveUp && listeners.size) {
+          // Not forever: say the answer could not be checked, so pages can offer a retry.
+          now = options.giveUp();
+          listeners.forEach((tell) => tell());
+        }
+      });
   };
   return {
     subscribe(listener: () => void) {
@@ -32,20 +43,28 @@ function ask<T>(path: string, fallback: T, options?: { fresh?: boolean; always?:
       now = { ...now, ...part };
       listeners.forEach((tell) => tell());
     },
+    retry() {
+      tries = 0;
+      now = fallback;
+      listeners.forEach((tell) => tell());
+      load();
+    },
   };
 }
 
 const site = ask<Site>("/site.json", siteDefaults);
 /** `picture` stays undefined until the Worker has answered, so the header doesn't flash "Log in" for someone who is signed in. */
-const access = ask<Me>("/dashboard/access", { name: null, open: false });
+const access = ask<Me>("/dashboard/access", { name: null, open: false }, { giveUp: () => ({ name: null, open: false, picture: null, failed: true }) });
 
-export type Me = { id?: string; name: string | null; picture?: string | null; open: boolean; shown?: string; look?: "cream" | "ink" | "device"; motion?: "device" | "less"; size?: "normal" | "large"; space?: "normal" | "compact"; links?: "always" | "hover"; named?: boolean; clock?: "24" | "12"; contrast?: "normal" | "high"; width?: "normal" | "wide"; start?: "overview" | "applications" | "messages" | "last"; confirm?: boolean };
+export type Me = { id?: string; name: string | null; picture?: string | null; open: boolean; failed?: boolean; shown?: string; look?: "cream" | "ink" | "device"; motion?: "device" | "less"; size?: "normal" | "large"; space?: "normal" | "compact"; links?: "always" | "hover"; named?: boolean; clock?: "24" | "12"; contrast?: "normal" | "high"; width?: "normal" | "wide"; start?: "overview" | "applications" | "messages" | "last"; confirm?: boolean };
 
 /** The website settings from the dashboard. Pages are built with the defaults and change once the Worker has answered. */
 export const useSite = () => useSyncExternalStore(site.subscribe, site.get, site.first);
 
 /** Who is signed in, by Discord username, their profile picture, and whether they can open the staff dashboard. `shown` is the name they chose, or the Discord username. */
 export const useMe = () => useSyncExternalStore(access.subscribe, access.get, access.first);
+/** Ask again after /dashboard/access could not be reached. */
+export const reloadAccess = () => access.retry();
 /** After they save, so the header and the look change without another visit. */
 export const noteMe = (patch: Partial<Me>) => access.patch(patch);
 export const useDashboardOpen = () => useMe().open;
@@ -61,8 +80,13 @@ const teamListeners = new Set<() => void>();
 const tellTeam = () => teamListeners.forEach((tell) => tell());
 function loadTeam() {
   fetch("/team.json?v=7", { cache: "no-store", signal: AbortSignal.timeout(8000) })
-    .then((res) => (res.ok ? (res.json() as Promise<Group[]>) : Promise.reject()))
-    .then((groups) => {
+    .then((res) => (res.ok ? (res.json() as Promise<unknown>) : Promise.reject()))
+    .then((body) => {
+      // A list from the Worker is the only thing that counts as an answer. Anything else is a problem, not an empty team.
+      if (!Array.isArray(body)) throw new Error("team");
+      const groups = (body as Group[])
+        .filter((group) => !!group && typeof group === "object" && Array.isArray(group.people))
+        .map((group) => ({ ...group, people: group.people.filter((person) => !!person && typeof person === "object") }));
       teamNow = { state: "ready", groups };
       tellTeam();
     })
@@ -77,7 +101,8 @@ export function reloadTeam() {
   tellTeam();
   loadTeam();
 }
-export const useTeamState = () => useSyncExternalStore((listener) => {
+// One stable subscribe function, so a re-render does not start the request again.
+function subscribeTeam(listener: () => void) {
   teamListeners.add(listener);
   if (!teamAsked) {
     teamAsked = true;
@@ -88,4 +113,5 @@ export const useTeamState = () => useSyncExternalStore((listener) => {
     // The next visit asks again, so a role someone lost does not stay on the page.
     if (!teamListeners.size) teamAsked = false;
   };
-}, () => teamNow, () => teamStart);
+}
+export const useTeamState = () => useSyncExternalStore(subscribeTeam, () => teamNow, () => teamStart);

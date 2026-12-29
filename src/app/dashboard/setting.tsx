@@ -27,7 +27,7 @@ const Several = ({ id, value, options, noun, max, onChange, ...props }: { id: st
           const { label } = options.find((o) => o.value === v) ?? gone(v);
           return (
             <li key={v} className="flex max-w-full items-center rounded-full bg-foreground pl-4 text-base text-background">
-              <span className="truncate">{label}</span>
+              <span className="min-w-0 truncate" title={label}>{label}</span>
               <button type="button" aria-label={`Remove ${label}`} onClick={() => onChange(value.filter((other) => other !== v))} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full -outline-offset-6 focus-visible:outline-background"><Icon name="close" className="size-4" /></button>
             </li>
           );

@@ -4,13 +4,16 @@ import { Tabs } from "@base-ui/react/tabs";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
+import { useShown } from "@/components/loading";
 import { Opening } from "@/components/opening";
 import { SignInNote } from "@/components/privacy-note";
 import { SaveBar } from "@/components/save-bar";
+import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants, choiceVariants } from "@/components/ui/button";
 import { box, cover, ring } from "@/components/ui/field";
+import { Bone, Skeleton } from "@/components/ui/states";
 import { setClock } from "@/lib/clock";
-import { noteMe, useMe } from "@/lib/live";
+import { noteMe, reloadAccess, useMe } from "@/lib/live";
 
 type Prefs = {
   display: string; pronouns: string;
@@ -42,6 +45,7 @@ const problems: Record<string, string> = {
   messages: "Choose on or off.",
   signin: "Your sign-in has ended. Sign in again, then save.",
   busy: "That was too many tries in a short time. Wait a minute.",
+  load: "We couldn’t load your settings. Our server didn’t answer. Try again.",
   failed: "We couldn’t save that. Try again.",
 };
 
@@ -59,12 +63,27 @@ const apply = (prefs: Prefs) => {
   setClock(prefs.clock);
 };
 
-const pick = (body: Prefs): Prefs => ({
-  display: body.display, pronouns: body.pronouns, look: body.look, motion: body.motion,
-  size: body.size, space: body.space, links: body.links, named: body.named, clock: body.clock,
-  contrast: body.contrast, width: body.width, start: body.start, confirm: body.confirm,
-  listed: body.listed, messages: body.messages,
-});
+const pick = (body: Partial<Prefs>): Prefs => {
+  const one = <T extends string>(value: unknown, options: readonly T[], fallback: T): T => (typeof value === "string" && (options as readonly string[]).includes(value) ? (value as T) : fallback);
+  const on = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
+  return {
+    display: typeof body.display === "string" ? body.display.slice(0, 32) : "",
+    pronouns: typeof body.pronouns === "string" ? body.pronouns.slice(0, 20) : "",
+    look: one(body.look, ["cream", "ink", "device"], "cream"),
+    motion: one(body.motion, ["device", "less"], "device"),
+    size: one(body.size, ["normal", "large"], "normal"),
+    space: one(body.space, ["normal", "compact"], "normal"),
+    links: one(body.links, ["always", "hover"], "always"),
+    named: on(body.named, false),
+    clock: one(body.clock, ["24", "12"], "24"),
+    contrast: one(body.contrast, ["normal", "high"], "normal"),
+    width: one(body.width, ["normal", "wide"], "normal"),
+    start: one(body.start, ["overview", "applications", "messages", "last"], "overview"),
+    confirm: on(body.confirm, true),
+    listed: on(body.listed, true),
+    messages: on(body.messages, false),
+  };
+};
 
 /** A name and a sentence on the left, the control on the right. */
 function Line({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
@@ -102,6 +121,37 @@ function Switch({ label, on, children, onChange }: { label: string; on: boolean;
   );
 }
 
+/** Matches the header and the first rows of the settings form, so nothing jumps when the form opens. */
+function SettingsLoading({ show }: { show: boolean }) {
+  return (
+    <div aria-busy="true" className="page flex flex-col gap-6 py-8 md:py-10">
+      <Skeleton show={show} label="Loading your settings…">
+        <div className="flex items-center gap-4">
+          <span className="block size-16 shrink-0 rounded-full bg-card" />
+          <div className="min-w-0 flex-1">
+            <Bone className="h-10 w-56 max-w-full rounded-2xl" />
+            <Bone className="mt-3 h-5 w-full max-w-[48ch]" />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[0, 1, 2, 3].map((i) => <Bone key={i} className="h-10 w-24 rounded-full" />)}
+        </div>
+        <div className="mt-2 border-b">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="grid gap-3 border-t py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-center sm:gap-8">
+              <div className="grid gap-2">
+                <Bone className="h-5 w-28" />
+                <Bone className="h-4 w-44 max-w-full" />
+              </div>
+              <Bone className="h-12 w-full rounded-full" />
+            </div>
+          ))}
+        </div>
+      </Skeleton>
+    </div>
+  );
+}
+
 /** Profile, appearance and privacy for the signed-in person. The Discord account itself is not changed here. */
 export function SettingsPage() {
   const me = useMe();
@@ -111,7 +161,10 @@ export function SettingsPage() {
   const [draft, setDraft] = useState<Prefs>(empty);
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [turn, setTurn] = useState(0);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Profile");
+  const loading = !known || (!!me.picture && !saved && !problem);
+  const shown = useShown(loading);
   // A search result can point at one tab, such as #appearance.
   useEffect(() => {
     const show = () => {
@@ -129,16 +182,22 @@ export function SettingsPage() {
     if (!me.picture) return;
     const stop = new AbortController();
     fetch("/settings/me", { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]) })
-      .then((res) => (res.ok ? res.json() as Promise<Prefs & { name: string | null }> : Promise.reject()))
+      .then(async (res) => {
+        if (!res.ok) throw new Error(res.status === 401 ? "signin" : "load");
+        return res.json() as Promise<Prefs & { name: string | null }>;
+      })
       .then((body) => {
-        if (!body.name) return;
+        if (!body.name) throw new Error("signin");
         const next = pick(body);
         setSaved(next);
         setDraft(next);
       })
-      .catch(() => stop.signal.aborted || setProblem("failed"));
+      .catch((error) => {
+        if (stop.signal.aborted) return;
+        setProblem(error instanceof Error && error.message === "signin" ? "signin" : "load");
+      });
     return () => stop.abort();
-  }, [me.picture]);
+  }, [me.picture, turn]);
 
   useEffect(() => {
     if (!saved) return;
@@ -147,7 +206,7 @@ export function SettingsPage() {
     const follow = () => { if (draft.look === "device") apply(draft); };
     media.addEventListener("change", follow);
     return () => media.removeEventListener("change", follow);
-  }, [draft.look, draft.motion, draft.size, draft.space, draft.links, draft.clock, draft.contrast, draft.width, draft, saved]);
+  }, [draft, saved]);
 
   useEffect(() => {
     if (!saved) return;
@@ -170,10 +229,17 @@ export function SettingsPage() {
     wasDirty.current = dirty;
   }, [dirty]);
 
-  if (!known) {
+  if (loading) return <SettingsLoading show={shown} />;
+
+  if (me.failed) {
     return (
-      <div aria-busy="true" className="page sections">
-        <Opening title={["Your", "settings"]} icon="settings" text={<p>Your name on this website, how it looks, and who can see you.</p>} />
+      <div className="page sections">
+        <Opening
+          title={["Your", "settings"]}
+          icon="error"
+          text={<p>We couldn’t check who is signed in. Our server didn’t answer.</p>}
+          actions={<Button size="lg" onClick={reloadAccess}>Try again</Button>}
+        />
       </div>
     );
   }
@@ -193,21 +259,29 @@ export function SettingsPage() {
 
   if (!saved) {
     return (
-      <div aria-busy={!problem} className="page sections">
-        <Opening title={["Your", "settings"]} icon={problem ? "error" : "settings"} text={<p>{problem ? problems[problem] : "Loading your settings."}</p>} actions={problem ? <Button size="lg" onClick={() => location.reload()}>Try again</Button> : undefined} />
+      <div className="page sections">
+        <Opening
+          title={["Your", "settings"]}
+          icon="error"
+          text={<p className="wrap-anywhere">{problem && Object.hasOwn(problems, problem) ? problems[problem] : problems.failed}</p>}
+          actions={<Button size="lg" onClick={() => { setProblem(undefined); setTurn((n) => n + 1); }}>Try again</Button>}
+        />
       </div>
     );
   }
 
   const changes = (Object.keys(draft) as (keyof Prefs)[]).filter((key) => draft[key] !== saved[key]).length;
-  const set = (part: Partial<Prefs>) => setDraft({ ...draft, ...part });
+  const set = (part: Partial<Prefs>) => {
+    setDraft({ ...draft, ...part });
+    if (problem) setProblem(undefined);
+  };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!dirty) return;
+    if (!dirty || saving) return;
     setSaving(true);
     setProblem(undefined);
     const error = await fetch("/settings/me", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(draft) })
-      .then(async (res) => (res.ok ? undefined : ((await res.json()) as { error: string }).error)).catch(() => "failed");
+      .then(async (res) => (res.ok ? undefined : ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "failed")).catch(() => "failed");
     setSaving(false);
     if (error) return setProblem(Object.hasOwn(problems, error) ? error : "failed");
     setSaved(draft);
@@ -218,11 +292,10 @@ export function SettingsPage() {
     <>
       <form id="settings" onSubmit={save} className={`page flex flex-col gap-6 py-8 md:py-10 ${dirty ? "pb-44" : ""}`}>
         <div className="flex items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element -- the Worker serves it, so next/image can't optimise it. */}
-          <img src={me.picture} alt="" width={64} height={64} className="size-16 shrink-0 rounded-full bg-card object-cover" />
+          <Avatar src={me.picture} name={me.name ?? "You"} className="size-16 shrink-0" />
           <div className="min-w-0">
             <h1 className="text-name">Your settings</h1>
-            <p className="mt-1 max-w-[48ch] text-base text-muted-foreground">Signed in as <b className="font-bold text-foreground">{me.name}</b>. Discord keeps your password and picture. These stay on this website.</p>
+            <p className="mt-1 max-w-[48ch] text-base text-muted-foreground wrap-anywhere">Signed in as <b className="font-bold text-foreground">{me.name ?? "you"}</b>. Discord keeps your password and picture. These stay on this website.</p>
           </div>
         </div>
         <Tabs.Root value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
@@ -293,7 +366,7 @@ export function SettingsPage() {
             </Line>
           </Tabs.Panel>
         </Tabs.Root>
-        <p role="alert" className="font-bold empty:hidden">{problem && (problems[problem] ?? problems.failed)}</p>
+        <p role="alert" className="flex items-center gap-2 font-bold wrap-anywhere empty:hidden">{problem && <><Icon name="error" className="size-5 shrink-0" /><span>{problems[problem] ?? problems.failed}</span></>}</p>
       </form>
       <SaveBar form="settings" count={changes} saving={saving} onUndo={() => { setDraft(saved); setProblem(undefined); }} />
     </>

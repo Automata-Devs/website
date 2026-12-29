@@ -42,7 +42,7 @@ export function Menu({ label = "Menu", children }: { label?: string; children: R
 /** Links that belong together, under each other or side by side. */
 export const MenuGroup = ({ title, beside, children }: { title?: string; beside?: boolean; children: React.ReactNode }) => (
   <div>
-    {title && <h2 className="mb-1.5 pl-4 text-base font-normal text-muted-foreground">{title}</h2>}
+    {title && <h2 className="mb-1.5 pl-4 text-base font-normal text-muted-foreground wrap-anywhere">{title}</h2>}
     <ul className={`grid gap-1.5 ${beside ? "grid-cols-2" : ""}`}>{children}</ul>
   </div>
 );
@@ -59,7 +59,7 @@ export function MenuLink({ href, icon, here, plain, children }: { href: string; 
         className="group flex min-h-12 items-center gap-3 rounded-2xl bg-card px-4 font-bold transition-[background-color,color,scale] duration-300 ease-glide hover:bg-border active:scale-97 active:duration-100 aria-[current]:bg-foreground aria-[current]:text-background"
       >
         {icon && <Icon name={icon} />}
-        <span className="grow">{children}</span>
+        <span className="min-w-0 grow wrap-anywhere">{children}</span>
         <Icon name="arrow" className="size-4 transition-[translate] duration-300 ease-glide group-hover:translate-x-1 group-aria-[current]:hidden" />
       </A>
     </li>

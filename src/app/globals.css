@@ -372,6 +372,10 @@
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
     animation: none !important;
   }
+  /* The loading ring stays as a still arc instead of spinning fast. */
+  .load-ring, .load-arc {
+    animation: none !important;
+  }
   *, ::before, ::after, ::backdrop {
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
@@ -413,6 +417,9 @@ html.underline-hover .text-link:focus-visible {
 
 /* The same, when someone asks for it in their settings rather than on the device. */
 html.reduce-motion ::view-transition-group(*), html.reduce-motion ::view-transition-old(*), html.reduce-motion ::view-transition-new(*) {
+  animation: none !important;
+}
+html.reduce-motion .load-ring, html.reduce-motion .load-arc {
   animation: none !important;
 }
 html.reduce-motion, html.reduce-motion *, html.reduce-motion ::before, html.reduce-motion ::after, html.reduce-motion ::backdrop {

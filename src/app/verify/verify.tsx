@@ -14,7 +14,7 @@ const problems: Record<string, string> = {
   role: "You passed the check, but our bot couldn’t open the server for you. Please message a moderator.",
   busy: "That was too many tries in a short time. Wait a minute, then press the button under the rules again.",
   check: "The check didn’t go through. Please do it again.",
-  failed: "Something went wrong on our side. Please do the check again.",
+  failed: "Our server didn’t answer. Please do the check again.",
 };
 
 const Rules = ({ children }: { children: React.ReactNode }) => <a href={site.rules} className={buttonVariants({ size: "lg" })}><Icon name="discord" />{children}</a>;

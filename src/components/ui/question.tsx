@@ -31,7 +31,7 @@ export const Choices = ({ id, options, picked }: { id: string; options: readonly
         <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
           <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
         </span>
-        <span className="font-bold">{o}</span>
+        <span className="min-w-0 font-bold wrap-anywhere">{o}</span>
       </label>
     ))}
   </div>
@@ -42,7 +42,7 @@ export const Pills = ({ id, options, picked }: { id: string; options: readonly s
     {options.map((o) => (
       <label key={o} className="relative">
         <input type="radio" name={id} value={o} required defaultChecked={picked === o} className={cover} />
-        <span className={`${buttonVariants({ variant: "outline" })} min-w-16 peer-checked:bg-size-[100%_100%] peer-checked:text-background ${ring}`}>{o}</span>
+        <span className={`${buttonVariants({ variant: "outline" })} min-w-16 peer-checked:bg-size-[100%_100%] peer-checked:text-background wrap-anywhere ${ring}`}>{o}</span>
       </label>
     ))}
   </div>

@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { BotCheck } from "@/components/bot-check";
 import { Icon } from "@/components/icon";
+import { useShown } from "@/components/loading";
 import { Opening } from "@/components/opening";
 import { SubmitNote } from "@/components/privacy-note";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { cover, ring, Tick } from "@/components/ui/field";
 import { MentionField } from "@/components/ui/mention-field";
 import { Choices, Missing, Required, Row } from "@/components/ui/question";
 import { Select } from "@/components/ui/select";
+import { Bone, Problem, Skeleton } from "@/components/ui/states";
 import { SiteLink } from "@/components/live";
 import { useSite } from "@/lib/live";
 
@@ -44,9 +46,9 @@ const RolePicker = ({ picked, onPick }: { picked?: string; onPick: (role: string
           <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground ${ring}`}>
             <span className="size-3.5 scale-0 rounded-full bg-foreground transition-[scale] duration-200 ease-glide in-[label:has(:checked)]:scale-100" />
           </span>
-          <span>
-            <span className="block text-item font-bold">{r.name}</span>
-            <span className="block">{r.about}</span>
+          <span className="min-w-0">
+            <span className="block text-item font-bold wrap-anywhere">{r.name}</span>
+            <span className="block wrap-anywhere">{r.about}</span>
           </span>
         </label>
       ))}
@@ -73,7 +75,7 @@ function Files({ files, onChange }: { files: File[]; onChange: (files: File[]) =
       <ul className="mt-4 grid gap-2 empty:hidden">
         {files.map((file, i) => (
           <li key={i} className="flex items-center gap-4">
-            <span className="min-w-0 truncate">{file.name}</span>
+            <span className="min-w-0 truncate" title={file.name}>{file.name}</span>
             <span className="shrink-0 text-muted-foreground">{fileSize(file.size)}</span>
             <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setWrong(undefined); onChange(files.filter((f) => f !== file)); }} className="text-link cursor-pointer">Remove</button>
           </li>
@@ -157,6 +159,12 @@ function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: b
   const form = useRef<HTMLFormElement>(null);
   const shown = useRef(page);
 
+  // A solved bot check clears the note that asked for it. Stable, because BotCheck redraws when this changes.
+  const onToken = useCallback((value?: string) => {
+    setToken(value);
+    if (value) setProblem((now) => (now === "check" ? undefined : now));
+  }, []);
+
   const go = (to: number) => {
     setIncomplete(undefined);
     window.history.pushState(null, "", to ? `?page=${to}${edit ? "&edit=1" : ""}` : edit ? "?edit=1" : location.pathname);
@@ -193,6 +201,7 @@ function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: b
       setChecked((now) => now && { ...now, missing: now.missing.filter((name) => open.has(name)) });
     }
     if (incomplete) setIncomplete(pages.map((_, i) => ({ page: i + 1, ids: missingOn(form, i + 1) })).filter((p) => p.ids.length));
+    if (problem === "answers" && !pages.some((_, i) => missingOn(form, i + 1).length)) setProblem(undefined);
   };
 
   // Our own notes stay on the page, the browser's messages show one at a time and go away.
@@ -204,6 +213,7 @@ function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: b
 
   const send = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (sending) return;
     const [field] = check(page);
     if (field) return field.focus();
     if (page < pages.length) return go(page + 1);
@@ -274,7 +284,7 @@ function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: b
           </div>
         ) : (
           <Row id="files" ask="Do you want to add your CV or other documents?" hint={`Up to ${uploads.count} files and 10 MB together: PDF, Word (.docx), PNG or JPG. Leave out your home address and ID documents.`} optional>
-            <Files files={files} onChange={setFiles} />
+            <Files files={files} onChange={(next) => { setFiles(next); if (problem === "files") setProblem(undefined); }} />
           </Row>
         )}
         <div className="grid gap-x-16 gap-y-8 border-t py-8 md:grid-cols-2">
@@ -294,7 +304,7 @@ function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: b
                 <Missing id={id} show={missing.includes(id)}>Tick this box to go on.</Missing>
               </div>
             ))}
-            {page === pages.length && <BotCheck key={tries} onToken={setToken} />}
+            {page === pages.length && <BotCheck key={tries} onToken={onToken} />}
             <SubmitNote />
           </div>
         </div>
@@ -322,7 +332,7 @@ function Form({ name, initial, edit }: { name: string; initial?: Draft; edit?: b
         </p>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" size="lg" disabled={sending} onClick={() => go(page - 1)}>Back</Button>
-          <Button type="submit" size="lg" disabled={sending || tooYoung} className="min-w-48">{page < pages.length ? "Next" : sending ? "Sending…" : "Send application"}</Button>
+          <Button type="submit" size="lg" loading={sending} disabled={sending || tooYoung} className="min-w-48">{page < pages.length ? "Next" : "Send application"}</Button>
         </div>
       </div>
     </form>
@@ -345,26 +355,66 @@ const Start = ({ name, edit, onStart }: { name?: string; edit?: boolean; onStart
 export function ApplicationForm() {
   const editing = useSearchParams().get("edit") === "1";
   const [state, setState] = useState<{ name?: string; initial?: Draft }>();
+  const [failed, setFailed] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const waiting = !state && !failed;
+  const shown = useShown(waiting);
 
   useEffect(() => {
     const stop = new AbortController();
     const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]);
-    if (editing) {
-      fetch("/staff/edit", { signal })
-        .then((res) => res.json() as Promise<{ name?: string; state?: string; answers?: Draft }>)
-        .then((info) => (info.state === "available" && info.answers && info.name ? setState({ name: info.name, initial: info.answers }) : location.replace("/staff")))
-        .catch(() => stop.signal.aborted || location.replace("/staff"));
-      return () => stop.abort();
-    }
-    fetch("/staff/me", { signal })
-      .then((res) => res.json() as Promise<{ name: string | null; application: { decision: string | null } | null }>)
-      .then((me) => (me.name && canApply(me.application) ? setState({ name: me.name }) : location.replace("/staff")))
-      .catch(() => stop.signal.aborted || location.replace("/staff"));
+    const loadForm = async () => {
+      try {
+        if (editing) {
+          const res = await fetch("/staff/edit", { signal });
+          // Not being allowed to edit is an answer, so go back to the status page that says why.
+          if (!res.ok) { location.replace("/staff"); return; }
+          const info = (await res.json()) as { name?: string; state?: string; answers?: Draft };
+          if (info.state === "available" && info.answers && info.name) setState({ name: info.name, initial: info.answers });
+          else location.replace("/staff");
+          return;
+        }
+        const res = await fetch("/staff/me", { signal });
+        if (!res.ok) { location.replace("/staff"); return; }
+        const me = (await res.json()) as { name: string | null; application: { decision: string | null } | null };
+        if (me.name && canApply(me.application)) setState({ name: me.name });
+        else location.replace("/staff");
+      } catch {
+        // A slow or missing answer keeps people here, so their saved answers and files are not lost to a reload.
+        if (!stop.signal.aborted) setFailed(true);
+      }
+    };
+    void loadForm();
     return () => stop.abort();
-  }, [editing]);
+  }, [editing, turn]);
 
+  if (waiting || shown) {
+    return (
+      <div aria-busy="true" className="page sections">
+        <Skeleton show={shown} label={editing ? "Loading your application…" : "Opening the application form…"}>
+          <Bone className="h-6 w-40" />
+          <Bone className="mt-6 h-14 w-3/4 max-w-[18ch] rounded-2xl md:h-20" />
+          <Bone className="mt-6 h-6 w-full max-w-[46ch]" />
+          <Bone className="mt-2 h-6 w-4/5 max-w-[40ch]" />
+          <Bone className="mt-8 h-14 w-36" />
+        </Skeleton>
+      </div>
+    );
+  }
+  if (failed && !state) {
+    return (
+      <div className="page sections">
+        <Problem
+          title={editing ? "Your application didn’t load" : "The application form didn’t load"}
+          text="Our server didn’t answer. Your saved answers are still on this device. Check your connection, then try again."
+          onRetry={() => { setFailed(false); setTurn((n) => n + 1); }}
+          reference
+        />
+      </div>
+    );
+  }
   return (
-    <div aria-busy={!state} className="page sections">
+    <div className="page sections">
       {state?.name ? <Form name={state.name} initial={state.initial} edit={editing} /> : <Start edit={editing} />}
     </div>
   );

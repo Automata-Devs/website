@@ -1,5 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Ring } from "@/components/loading";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -36,18 +37,40 @@ const choiceVariants = cva(
   },
 );
 
+/**
+ * A button that can show that it is working. While `loading` is true the words stay in place, so the button
+ * keeps its width, and a ring takes their place. It cannot be clicked again until it is done.
+ */
 function Button({
   className,
   variant,
   size,
+  loading,
+  disabled,
+  children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { loading?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size }), className)}
+      data-loading={loading ? "" : undefined}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={cn(
+        buttonVariants({ variant, size }),
+        "relative",
+        loading && (variant === "outline" ? "disabled:border-foreground disabled:text-foreground" : "disabled:bg-foreground disabled:text-background"),
+        className,
+      )}
       {...props}
-    />
+    >
+      <span className={cn("inline-flex min-w-0 items-center justify-center gap-2", loading && "opacity-0")}>{children}</span>
+      {loading && (
+        <span aria-hidden className="absolute inset-0 grid place-items-center">
+          <Ring className="size-5" />
+        </span>
+      )}
+    </ButtonPrimitive>
   );
 }
 

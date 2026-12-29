@@ -4,6 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { load, useMentions } from "@/components/mentions";
+import { Avatar } from "@/components/ui/avatar";
 import { box } from "@/components/ui/field";
 import type { Mention } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
@@ -113,9 +114,8 @@ export function MentionField({ className, onChange, ...props }: React.ComponentP
                   <div id={`${id}-${i}`} role="option" aria-selected={i === active} ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                     onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => setActive(i)} onClick={() => pick(m)}
                     className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-4 py-2 select-none aria-selected:bg-foreground aria-selected:text-background">
-                    {/* The channel's icon stands in for the "#". A picture that doesn't load leaves an empty circle. */}
-                    {/* eslint-disable-next-line @next/next/no-img-element -- Small already, and Next.js can't resize on a static site. */}
-                    {m.kind ? <Icon name={`channel-${m.kind}`} label={`${kinds[m.kind]} channel`} className="size-6" /> : <span className="size-8 shrink-0 overflow-hidden rounded-full bg-border"><img src={m.picture} alt="" className="size-full" /></span>}
+                    {/* The channel's icon stands in for the "#". A picture that doesn't load leaves the person's initials. */}
+                    {m.kind ? <Icon name={`channel-${m.kind}`} label={`${kinds[m.kind]} channel`} className="size-6" /> : <Avatar src={m.picture} name={m.name} className="size-8 shrink-0" />}
                     <span className="min-w-0 truncate font-bold">{m.name}</span>
                     {m.shown && m.shown !== m.name && <span className="min-w-0 truncate">{m.shown}</span>}
                   </div>

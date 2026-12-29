@@ -1,10 +1,11 @@
 import { Component, createElement, createRef, useState } from "react";
+import { count } from "@/lib/format";
 
 const digits = [..."0123456789"];
 
-/** A number whose digits roll to the new ones when it changes. */
-export function Rolling({ value }: { value: number }) {
-  const text = value.toLocaleString("en");
+/** A number whose digits roll to the new ones when it changes. Odd values become a dash instead of "NaN". */
+export function Rolling({ value }: { value: number | null | undefined }) {
+  const text = typeof value === "number" && Number.isFinite(value) ? count(value) : "—";
   const [first] = useState(text.length);
   return (
     <span className="relative inline-flex">

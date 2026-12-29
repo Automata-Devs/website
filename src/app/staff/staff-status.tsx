@@ -5,14 +5,16 @@ import { useEffect, useState } from "react";
 import { ApplicationFigure } from "@/components/application-figure";
 import { Ending } from "@/components/ending";
 import { Icon } from "@/components/icon";
+import { useShown } from "@/components/loading";
 import { text } from "@/components/legal";
 import { SiteLink } from "@/components/live";
 import { Opening } from "@/components/opening";
 import { RoleGuide } from "@/components/role-guide";
 import { Rows, type Row } from "@/components/rows";
 import { SignInNote } from "@/components/privacy-note";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { box } from "@/components/ui/field";
+import { Bone, HeroSkeleton, Problem, Skeleton } from "@/components/ui/states";
 import type { IconName } from "@/lib/icons";
 import { follow } from "@/lib/follow";
 import { guide } from "@/lib/roles";
@@ -24,7 +26,6 @@ type Me = {
   application: { decision: string | null; role: string | null } | null;
 };
 
-const signedOut: Me = { name: null, application: null };
 
 // worker/index.js sends people here with one of these, or with "join", when it can't open the form.
 export const problems: Record<string, string> = {
@@ -32,7 +33,7 @@ export const problems: Record<string, string> = {
   signin: "Discord didn’t complete the sign-in. Wait a moment and try again.",
   membership: "Discord couldn’t confirm your membership. Wait a moment and try again.",
   busy: "That was too many tries in a short time. Wait a minute and try again.",
-  ours: "Something went wrong on our side. Wait a moment and try again.",
+  ours: "Our server didn’t answer. Wait a moment and try again.",
 };
 
 /** What worker/index.js answers on /staff/edit. */
@@ -41,19 +42,60 @@ type EditInfo = { state: "available" | "requested" | "locked" | "none" | "unavai
 /** The edit button, or the form to ask the team for another edit. */
 function EditBox() {
   const [info, setInfo] = useState<EditInfo>();
+  const [failed, setFailed] = useState(false);
   const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
-  const [note, setNote] = useState<string>();
+  const [note, setNote] = useState<{ ok: boolean; text: string }>();
+  const [turn, setTurn] = useState(0);
+  const loading = !info && !failed;
+  const shown = useShown(loading);
 
   useEffect(() => {
     const stop = new AbortController();
     fetch("/staff/edit", { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]) })
-      .then((res) => res.json() as Promise<EditInfo>)
-      .then((value) => { if (!stop.signal.aborted) setInfo(value); })
-      .catch(() => { if (!stop.signal.aborted) setInfo({ state: "unavailable" }); });
+      .then(async (res) => {
+        if (!res.ok && res.status !== 401) throw new Error(`edit ${res.status}`);
+        return res.json() as Promise<EditInfo>;
+      })
+      .then((value) => {
+        if (stop.signal.aborted) return;
+        if (value.error) {
+          if (value.error === "signin") setInfo({ state: "none" });
+          else setFailed(true);
+          return;
+        }
+        setInfo(value);
+      })
+      .catch(() => { if (!stop.signal.aborted) setFailed(true); });
     return () => stop.abort();
-  }, []);
+  }, [turn]);
 
+  if (failed) {
+    return (
+      <section className="mt-10 border-t pt-8">
+        <h2 className="text-item">Edit your application</h2>
+        <Problem
+          className="mt-4"
+          compact
+          title="We couldn’t check whether you can edit"
+          text="Our server didn’t answer. Your application is not changed."
+          onRetry={() => { setFailed(false); setTurn((n) => n + 1); }}
+        />
+      </section>
+    );
+  }
+  if (loading || shown) {
+    return (
+      <section aria-busy="true" className="mt-10 border-t pt-8">
+        <Skeleton show={shown} label="Checking whether you can edit your application…">
+          <Bone className="h-7 w-56 max-w-full" />
+          <Bone className="mt-4 h-5 w-full max-w-[48ch]" />
+          <Bone className="mt-2 h-5 w-4/5 max-w-[40ch]" />
+          <Bone className="mt-5 h-11 w-44" />
+        </Skeleton>
+      </section>
+    );
+  }
   if (!info || info.state === "none" || info.state === "unavailable") return null;
 
   const request = async () => {
@@ -61,17 +103,20 @@ function EditBox() {
     setSending(true);
     setNote(undefined);
     const answer = await fetch("/edit/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) })
-      .then((res) => res.json() as Promise<{ ok?: true; error?: string }>)
+      .then(async (res) => (res.json().catch(() => ({ error: "failed" }))) as Promise<{ ok?: true; error?: string }>)
       .catch(() => ({ error: "failed" }));
     setSending(false);
     if (answer.error) {
-      return setNote(answer.error === "asked" || answer.error === "free"
+      const message = answer.error === "asked" || answer.error === "free"
         ? "You can edit your application now, or a reviewer is already looking at your request. Reload the page to see it."
-        : answer.error === "reason" ? "Write why you want to edit your application." : "That didn’t work. Wait a moment and try again.");
+        : answer.error === "reason" ? "Write why you want to edit your application."
+        : answer.error === "signin" ? "Your sign-in has ended. Sign in again, then send your request."
+        : "That didn’t work. Your reason is still here. Wait a moment and try again.";
+      return setNote({ ok: false, text: message });
     }
     setInfo({ state: "requested", reason: reason.trim() });
     setReason("");
-    setNote("Request sent. Every application reviewer got a DM from our bot with your reason.");
+    setNote({ ok: true, text: "Request sent. Every application reviewer got a DM from our bot with your reason." });
   };
 
   return (
@@ -88,7 +133,7 @@ function EditBox() {
       {info.state === "requested" && (
         <div className="mt-4 grid gap-2">
           <p>You asked to edit your application.</p>
-          {info.reason && <p className="text-muted-foreground">Your reason: “{info.reason}”</p>}
+          {info.reason && <p className="text-muted-foreground wrap-anywhere">Your reason: “{info.reason}”</p>}
           <p className="text-muted-foreground">A reviewer will answer in a DM from our bot. Keep direct messages from server members turned on.</p>
         </div>
       )}
@@ -99,10 +144,15 @@ function EditBox() {
             Why do you want to edit it?
             <textarea id="edit-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setNote(undefined); }} className={`${box} min-h-28 font-normal`} placeholder="For example: I made a mistake in my time zone." />
           </label>
-          <div><button type="button" disabled={sending || !reason.trim()} onClick={request} className={buttonVariants({ variant: "outline" })}>{sending ? "Sending…" : "Request an edit"}</button></div>
+          <div><Button type="button" variant="outline" loading={sending} disabled={!reason.trim()} onClick={request}>Request an edit</Button></div>
         </div>
       )}
-      {note && <p role="status" className="mt-4 font-bold">{note}</p>}
+      {note && (
+        <p role={note.ok ? "status" : "alert"} className="mt-4 flex items-start gap-2 font-bold wrap-anywhere">
+          <Icon name={note.ok ? "check" : "error"} className="mt-1 size-5 shrink-0" />
+          <span>{note.text}</span>
+        </p>
+      )}
     </section>
   );
 }
@@ -221,35 +271,63 @@ function View({ me, problem }: { me: Me; problem: string | null }) {
   );
 }
 
-/** The start page of the staff application. Until it knows who is signed in, it shows what everyone can see. */
+/** The start page of the staff application. Shows a skeleton until it knows who is signed in, then their real status. */
 export function StaffStatus() {
-  const [state, setState] = useState<{ me: Me; problem: string | null }>();
+  const [state, setState] = useState<{ me: Me; problem: string | null } | { failed: true }>();
+  const [turn, setTurn] = useState(0);
+  const { applications } = useSite();
+  const shown = useShown(!state);
 
   useEffect(() => {
     const stop = new AbortController();
     fetch("/staff/me", { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8000)]) })
-      .then((res) => (res.ok ? (res.json() as Promise<Me>) : signedOut))
-      .catch(() => signedOut) // Signing in still works, and that shows their status too.
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`staff ${res.status}`);
+        return res.json() as Promise<Me>;
+      })
       .then((me) => {
         if (!stop.signal.aborted) setState({ me, problem: new URLSearchParams(location.search).get("problem") });
+      })
+      .catch(() => {
+        if (!stop.signal.aborted) setState({ failed: true });
       });
     return () => stop.abort();
-  }, []);
+  }, [turn]);
 
   // Whoever is signed in sees a decision as soon as it is there.
-  const name = state?.me.name;
-  useEffect(() => (name ? follow<Me>("/staff/me", "", (me) => { if (!("error" in me)) setState((now) => now && { ...now, me }); }, false) : undefined), [name]);
+  const name = state && "me" in state ? state.me.name : undefined;
+  useEffect(() => (name ? follow<Me>("/staff/me", "", (me) => { if (!("error" in me)) setState((now) => (now && "me" in now ? { ...now, me } : now)); }, false) : undefined), [name]);
 
-  const { on } = useSite().applications;
-  const { me, problem } = state ?? { me: signedOut, problem: null };
+  if (!state) {
+    return (
+      <div aria-busy="true" className="page sections">
+        <HeroSkeleton show={shown} label="Checking your application…" />
+      </div>
+    );
+  }
+  if ("failed" in state) {
+    return (
+      <div className="page sections">
+        <Opening
+          title={["That", "didn’t", "work"]}
+          icon="error"
+          text={<p>We couldn’t check your application. Our server didn’t answer. Wait a moment and try again.</p>}
+          actions={<Button size="lg" onClick={() => { setState(undefined); setTurn((n) => n + 1); }}>Try again</Button>}
+        />
+      </div>
+    );
+  }
+
+  const { me, problem } = state;
+  const { on } = applications;
   return (
     <div aria-busy={!state}>
       <div className="page sections">
         {/* The key makes a decision open like a new page. */}
         <View key={me.application?.decision ?? "none"} me={me} problem={problem} />
         {me.name && (
-          <p className="flex flex-wrap items-center gap-x-6 border-t pt-4">
-            Signed in as {me.name}.
+          <p className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4">
+            <span className="min-w-0 wrap-anywhere">Signed in as {me.name}.</span>
             <a href="/logout" className="text-link">Sign out</a>
             <Link href="/privacy#your-data" className="text-link">Get or delete your data</Link>
           </p>
