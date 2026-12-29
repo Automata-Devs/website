@@ -209,8 +209,8 @@ export const features = [
         { id: "question", type: "text", label: "Question", required: true, default: "", max: 100 },
         { id: "answer", type: "long", label: "Answer", required: true, default: "", max: 1500, mentions: true },
       ], default: [
-        { question: "How do I join the staff team?", answer: "Apply on our website: https://automata-devs.d3v-c.workers.dev/staff" },
-        { question: "Where can I find your projects?", answer: "Use /projects, or look at https://automata-devs.d3v-c.workers.dev" },
+        { question: "How do I join the staff team?", answer: "Apply on our website: https://automatadevs.org/staff" },
+        { question: "Where can I find your projects?", answer: "Use /projects, or look at https://automatadevs.org" },
         { question: "Where is the source code?", answer: "On GitHub: https://github.com/Automata-Devs" },
       ] },
     ],

@@ -5,6 +5,8 @@
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   "preview_urls": false,
+  // Our own domain. automatadevs.org must be added to Cloudflare in this account, with its nameservers pointing to Cloudflare.
+  "routes": [{ "pattern": "automatadevs.org", "custom_domain": true }],
   // Without query strings, because Discord puts the sign-in code in one.
   "observability": { "enabled": true, "redact_query_string": true },
   "assets": { "directory": "./out", "binding": "ASSETS" },
@@ -13,7 +15,7 @@
   // Every minute for reminders and other planned work, every 15 minutes to keep the bot online and up to date.
   "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
   "vars": {
-    "ORIGIN": "https://automata-devs.d3v-c.workers.dev",
+    "ORIGIN": "https://automatadevs.org",
     "GUILD_ID": "1564206080894967919",
     "CHANNEL_ID": "1585620555854385313",
     "DISCORD_CLIENT_ID": "1585610226722148415",

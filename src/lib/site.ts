@@ -12,8 +12,8 @@ export const site = {
     { icon: "x", name: "X (Twitter)", href: "https://x.com/AutomataDevs" },
     { icon: "youtube", name: "YouTube", href: "https://youtube.com/@AutomataDevs" },
   ] satisfies { icon: IconName; name: string; href: string }[],
-  /** Change this when the site gets its own domain, and ORIGIN in wrangler.jsonc with it. */
-  url: "https://automata-devs.d3v-c.workers.dev",
+  /** Our own domain. Keep ORIGIN and routes in wrangler.jsonc in step with it. */
+  url: "https://automatadevs.org",
 };
 
 export const categories = ["Discord bots", "Android apps", "Roblox Studio plugins", "Websites"] as const;

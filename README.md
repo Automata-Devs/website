@@ -12,7 +12,7 @@ The look comes from the staff recruitment banner: cream `#FDF8ED`, ink `#1C1D20`
 | Design kit | [Tailwind CSS 4](https://tailwindcss.com) and [Base UI](https://base-ui.com)                                            |
 | Animation  | Plain CSS, in `src/app/globals.css`                                                                  |
 | Icons      | Our own set of 56 plus platform logos, in `src/lib/icons.ts`                           |
-| Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs`                         |
+| Hosting    | [Cloudflare Workers](https://workers.cloudflare.com), Worker `automata-devs` at automatadevs.org        |
 | Fonts      | [Mona Sans](https://fontsource.org/fonts/mona-sans) for everything, [Hubot Sans](https://fontsource.org/fonts/hubot-sans) for the sentence under a title, both served from the site itself |
 
 ## Run it
