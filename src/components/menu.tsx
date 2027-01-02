@@ -8,14 +8,14 @@ import type { IconName } from "@/lib/icons";
 
 const round = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97";
 
-/** The three-bar button and the panel it slides in. Any link in the panel closes it. */
-export function Menu({ label = "Menu", children }: { label?: string; children: React.ReactNode }) {
+/** The three-bar button and the panel it slides in. Any link in the panel closes it. `trigger` gives the button another look. */
+export function Menu({ label = "Menu", trigger, children }: { label?: string; trigger?: { className: string; children: React.ReactNode }; children: React.ReactNode }) {
   const menu = useRef<HTMLDialogElement>(null);
   const close = () => menu.current?.close();
   return (
     <>
-      <button type="button" aria-label="Open menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()} className={`-mr-2.5 ${round}`}>
-        <Icon name="menu" className="size-7" />
+      <button type="button" aria-label={trigger ? undefined : "Open menu"} aria-haspopup="dialog" onClick={() => menu.current?.showModal()} className={trigger?.className ?? `-mr-2.5 ${round}`}>
+        {trigger?.children ?? <Icon name="menu" className="size-7" />}
       </button>
       {/* The panel fills the dialog, so a click on the dialog itself is a click beside the menu. */}
       <dialog

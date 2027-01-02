@@ -30,7 +30,7 @@ export const access = {
     { id: "leave", type: "roles", label: "Leave", hint: "These roles can read leave requests of staff and decide on them, here and in Discord.", default: [] },
     { id: "appeals", type: "roles", label: "Appeals", hint: "These roles can read appeals. Deciding also needs the permission in Discord to do the same thing, such as Ban Members for a ban.", default: [] },
     { id: "members", type: "roles", label: "Members", hint: "These roles see everyone in the server. What they can do there is what they can do in Discord.", default: [] },
-    { id: "messages", type: "roles", label: "Messages", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
+    { id: "messages", type: "roles", label: "Post a message", hint: "These roles can post as the bot, in every channel they can see, also where they can’t write themselves.", default: [] },
     { id: "support", type: "roles", label: "Support", hint: "These roles can read and answer support chats from the website, once a person is asked for.", default: [] },
     { id: "analytics", type: "roles", label: "Analytics", hint: "These roles see the numbers.", default: [] },
     { id: "audit", type: "roles", label: "Audit log", hint: "These roles see everything staff did, also in the parts they can’t open, with the names of members it was about.", default: [] },
@@ -84,7 +84,7 @@ export type Dashboard = {
   /** Why Discord didn't give us the settings of the server. */
   serverError?: string;
   /** How many wait for a decision, only for the parts this person can open. */
-  waiting: Partial<Record<"applications" | "leave" | "appeals", number>>;
+  waiting: Partial<Record<"applications" | "leave" | "appeals" | "support", number>>;
   log: LogEntry[];
 };
 

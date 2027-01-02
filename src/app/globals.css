@@ -79,8 +79,8 @@
     @media (prefers-reduced-motion: no-preference) {
       scroll-behavior: smooth;
     }
-    /* The page stays still under the open menu. */
-    &:has(.menu[open]) {
+    /* The page stays still under the open menu, and under the search of the dashboard. */
+    &:has(dialog[open]) {
       overflow: hidden;
     }
   }

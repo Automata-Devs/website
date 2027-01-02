@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 /**
  * The only way to save settings: a pill that springs up when something was changed, shrinks while it saves,
  * and shakes when someone tries to leave without saving. Its button sends the form with the ID `form`.
+ * `keeps` says which addresses are still among the same settings, so going there is not leaving. `className` moves it clear of a menu.
  */
-export function SaveBar({ form, count, saving, onUndo }: { form: string; count: number; saving: boolean; onUndo: () => void }) {
+export function SaveBar({ form, count, saving, keeps, className = "", onUndo }: { form: string; count: number; saving: boolean; keeps?: (place: URL | Location) => boolean; className?: string; onUndo: () => void }) {
   const open = count > 0;
   const shake = useAnimationControls();
   const [warned, setWarned] = useState(0);
@@ -31,11 +32,11 @@ export function SaveBar({ form, count, saving, onUndo }: { form: string; count: 
 
   useEffect(() => {
     if (!open) return;
-    const { href } = location;
-    const { state } = history;
+    let { href } = location;
+    let { state } = history;
     const click = (e: MouseEvent) => {
       const link = (e.target as Element).closest("a");
-      if (!link || link.target || link.href === href || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!link || link.target || link.href === href || e.ctrlKey || e.metaKey || e.shiftKey || keeps?.(new URL(link.href))) return;
       e.preventDefault();
       // The menu of a small screen closes first, because it lies over the bar.
       warn(link.closest("dialog") ? 0.3 : 0);
@@ -43,6 +44,11 @@ export function SaveBar({ form, count, saving, onUndo }: { form: string; count: 
     // The browser's back button. Next.js must not hear of it, because it would show the other section.
     const back = (e: PopStateEvent) => {
       if (location.href === href) return;
+      if (keeps?.(location)) {
+        ({ href } = location);
+        ({ state } = history);
+        return;
+      }
       e.stopImmediatePropagation();
       history.pushState(state, "", href);
       // The browser scrolls to where the other section was.
@@ -63,7 +69,7 @@ export function SaveBar({ form, count, saving, onUndo }: { form: string; count: 
       removeEventListener("popstate", back, true);
       removeEventListener("beforeunload", unload);
     };
-  }, [open, warn]);
+  }, [open, warn, keeps]);
 
   const text = saving ? "Saving…" : warned ? "Save or undo first" : `${count} unsaved ${count === 1 ? "change" : "changes"}`;
   return (
@@ -72,7 +78,7 @@ export function SaveBar({ form, count, saving, onUndo }: { form: string; count: 
         <p role="status" className="sr-only">{open && (warned && !saving ? "You have unsaved changes. Save or undo them before you leave." : text)}</p>
         <AnimatePresence>
           {open && (
-            <m.div key="bar" layoutRoot initial={{ y: 96, scale: 0.8, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 96, scale: 0.8, opacity: 0 }} className="save-bar pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 side:left-76 side:pb-6">
+            <m.div key="bar" layoutRoot initial={{ y: 96, scale: 0.8, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 96, scale: 0.8, opacity: 0 }} className={`save-bar pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 side:pb-6 ${className}`}>
               <m.div animate={shake} className="flex max-w-full">
                 <m.div layout animate={{ backgroundColor: warned && !saving ? "#c62828" : "#1c1d20" }} style={{ borderRadius: 32 }} className="ink pointer-events-auto max-w-full overflow-hidden p-2">
                   <AnimatePresence mode="popLayout" initial={false}>

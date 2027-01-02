@@ -85,13 +85,13 @@ export const when = (at: string | number) => {
     : "Unknown time";
 };
 
-/** The big numbers at the top of a page. */
+/** The numbers at the top of a page. */
 export const Numbers = ({ of }: { of: [label: string, number: number | null | undefined][] }) => (
-  <dl className="grid grid-cols-3 items-start gap-4 border-y-2 border-foreground py-8">
+  <dl className="grid grid-cols-3 items-start gap-4 rounded-panel bg-card p-5 md:p-6">
     {of.map(([label, number]) => (
       <div key={label} className="flex min-w-0 flex-col-reverse justify-end">
-        <dt className="wrap-anywhere">{label}</dt>
-        <dd className="text-name font-bold">{typeof number === "number" && Number.isFinite(number) ? <Rolling value={number} /> : "—"}</dd>
+        <dt className="text-base wrap-anywhere">{label}</dt>
+        <dd className="text-section font-bold">{typeof number === "number" && Number.isFinite(number) ? <Rolling value={number} /> : "—"}</dd>
       </div>
     ))}
   </dl>

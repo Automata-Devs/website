@@ -345,7 +345,7 @@ export function SettingsPage() {
           </Tabs.Panel>
           {me.open && <Tabs.Panel value="Staff" className="mt-2 outline-none">
             <Line title="Dashboard" hint="Which part opens when the address does not name one. Last remembers the part you looked at on this device.">
-              <Choice name="Dashboard" value={draft.start} onChange={(start) => set({ start })} options={[{ value: "overview", label: "Overview" }, { value: "applications", label: "Applications" }, { value: "messages", label: "Messages" }, { value: "last", label: "Last part" }]} />
+              <Choice name="Dashboard" value={draft.start} onChange={(start) => set({ start })} options={[{ value: "overview", label: "Overview" }, { value: "applications", label: "Applications" }, { value: "messages", label: "Post a message" }, { value: "last", label: "Last part" }]} />
             </Line>
             <Line title="Posting" hint="Ask once more before the bot posts in the server.">
               <Switch label="Ask before posting" on={draft.confirm} onChange={(confirm) => set({ confirm })}>{draft.confirm ? "Ask" : "Post straight away"}</Switch>

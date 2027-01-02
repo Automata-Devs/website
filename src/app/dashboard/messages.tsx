@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { limits, type Messages } from "@/lib/dashboard";
 import { useMe } from "@/lib/live";
 import { post, useAnswer } from "./ask";
-import { Sure } from "./people";
+import { Sure } from "./act";
 import { Select } from "./setting";
 
 type Kind = "announcement" | "message";

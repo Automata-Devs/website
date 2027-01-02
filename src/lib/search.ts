@@ -1,15 +1,12 @@
 import { habits } from "@/components/about-sections";
 import { clauseId } from "@/components/legal";
 import { questions, roleQuestions, terms as staffTerms } from "./application";
-import { all, settingHash } from "./dashboard";
-import type { IconName } from "./icons";
+import { all } from "./dashboard";
+import { settingHits, type Hit } from "./find";
 import { legalSearch } from "./legal-search";
 import { roles } from "./roles";
 import { projects, site } from "./site";
 import { articles } from "./support-help";
-
-/** `inside` hits are part of a page, so an empty search leaves them out. */
-export type Hit = { title: string; href: string; icon: IconName; words: string; where?: string; inside?: true };
 
 const pages: Hit[] = [
   { title: "Home", href: "/", icon: "home", words: `start main front page ${site.description}` },
@@ -46,9 +43,6 @@ const settings: Hit[] = [
   { title: "Messages", href: "/settings#privacy", icon: "settings", words: "chat privacy open closed", where: "Settings", inside: true },
 ];
 
-const fieldWords = (fields: readonly { label: string; hint?: string; options?: readonly { label: string }[]; columns?: readonly { label: string; hint?: string }[] }[]) =>
-  fields.flatMap((field) => [field.label, field.hint ?? "", ...(field.options?.map((option) => option.label) ?? []), ...(field.columns?.flatMap((column) => [column.label, column.hint ?? ""]) ?? [])]).join(" ");
-
 const asks = [...questions.you, ...questions.role, ...Object.values(questions.byRole).flat(), ...questions.shared, ...roles.map((role) => roleQuestions(role.name)[0])];
 
 const pageOf = { Privacy: "/privacy", Terms: "/terms", Impressum: "/impressum" } as const;
@@ -73,42 +67,14 @@ export const siteHits = (staff: boolean): Hit[] => [
   ...(staff ? [
     { title: "Dashboard", href: "/settings#staff", icon: "settings" as const, words: "staff overview applications messages last part", where: "Settings", inside: true as const },
     { title: "Posting", href: "/settings#staff", icon: "settings" as const, words: "ask before posting staff bot confirm", where: "Settings", inside: true as const },
-    { title: "Staff dashboard", href: "/dashboard", icon: "lock" as const, words: "overview applications leave appeals members messages support analytics audit settings", where: "Staff", inside: true as const },
+    { title: "Staff dashboard", href: "/dashboard", icon: "lock" as const, words: "overview applications leave appeals members post message support analytics audit settings chats", where: "Staff", inside: true as const },
     { title: "Applications", href: "/dashboard#applications", icon: "apply" as const, words: "staff who wants to join", where: "Staff dashboard", inside: true as const },
     { title: "Leave requests", href: "/dashboard#leave", icon: "pending" as const, words: "staff time off", where: "Staff dashboard", inside: true as const },
+    { title: "Appeals", href: "/dashboard#appeals", icon: "gavel" as const, words: "warning timeout kick ban was wrong", where: "Staff dashboard", inside: true as const },
     { title: "Members", href: "/dashboard#members", icon: "people" as const, words: "server banned moderate", where: "Staff dashboard", inside: true as const },
+    { title: "Post a message", href: "/dashboard#messages", icon: "promote" as const, words: "announcement channel bot write", where: "Staff dashboard", inside: true as const },
     { title: "Analytics", href: "/dashboard#analytics", icon: "poll" as const, words: "website server numbers growth", where: "Staff dashboard", inside: true as const },
     { title: "Audit log", href: "/dashboard#audit", icon: "list" as const, words: "what staff did", where: "Staff dashboard", inside: true as const },
-    ...all.map((feature) => ({ title: feature.name, href: `/dashboard#${settingHash(feature.id)}`, icon: feature.icon, words: `${feature.about} ${fieldWords(feature.fields)}`, where: "Staff dashboard", inside: true as const })),
+    ...settingHits(all),
   ] : []),
 ];
-
-const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
-/** Every word typed must be in the title or the text. A match in the title comes first. */
-export function find(query: string, hits: Hit[]) {
-  const asked = plain(query).split(/\s+/).filter(Boolean);
-  if (!asked.length) return hits.filter((hit) => !hit.inside);
-  const rank = (hit: Hit) => {
-    const title = plain(hit.title);
-    return asked.every((word) => title.includes(word)) ? 2 : asked.every((word) => `${title} ${plain(hit.words)} ${plain(hit.where ?? "")}`.includes(word)) ? 1 : 0;
-  };
-  return hits.map((hit) => ({ hit, rank: rank(hit) })).filter((row) => row.rank).sort((a, b) => b.rank - a.rank || a.hit.title.localeCompare(b.hit.title)).map((row) => row.hit);
-}
-
-/** Where a result lives, and a piece of the text when the title itself did not match. */
-export function snippet(hit: Hit, query: string) {
-  const asked = plain(query).split(/\s+/).filter(Boolean);
-  const where = hit.where ?? "";
-  // Pages keep other ways to ask for them in `words`. Those are not a sentence to show.
-  if (!hit.inside || !asked.length || asked.every((word) => plain(hit.title).includes(word))) return where;
-  const text = hit.words.replace(/\s+/g, " ").trim();
-  const word = asked.find((part) => text.toLowerCase().includes(part));
-  if (!word) return where;
-  const at = text.toLowerCase().indexOf(word);
-  let start = Math.max(0, at - 32);
-  if (start) start = text.indexOf(" ", start) + 1 || start;
-  const piece = text.slice(start, start + 96).trim();
-  const cut = `${start ? "…" : ""}${piece}${start + 96 < text.length ? "…" : ""}`;
-  return where ? `${where} · ${cut}` : cut;
-}

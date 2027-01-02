@@ -155,19 +155,19 @@ export function MyLeavePage() {
   const { on, leave } = data;
   const open = leave.some((l) => l.status === "open");
   return (
-    <div className="grid grid-cols-1 gap-16">
+    <div className="grid grid-cols-1 gap-12">
       {error && <Status note={{ ok: false, text: error }} onRetry={reload} />}
       {!on ? (
         <Empty icon="lock" title="Leave requests are switched off" text="Ask an administrator if you need time off." />
       ) : !open && (
         <section>
-          <h2 className="text-section">New request</h2>
+          <h2 className="text-item">New request</h2>
           <RequestForm done={() => { reload(); scrollTo(0, 0); }} />
         </section>
       )}
       {leave.length > 0 ? (
         <section>
-          <h2 className="text-section">Your requests</h2>
+          <h2 className="text-item">Your requests</h2>
           <Glide as="ul" className="mt-6 border-b">{leave.map((l) => <LeaveItem key={l.id} leave={l} done={reload} />)}</Glide>
         </section>
       ) : on && !open ? (

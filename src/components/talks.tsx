@@ -153,7 +153,7 @@ function Thread({ id, back, onSent }: { id: string; back: string; onSent: (text:
               const lineName = line.mine ? myName : name;
               const picture = line.mine ? me.picture : person.picture;
               return [
-                newDay && <li key={`day-${line.id}`} role="separator" className="mx-5 my-4 flex items-center gap-3 text-base text-muted-foreground before:h-px before:grow before:bg-border after:h-px after:grow after:bg-border">{day(line.at)}</li>,
+                newDay && <li key={`day-${line.id}`} className="mx-5 my-4 flex items-center gap-3 text-base text-muted-foreground before:h-px before:grow before:bg-border after:h-px after:grow after:bg-border">{day(line.at)}</li>,
                 <li key={line.id} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 px-4 py-0.5 ${first ? "mt-3" : ""}`}>
                   {first
                     ? <Avatar src={picture} name={lineName} className="mt-0.5 size-10" />

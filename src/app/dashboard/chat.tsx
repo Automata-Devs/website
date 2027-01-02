@@ -1,7 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- the pictures come from Discord, which resizes them itself */
 
-import { Accordion } from "@base-ui/react/accordion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { useShown } from "@/components/loading";
@@ -17,7 +16,8 @@ import { dateOf, numberOrNull, textOf } from "@/lib/format";
 import { listen } from "@/lib/follow";
 import type { IconName } from "@/lib/icons";
 import { post, useAnswer } from "./ask";
-import { AnswerList, decisions, Item, Sure, useAct } from "./people";
+import { Sure, useAct } from "./act";
+import { AnswerList, decisions } from "./applications";
 
 // Like Discord: messages of one person close together are one group, under one picture and name.
 const GROUP = 7 * 60e3;
@@ -60,10 +60,8 @@ function LoadingChat({ show }: { show: boolean }) {
   return (
     <Skeleton show={show} label="Loading the chat…">
       <div className="grid gap-8">
-        <div className="flex items-center gap-4 border-t py-4">
+        <div className="flex min-h-14 items-center gap-4 rounded-panel border px-5">
           <span className="block h-6 w-2/5 rounded-full bg-card" />
-          <span className="ml-auto block h-5 w-16 rounded-full bg-card" />
-          <span className="block size-6 shrink-0 rounded-full bg-card" />
         </div>
         <div className="h-[min(44rem,78svh)] overflow-hidden rounded-panel border-2 border-foreground">
           <div className="flex items-center gap-3 border-b px-5 py-3">
@@ -153,21 +151,20 @@ export function ChatPage({ id }: { id: string }) {
   };
 
   return (
-    <section className="grid grid-cols-1 gap-8">
+    <section className="grid grid-cols-1 gap-6">
       <div>
-        <a href="#applications" className="text-link">Back to applications</a>
-        <h1 className="mt-4 text-name wrap-anywhere"><span className="open-line"><span>Chat with {data ? name : "…"}</span></span></h1>
-        <p className="rise mt-3 font-sub text-item [--i:1]">The bot sends your questions as a DM. Their replies show up here.</p>
+        <a href={`#applications=${encodeURIComponent(id)}`} className="text-link gap-2"><Icon name="arrow" className="size-4 -scale-x-100" />Application</a>
+        <h1 className="mt-1 text-section wrap-anywhere">Chat with {data ? name : "…"}</h1>
+        <p className="mt-1 text-muted-foreground">The bot sends your questions as a DM. Their replies show up here.</p>
       </div>
       {pending || shown ? <LoadingChat show={shown} /> : !data ? (
         <Problem title="The chat didn’t load" text={error} onRetry={reload} reference />
       ) : (
         <>
-          <Accordion.Root className="border-b">
-            <Item value="answers" title="Their application" about="The answers and files they sent" side={data.decision ? decisions[data.decision] ?? textOf(data.decision) : "Open"}>
-              <AnswerList id={id} />
-            </Item>
-          </Accordion.Root>
+          <details className="@container rounded-panel border">
+            <summary className="flex min-h-14 cursor-pointer flex-wrap items-center gap-x-3 px-5 py-3"><b className="font-bold">Their application</b><span className="text-muted-foreground">{data.decision ? decisions[data.decision] ?? textOf(data.decision) : "Waiting for a decision"}</span></summary>
+            <div className="p-5"><AnswerList id={id} /></div>
+          </details>
 
           <div aria-busy={refreshing || undefined} className={`flex h-[min(44rem,78svh)] flex-col overflow-hidden rounded-panel border-2 border-foreground transition-opacity ${refreshing ? "opacity-80" : ""}`}>
             <div className="flex items-center gap-3 border-b px-5 py-3">
@@ -199,7 +196,7 @@ export function ChatPage({ id }: { id: string }) {
                 const face = m.mine ? m.face ?? data.faces?.me : data.faces?.them;
                 return [
                   newDay && (
-                    <li key={`day-${m.id}`} role="separator" className="mx-5 my-4 flex items-center gap-3 text-base text-muted-foreground before:h-px before:grow before:bg-border after:h-px after:grow after:bg-border">{day(m.at)}</li>
+                    <li key={`day-${m.id}`} className="mx-5 my-4 flex items-center gap-3 text-base text-muted-foreground before:h-px before:grow before:bg-border after:h-px after:grow after:bg-border">{day(m.at)}</li>
                   ),
                   m.event ? (
                     <li key={m.id} className="grid gap-3 px-5 py-2">

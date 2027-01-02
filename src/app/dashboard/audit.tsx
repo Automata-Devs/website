@@ -6,13 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Empty, Problem, RowsSkeleton } from "@/components/ui/states";
 import { all, type Area, type Audit, type AuditEntry, type Brief, type Dashboard } from "@/lib/dashboard";
-import { textOf } from "@/lib/format";
+import { usesHour12 } from "@/lib/clock";
+import { dateOf, textOf } from "@/lib/format";
 import type { Field } from "@/lib/settings";
-import { Status, useAnswer, when } from "./ask";
+import { Status, useAnswer } from "./ask";
 import { Glide } from "./motion";
 import { channelsOf, rolesOf } from "./setting";
 
 type Server = Dashboard["server"];
+
+const day = (at: string) => dateOf(at)?.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) ?? "Unknown day";
+const time = (at: string) => dateOf(at)?.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: usesHour12() }) ?? "";
 
 /** A saved value in words. */
 function said(field: Field, value: Brief, server: Server): string {
@@ -49,7 +53,7 @@ export function AuditPage({ server, partOf }: { server: Server; partOf: (area: A
   const stale = refreshing && !!data;
   return (
     <section aria-busy={refreshing || undefined} className="grid grid-cols-1 gap-6">
-      <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:max-w-3xl">
         <div className="min-w-0">
           <label htmlFor="audit-name" className="block font-bold">Who</label>
           <div className="mt-2"><Select id="audit-name" value={name} options={[{ value: "", label: "Everyone" }, ...names.map((n) => ({ value: n, label: textOf(n, "Unknown") }))]} onChange={(name) => show({ page: 0, name, area })} /></div>
@@ -61,14 +65,22 @@ export function AuditPage({ server, partOf }: { server: Server; partOf: (area: A
       </div>
       {error && <Status note={{ ok: false, text: error }} onRetry={reload} />}
       {entries.length ? (
-        <Glide as="ul" of={of} className={`border-b transition-opacity ${stale ? "opacity-60" : ""}`}>
-          {entries.map((entry) => (
-            <li key={entry.id} className="grid gap-x-16 gap-y-1 border-t py-4 md:grid-cols-2">
-              <p className="min-w-0 wrap-anywhere"><b className="font-bold">{textOf(entry.name, "Someone")}</b> in <b className="font-bold">{textOf(all.find((f) => f.id === entry.feature)?.name, textOf(entry.feature, "a setting"))}</b><span className="block text-base text-muted-foreground">{when(entry.at)}</span></p>
-              <ul className="min-w-0 wrap-anywhere">{entry.fields.map((field, at) => <li key={at}><What entry={entry} field={field} server={server} /></li>)}</ul>
-            </li>
+        <div className={`grid gap-8 transition-opacity ${stale ? "opacity-60" : ""}`}>
+          {[...Map.groupBy(entries, (entry) => day(entry.at))].map(([title, part]) => (
+            <section key={title}>
+              <h2 className="mb-2 text-base font-bold tracking-normal">{title}</h2>
+              <Glide as="ul" of={of} className="border-b">
+                {part.map((entry) => (
+                  <li key={entry.id} className="grid gap-x-6 gap-y-1 border-t py-3 md:grid-cols-[3.5rem_minmax(0,15rem)_minmax(0,1fr)]">
+                    <span className="text-base text-muted-foreground max-md:order-last">{time(entry.at)}</span>
+                    <p className="min-w-0 wrap-anywhere"><b className="font-bold">{textOf(entry.name, "Someone")}</b> in {textOf(all.find((f) => f.id === entry.feature)?.name, textOf(entry.feature, "a setting"))}</p>
+                    <ul className="min-w-0 wrap-anywhere">{entry.fields.map((field, at) => <li key={at}><What entry={entry} field={field} server={server} /></li>)}</ul>
+                  </li>
+                ))}
+              </Glide>
+            </section>
           ))}
-        </Glide>
+        </div>
       ) : filtered ? (
         <Empty
           icon="search"

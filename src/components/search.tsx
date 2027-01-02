@@ -6,7 +6,8 @@ import { Ring, useShown } from "@/components/loading";
 import { MenuGroup } from "@/components/menu";
 import { Empty } from "@/components/ui/states";
 import { useDashboardOpen } from "@/lib/live";
-import { find, siteHits, snippet, type Hit } from "@/lib/search";
+import { find, snippet, type Hit } from "@/lib/find";
+import { siteHits } from "@/lib/search";
 
 const round = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[scale] duration-300 ease-glide hover:scale-110 active:scale-97";
 

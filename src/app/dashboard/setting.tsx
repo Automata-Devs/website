@@ -128,7 +128,7 @@ function Control({ field, id, value, server, onChange }: { field: Field; id: str
 
 /** One setting: its name on the left, the control on the right. */
 export const Setting = (props: Parameters<typeof Control>[0]) => (
-  <div className="grid gap-x-16 gap-y-3 border-t py-6 md:grid-cols-2" {...(props.field.type === "rows" && { role: "group", "aria-labelledby": `${props.id}-ask` })}>
+  <div className="grid gap-x-8 gap-y-3 border-t py-6 @xl:grid-cols-2" {...(props.field.type === "rows" && { role: "group", "aria-labelledby": `${props.id}-ask` })}>
     <div><Label field={props.field} id={props.id} /></div>
     <div className="min-w-0"><Control {...props} /></div>
   </div>

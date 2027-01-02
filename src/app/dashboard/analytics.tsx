@@ -31,7 +31,7 @@ export function Chart({ title, hint, days, of, total }: { title: string; hint: s
     setAt(Math.min(days.length - 1, Math.max(0, Math.floor(((e.clientX - left) / width) * days.length))));
   };
   return (
-    <section className="min-w-0 border-t-2 border-foreground pt-5">
+    <section className="min-w-0 rounded-panel border p-5 md:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-item wrap-anywhere">{title}</h2>
         <p className="shrink-0 text-base">
@@ -68,7 +68,7 @@ export function Chart({ title, hint, days, of, total }: { title: string; hint: s
 }
 
 const List = ({ title, hint, names, of }: { title: string; hint: string; names: Record<string, string>; of: Record<string, number> | undefined }) => (
-  <section className="min-w-0 border-t-2 border-foreground pt-5">
+  <section className="min-w-0 rounded-panel border p-5 md:p-6">
     <h2 className="text-item wrap-anywhere">{title}</h2>
     <p className="text-base text-muted-foreground wrap-anywhere">{hint}</p>
     <dl className="mt-3">
@@ -88,19 +88,19 @@ const List = ({ title, hint, names, of }: { title: string; hint: string; names: 
 /** The shape of the page while its numbers come in, so nothing jumps when they arrive. */
 function Loading() {
   return (
-    <div className="grid gap-10">
-      <div className="grid grid-cols-3 items-start gap-4 border-y-2 border-foreground py-8">
+    <div className="grid gap-6">
+      <div className="grid grid-cols-3 items-start gap-4 rounded-panel bg-card p-5 *:*:bg-background md:p-6">
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid gap-3">
             <Bone className="h-5 w-2/3" />
-            <Bone className="h-10 w-3/4 rounded-2xl" />
+            <Bone className="h-9 w-3/4 rounded-2xl" />
           </div>
         ))}
       </div>
       <div className="flex gap-2">{[0, 1].map((i) => <Bone key={i} className="h-11 w-24" />)}</div>
-      <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="grid gap-3 border-t-2 border-foreground pt-5">
+          <div key={i} className="grid gap-3 rounded-panel border p-5 md:p-6">
             <Bone className="h-6 w-40" />
             <Bone className="h-4 w-3/5" />
             <Bone className="mt-3 h-36 rounded-2xl" />
@@ -120,14 +120,14 @@ export function AnalyticsPage() {
   if (!data) return <Problem title="The numbers didn’t load" text={error} onRetry={reload} reference />;
   const days = data.days.slice(-length);
   return (
-    <div className="grid grid-cols-1 gap-10">
+    <div className="grid grid-cols-1 gap-6">
       {error && <Status note={{ ok: false, text: error }} onRetry={reload} />}
       <Numbers of={[["Members", data.members], ["Online now", data.online], ["Staff", data.staff]]} />
       <div role="group" aria-label="Period" className="flex gap-2">
         {[30, 90].map((n) => <button key={n} type="button" aria-pressed={n === length} className={choiceVariants({ selected: n === length })} onClick={() => setLength(n)}>{n} days</button>)}
       </div>
       {days.length ? (
-        <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Chart title="Website visits" hint={`How often someone opened the website. ${counted(data)}`} days={days} of={(d) => d.visits} total />
           <Chart title="Members" hint={`At the end of each day. ${counted(data)}`} days={days} of={(d) => d.members} />
           <Chart title="New members" hint="Who joined and is still here." days={days} of={(d) => d.joined} total />
@@ -136,7 +136,7 @@ export function AnalyticsPage() {
       ) : (
         <Empty icon="poll" title="No days counted yet" text={counted(data)} />
       )}
-      <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <List title="Applications" hint="All of them." of={data.decisions} names={{ open: "Open", approved: "Approved", denied: "Denied", blacklisted: "Denied for good", fired: "Left the team", fired_blocked: "Removed for good" }} />
         <List title="Moderation" hint="In the last 30 days." of={data.cases} names={{ warn: "Warnings", timeout: "Timeouts", kick: "Kicks", ban: "Bans" }} />
         <List title="Tickets" hint="Closed ones count for 3 months." of={data.tickets} names={{ open: "Open", closed: "Closed" }} />
